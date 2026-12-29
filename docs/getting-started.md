@@ -1,6 +1,6 @@
 # Get started with Plasma
 
-Use this guide to add Plasma to a new Blood app and open a window that shows it beside Blood's own `ui.kit`. The Linux x86-64 steps are tested. The app was also built and run with Blood 0.0.24 on [one Windows 11 machine](#what-is-proven-on-windows), without using the `winget` and `install.ps1` steps in [Windows setup](#prepare-windows). See [component coverage](coverage.md) for what Plasma includes and what you would build yourself.
+Use this guide to add Plasma to a new Blood app and open a window that shows it beside Blood's own `ui.kit`. The Linux x86-64 steps are tested. The app was also built and run with Blood 0.0.24 on [one Windows 11 machine](#what-is-proven-on-windows), without using the `winget` and `install.ps1` steps in [Windows setup](#prepare-windows). See [component coverage](coverage.md) for a guide to the core package and optional Linux features.
 
 ## What you get
 
@@ -273,7 +273,7 @@ To see every Plasma control instead, on Linux, [run the gallery](../README.md#bu
 
 ## Blood 0.0.26
 
-**Measured on 2026-12-29** on one Linux x86-64 machine, using the official 0.0.26 release after checking its SHA-256.
+**Measured on 2026-12-29** on one Linux x86-64 machine. The table records the initial migration to the official 0.0.26 release after checking its SHA-256. The [later Linux checks](desktop-integration.md) passed 667 of 667 gallery tests.
 
 | Check | Result |
 | --- | --- |
@@ -291,7 +291,7 @@ To see every Plasma control instead, on Linux, [run the gallery](../README.md#bu
 - A generic function that keeps a callback's message needs `<Msg: std.Storable>`.
 - A package that another package depends on cannot provide host services from its `main`. The gallery now starts from a small [launcher](../examples/launcher/main.blood).
 
-Blood 0.0.26 has the same screen reader roles as 0.0.25. File drops are still inactive, and there are still no public calls to move, minimize or maximize a window. Other limits in these guides were recorded on 0.0.25 and have not each been rechecked. Windows has not been tested on 0.0.26.
+Stock Blood 0.0.26 retains the 0.0.25 screen-reader roles and lacks active file drops and public window move, minimize and maximize calls. The gallery adds these window services through [temporary Linux staging](desktop-integration.md) and the [optional desktop package](platform.md#git-consumers). Use the [accessibility bridge](semantics.md) for AT-SPI. Windows and macOS have not been verified for this revision.
 
 On Linux, run `blood toolchain install 0.0.26` to add it beside your current version, then update the [SDK checkout](../README.md#linux-prerequisites). The gallery uses the workspace version even when the default compiler differs.
 
@@ -315,6 +315,6 @@ See the [Linux migration checks](consumer.md#blood-0025-workspace). The Windows 
 
 Plasma makes no compatibility promise. The [changelog](../CHANGELOG.md) records changes for applications. There is no deprecation period or release schedule. Blood also describes itself as early pre-alpha, with no backward compatibility before 1.0.
 
-- **Update when you are ready.** `package.lock` keeps the same commit until you run `blood pkg update plasma`. To hold one commit permanently, use `rev` instead of `branch`. The version number alone does not identify the code. `main` has 22 more library files than `83417068f153`, and both say 0.2.0.
+- **Update when you are ready.** `package.lock` keeps the same commit until you run `blood pkg update plasma`. To hold one commit permanently, use `rev` instead of `branch`. The version number alone does not identify the code. Both `main` and the earlier revision `83417068f153` report 0.2.0.
 - **Read before updating.** The [migration notes](api.md#migrating-from-010) list known source changes since 0.1.0. Compare `plasma/` between revisions for anything newer.
 - **Expect visual changes.** Regular button height went from 27 points in `83417068f153` to 28 on `main`.

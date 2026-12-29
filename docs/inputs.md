@@ -36,7 +36,7 @@ Retain the result of `Textarea.new(id,move text,window)` for a distinct document
 
 After modal filtering and before normal routing, pass decoded key, text and commit events to `Textarea.input` with the displayed field ID. Consume handled events. The adapter checks focus, visibility, pane ownership and the live document revision. It supports [input methods](ime.md), committed text, line breaks, grapheme deletion, Left and Right, line Home and End, Shift selection and Select All. The [gallery filter](../examples/gallery/inputs.blood) shows the event order.
 
-Call `settle` between each step and its encode to draw the caret, selection and composed text and keep the caret in view. See the [host loop](ime.md#host-loop). It also has to run for a field without focus, or text scrolled past its 64th line draws blank. For Ctrl+C, Ctrl+X and Ctrl+V, call [`clipboard`](clipboard.md#host-loop) before `input`. Pointer selection, Up and Down and undo are not supported yet. The [text and font metrics hold](PROGRESS.md#on-hold) remains open.
+Call `settle` between each step and its encode to draw the caret, selection and composed text and keep the caret in view. See the [host loop](ime.md#host-loop). It also has to run for a field without focus, or text scrolled past its 64th line draws blank. For Ctrl+C, Ctrl+X and Ctrl+V, call [`clipboard`](clipboard.md#host-loop) before `input`. Pointer selection, Up and Down and undo are not supported yet. See [Linux text layout](text.md#shared-linux-layout) for mixed-direction single-line fields.
 
 ## Reproduce
 

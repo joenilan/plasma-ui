@@ -14,7 +14,7 @@ Haiwire inspires the charcoal surfaces and cyan focus rings, Jawjack the lilac a
 | Press Space on **Select all**. Tab skips the disabled option. | Turn on **RTL**, press Ctrl+K and use Left. Enter selects the focused tool. |
 
 - **Forms** include labeled inputs, validation feedback, disabled settings, segmented choices and searchable lists. Try filtering the device picker with `clavier`.
-- **Languages** on the Device picker page opens a [localized application list](localization.md). Open Studio Monitor, type `stu` and press Ctrl+L to cycle through English, German and Polish with the filter still focused.
+- **Languages** on the Device picker page opens a [localized application list](localization.md). Open Studio Monitor, type `stu` and press Ctrl+L to cycle through nine regional profiles with the filter still focused.
 - **Adaptive layouts** use the width available inside the sidebar and margins. Open **Device picker → Layout**, resize the gallery and watch the controls switch between a row and a stack. The [same container](api.md#adaptive-layout) arranges the session preview switches.
 - **Motion** on the Switch page demonstrates [interruptible transitions](api.md#motion). Toggle **Loop outro** twice quickly to reverse the slide. Choose Reduced or Instant to skip the movement.
 - **Typography** on the Text field page shows [prepared Linux labels](api.md#prepared-linux-text). Try 150% and turn off Two lines. The rocket, mixed Hebrew and English heading and shortened paragraph share their measured bounds with the accessibility tree.
@@ -76,7 +76,7 @@ Dep { name: "plasma", source: .Git {
 Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
 ```
 
-On Linux, opening a window also needs wgpu-native where Blood accepts it. [Get started](getting-started.md) has a complete app, that setup and Blood 0.0.26 results. [Component coverage](coverage.md) lists what Plasma lacks and what Blood already provides.
+On Linux, opening a window also needs wgpu-native where Blood accepts it. [Get started](getting-started.md) has a complete app, that setup and Blood 0.0.26 results. [Component coverage](coverage.md) maps controls to APIs and explains which features need the optional Linux host.
 
 Run `blood pkg lock`, inspect `blood pkg info plasma` and run `blood check`. Keep `package.lock` with the application. Use `blood pkg fetch` on a fresh checkout. Inside this workspace the [gallery manifest](../examples/gallery/package.blood) uses `Dep { name: "plasma" }` instead.
 
@@ -98,7 +98,7 @@ Handle `.Flip` in the application's update function and draw again with the new 
 
 ## Project status
 
-The [progress tracker](PROGRESS.md) records every verified checkpoint. The [parity audit](PARITY.md) defines completion and orders the work. Run `./scripts/check-parity` to see the current task without compiling Blood.
+The [progress tracker](PROGRESS.md) records every verified checkpoint. The [parity audit](PARITY.md) defines completion and orders the work. Run `./scripts/check-parity` to verify the counts without compiling Blood. The [Linux checks](desktop-integration.md) cover desktop services, native input and offline speech. Windows and macOS remain unverified for this revision.
 
 - **Slot** lets a parent add shortcuts and accessible values directly to a control. Search for “Slot” in the gallery to try the [workspace example](api.md#slot).
 - **Popup** connects [anchored panels](api.md#popup) to the window stack. Open **Focus trap → Placement → Anchor**. Press Tab and Escape or click outside. Focus returns to Anchor.
@@ -127,6 +127,7 @@ blood lint plasma
 blood lint examples/gallery
 blood lint examples/drag
 blood lint linux/atspi
+blood lint linux/desktop
 blood lint examples/accessible
 ./run.sh --test
 ./scripts/native/build drag

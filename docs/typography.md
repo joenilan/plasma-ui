@@ -18,4 +18,4 @@ plasma.typography(mut v,"value","gain = -6",.Code,p,.Fixed(140.0))
 
 Display and Heading use Blood's heading mark. Blood does not distinguish heading levels or expose a code role. The code style selects the built-in monospace face. Syntax highlighting, editable code and rich text have separate requirements.
 
-Use the [Labels example](labels.md) to compare wrapping and the five styles. These controls use the ordinary host text path. The [text and font metrics hold](PROGRESS.md#on-hold) remains open for shaping, selection and input method support.
+Use the [Labels example](labels.md) to compare wrapping and the five styles. These controls use the ordinary host text path. On the [staged Linux host](text.md#shared-linux-layout), complex single lines use Pango for font fallback and visual order.

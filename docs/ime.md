@@ -51,7 +51,7 @@ An application that builds from the stock packages needs the same step. Input Ov
 ## Limits
 
 - No input method on X11, or through XWayland.
-- Blood picks one fallback font for the whole window. Japanese text can show as boxes unless the desktop language selects a font that has it. This belongs to the [text and font metrics hold](PROGRESS.md#on-hold).
+- Stock Blood picks one fallback font for the whole window. The [staged Linux host](text.md#shared-linux-layout) selects fonts per run for complex single lines. Japanese text still needs a font with Japanese glyphs.
 - Textarea still has no pointer selection, Up and Down or Undo.
 - An on-screen keyboard that relies on the same protocol won't open for code, number or hidden password fields.
 - Windows and Chinese input methods were not checked.

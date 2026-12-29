@@ -35,7 +35,7 @@ LinX owns the orbital layout, icons, lanes, shortcuts, assignment policy, device
 
 **Measured in Blood 0.0.24 source.** In `pkg/ui/window/core.blood`, the Linux primary modifier decodes into `mods.cmd`. Plain `Scene.input_with` supplies default metadata for pointer events. The private native test exercises actual X11 button and modifier delivery. The single raw input grip in `pkg/ui/step.blood` cancels the previous capture on another button down. Do not require simultaneous independent button captures. Handle `Cancel`, `Blur` and teardown. An unmounted node may no longer receive a callback. A pointer crossing the source boundary during capture is normal.
 
-The scene exposes an image description, cancellation by Escape and keyboard-accessible Reset and theme buttons. It does not expose per-source accessible actions or a keyboard equivalent for moving a group. Those, a typed transfer contract, main gallery coverage and external files remain open under §5.2. The stock desktop screen-reader bridge is tracked independently.
+The scene exposes an image description, cancellation by Escape and keyboard-accessible Reset and theme buttons. It does not expose per-source accessible actions or a keyboard equivalent for moving a group. For the current gallery, see [keyboard drag and drop](api.md#keyboard-drag-and-drop), [typed transfers](components/item-transfer.md) and [external files](components/item-transfer.md#external-files). These examples cover the [collection interactions milestone](PARITY.md#52-collection-interactions).
 
 ## Evidence
 

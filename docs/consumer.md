@@ -20,6 +20,14 @@ tests/private.sh
 
 Use the [dependency entries](../README.md#use-plasma-in-a-blood-package) with a full Git revision and `path: "plasma"`. Keep the lockfile with your application. A release tag is unnecessary for this pin.
 
+**Measured on 2026-12-29 with Blood 0.0.26.** The [package test](../scripts/test-package) resolved `ba104788004002985fb3567084f8a34a74479733` through local Git, verified 14 dependencies and passed the frozen consumer check. The [optional desktop package](platform.md#git-consumers) receives native permissions separately from the core library. In one private Xvfb run, the release launcher recorded zero presentations in three idle seconds, six during a 2.5-second simulation and zero in three seconds after stopping. Input Overlay retains its own snapshot.
+
+```sh
+flock --close "$HOME/.cache/blood-heavy.lock" ./scripts/test-package ba104788004002985fb3567084f8a34a74479733 --native
+```
+
+### Earlier Git dependency check
+
 **Measured on 2026-12-26 with Blood 0.0.24.** The [package test](../scripts/test-package) created a local bare clone and an empty package cache. It locked a separate consumer containing only the matching gallery, verified all 11 dependencies offline, compared the fetched library byte for byte with the Git archive and passed `blood check gallery`. The test uses local Git transport. It does not test access to GitHub.
 
 | Resolved field | Measured value |

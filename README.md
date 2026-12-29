@@ -70,15 +70,23 @@ The switch starts off. The picture shows it on. Try Tab and Space, or click Auto
 </tr>
 </table>
 
-| Group | Ready | Partly | Planned |
-| --- | --- | --- | --- |
-| [Navigation](docs/keyboard.md) | Keyboard navigation, Focus management, Focus Trap, Breadcrumb, Pagination, Stepper, Accordion, Collapsible, Scroll Area, Toolbar, Menubar, Navigation Menu, Nav Stack, Sidebar, Resizable, Status Bar, Tabs, Menu, Dropdown Menu, Dropdown Button, [Command](docs/components/command-pages.md), [Dock](docs/components/dock.md) | Context Menu, [Title Bar](docs/components/title-bar.md), [Drag and drop](docs/components/item-transfer.md) | — |
-| [Forms](docs/semantics.md) | Button, Toggle, Switch, Checkbox, Radio, Input, Textarea, Number Input, Input OTP, Password Toggle Field, Copy button, Rating, Color Picker, [Settings](docs/settings-page.md), [Questionnaire](docs/questionnaire.md), [Select](docs/components/select.md), [Combobox](docs/components/combobox.md), [Date Picker](docs/date-picker.md), [Time Field](docs/time-field.md) | Slider, Calendar | — |
-| [Overlays](docs/stack.md) | Popup, Popover, Dialog, Alert Dialog, Tooltip, Hover Card, Sheet, Drawer, Toast | — | — |
-| [Content](docs/api.md) | Card, Badge, Tag, Avatar, Image, Progress, Skeleton, Typography, Text Selection, History, Tree, File Tree, List, Virtual List, Code Block, Diff, Message, Bubble, Marker, Message Scroller, Attachment, [Carousel](docs/carousel.md), [Grid Layout](docs/grid-layout.md), [Chart](docs/components/chart.md), [Plot](docs/components/plot.md), [Editor](docs/components/editor.md), [Text View](docs/components/text-view.md), Table, [Data Table](docs/components/data-grid.md) | — | — |
-| [Agent work](docs/agent-steps.md) | Task, Plan, Tool, Confirmation, Queue, Reasoning, Chain of Thought, Stack Trace, Test Results, Terminal, Subagent, Trace, Prompt Input, Suggestion, Context, Model Selector, Sources, Inline Citation, Checkpoint, [Chat](docs/chat.md) | — | — |
+## Framework coverage
 
-[All capabilities and remaining work](docs/PARITY.md) · [Gallery in light](docs/screenshots/density/after-appearance-light.png) · [Gallery in dark](docs/screenshots/density/after-appearance-dark.png)
+**Measured on Linux with Blood 0.0.26 on 2026-12-29** · [153 of 153 capabilities](docs/PARITY.md) · [36 of 36 milestones](docs/PROGRESS.md)
+
+The audit includes the gallery’s [staged Linux host](docs/desktop-integration.md) and optional [screen-reader bridge](docs/semantics.md). Windows and macOS remain unverified for this revision.
+
+| Group | Controls and examples |
+| --- | --- |
+| [Navigation](docs/keyboard.md) | Keyboard navigation, Focus management, Focus Trap, Breadcrumb, Pagination, Stepper, Accordion, Collapsible, Scroll Area, Toolbar, Menubar, Navigation Menu, Nav Stack, Sidebar, Resizable, Status Bar, [Tabs](docs/api.md#tabs), Menu, Dropdown Menu, Dropdown Button, [Command](docs/components/command-pages.md), [Dock](docs/components/dock.md), [Context Menu](docs/api.md#menu), [Title Bar](docs/components/title-bar.md), [Drag and drop](docs/components/item-transfer.md) |
+| [Forms](docs/semantics.md) | Button, Toggle, Switch, Checkbox, Radio, Input, Textarea, Number Input, Input OTP, Password Toggle Field, Copy button, Rating, Color Picker, [Settings](docs/settings-page.md), [Questionnaire](docs/questionnaire.md), [Select](docs/components/select.md), [Combobox](docs/components/combobox.md), [Date Picker](docs/date-picker.md), [Time Field](docs/time-field.md), [Slider](docs/slider.md), [Calendar](docs/api.md#calendar) |
+| [Overlays](docs/stack.md) | Popup, Popover, Dialog, Alert Dialog, Tooltip, Hover Card, Sheet, Drawer, Toast |
+| [Content](docs/api.md) | Card, Badge, Tag, Avatar, Image, Progress, Skeleton, Typography, Text Selection, History, Tree, File Tree, List, Virtual List, Code Block, Diff, Message, Bubble, Marker, Message Scroller, Attachment, [Carousel](docs/carousel.md), [Grid Layout](docs/grid-layout.md), [Chart](docs/components/chart.md), [Plot](docs/components/plot.md), [Editor](docs/components/editor.md), [Text View](docs/components/text-view.md), Table, [Data Table](docs/components/data-grid.md) |
+| [Agent work](docs/agent-steps.md) | Task, Plan, Tool, Confirmation, Queue, Reasoning, Chain of Thought, Stack Trace, Test Results, Terminal, Subagent, Trace, Prompt Input, Suggestion, Context, Model Selector, Sources, Inline Citation, Checkpoint, [Chat](docs/chat.md) |
+| [Desktop](docs/platform.md) | Window lifecycle, scale changes, menu export, [external file drops](docs/components/item-transfer.md#external-files) and [mixed-direction text](docs/text.md#shared-linux-layout) |
+| [Speech](docs/speech.md) | Dictation and readback controls with an offline demo. The app supplies recognition and audio. |
+
+[Component guide](docs/coverage.md) · [Gallery in light](docs/screenshots/density/after-appearance-light.png) · [Gallery in dark](docs/screenshots/density/after-appearance-dark.png)
 
 ## Accessibility
 
@@ -101,7 +109,7 @@ Dep { name: "plasma", source: .Git {
 Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
 ```
 
-Run `blood pkg lock` and `blood check`. See [Linux setup](docs/getting-started.md#prepare-linux) or the [Windows starter](docs/getting-started.md#prepare-windows).
+Run `blood pkg lock` and `blood check`. See [Linux setup](docs/getting-started.md#prepare-linux) or the [Windows starter](docs/getting-started.md#prepare-windows). For native window operations, add the optional [desktop package and permissions](docs/platform.md#git-consumers).
 
 <a name="build-and-run-the-example"></a><a name="linux-prerequisites"></a><a name="verify"></a><a name="project-status"></a><a name="explore-the-controls"></a>
 
