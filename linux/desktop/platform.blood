@@ -1,0 +1,50 @@
+namespace plasma.desktop
+
+/// Unknown means there is no non-mutating capability query. Check the
+/// operation's result before claiming that a window manager accepted it.
+@derive(Copy, Eq)
+pub enum ServiceStatus { Available, Unavailable, Unknown }
+
+@derive(Copy, Eq)
+pub enum PlatformResult { Applied, Unavailable, Rejected }
+
+@derive(Copy)
+pub struct Platform {
+    scale: ServiceStatus = .Unavailable
+    hotkeys: ServiceStatus = .Unavailable
+    display: ServiceStatus = .Unavailable
+    level: ServiceStatus = .Unavailable
+    // The SDK has a wire codec but no window menu installation API.
+    menu: ServiceStatus = .Unavailable
+}
+
+pub fn Platform.read(w: ui.Window) -> Platform needs { ui.WindowHost } {
+    if !w.is_open() { return Platform {} }
+    Platform {
+        scale: if w.has_cap(ui.CAP_UI_SCALE) { .Available } else { .Unavailable },
+        hotkeys: if w.has_cap(ui.CAP_HOTKEYS) { .Available } else { .Unavailable },
+        display: if w.window_display() is .Some(_) { .Available } else { .Unavailable },
+        level: .Unknown
+    }
+}
+
+pub fn Platform.set_scale(p: Platform, mut w: ui.Window, milli: u64) -> PlatformResult needs { ui.WindowHost } {
+    if p.scale != .Available || !w.is_open() { return .Unavailable }
+    if milli < 750 || milli > 2000 { return .Rejected }
+    if w.set_ui_scale(milli) && (w.ui_scale()*1000.0+0.5).to_u64() == milli { .Applied } else { .Rejected }
+}
+
+pub fn Platform.set_level(p: Platform, mut w: ui.Window, level: ui.WindowLevel) -> PlatformResult needs { ui.WindowHost } {
+    if p.level == .Unavailable || !w.is_open() { return .Unavailable }
+    if w.set_window_level(level) { .Applied } else { .Rejected }
+}
+
+pub fn Platform.hotkey(p: Platform, mut w: ui.Window, id: u32, key: u32, mods: ui.Mods) -> PlatformResult needs { ui.WindowHost } {
+    if p.hotkeys != .Available || !w.is_open() { return .Unavailable }
+    if w.register_hotkey(id,key,mods) { .Applied } else { .Rejected }
+}
+
+pub fn Platform.remove_hotkey(p: Platform, mut w: ui.Window, id: u32) -> PlatformResult needs { ui.WindowHost } {
+    if p.hotkeys != .Available || !w.is_open() { return .Unavailable }
+    if w.unregister_hotkey(id) { .Applied } else { .Rejected }
+}

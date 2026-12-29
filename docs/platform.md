@@ -1,10 +1,28 @@
 # Desktop services
 
-Use `plasma.Platform.read(window)` after opening a window. An absent host
+Use `plasma.desktop.Platform.read(window)` after opening a window. An absent host
 reports every service unavailable. The snapshot is cheap to retain. Refresh
 it when changing windows or displays. A positive capability bit means the
 host implements a service. A particular hotkey or stacking request can
 still be rejected.
+
+## Git consumers
+
+The core `plasma` dependency retains its pure Blood permissions. Window
+operations live in the optional `plasma.desktop` package. Give that
+dependency `allow_ffi: true` and use the same Git revision for both
+packages. For a transitive `ui.desktop` dependency, add this grant to
+the consuming workspace. It covers the SDK's native notification calls.
+
+```blood
+grants: [
+    Grant { via: ["plasma.desktop", "ui.desktop"], allow_ffi: true }
+]
+```
+
+If the application already depends directly on `ui.desktop`, grant FFI
+on that dependency instead. The [package check](../scripts/test-package)
+builds a fresh Git consumer using the transitive form.
 
 ## Blood 0.0.26 inventory
 

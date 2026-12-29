@@ -5,7 +5,7 @@ pub enum PlatformEvent { Zoom, Hide, Protect }
 
 @derive(Copy)
 pub struct PlatformDemo {
-    services: plasma.Platform = plasma.Platform {}
+    services: plasma.desktop.Platform = plasma.desktop.Platform {}
     loaded: bool = false
     zoom: f32 = 1.0
     pending: Option<PlatformEvent> = .None
@@ -67,7 +67,7 @@ pub fn PlatformSession.prepare(mut session: PlatformSession, mut s: State, mut w
     }
     if s.page == SLIDER && s.more.active && s.more.page == .Platform {
         if !s.more.platform.loaded {
-            s.more.platform.services = plasma.Platform.read(window)
+            s.more.platform.services = plasma.desktop.Platform.read(window)
             s.more.platform.loaded = true
             schedule.invalidate()
         }

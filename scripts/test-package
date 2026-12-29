@@ -53,8 +53,19 @@ for extra in typeset desktop; do
     git -C "$root" archive "$rev" "linux/$extra" | tar -x -C "$work"
     sed -i "s|name: \"plasma.$extra\",|name: \"plasma.$extra\", source: .Git { url: \"$work/plasma.git\", $selector, path: \"linux/$extra\" },|" gallery/package.blood
 done
+desktop_grant=''
+# The optional desktop package calls the pinned SDK's notification backend.
+# In a Git consumer this is a transitive FFI edge, unlike a local member.
+if [[ -f $work/linux/desktop/package.blood ]] &&
+    grep -q 'name: "ui.desktop", source: .Blood, allow_ffi: true' "$work/linux/desktop/package.blood"; then
+    desktop_grant='Grant { via: ["plasma.desktop", "ui.desktop"], allow_ffi: true }'
+fi
 cat >workspace.blood <<WORKSPACE
-Workspace { toolchain: "$BLOOD_TOOLCHAIN", members: ["gallery"] }
+Workspace {
+    toolchain: "$BLOOD_TOOLCHAIN"
+    members: ["gallery"]
+    grants: [$desktop_grant]
+}
 WORKSPACE
 blood pkg lock
 blood --frozen pkg fetch --offline

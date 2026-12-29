@@ -1432,7 +1432,7 @@ Blood does not scroll to a control that gains focus, and Tab skips a control tha
 
 - [`FileDrop`](components/item-transfer.md#external-files) validates local file offers. Use application-owned Browse for keyboard access.
 - [`Bridge.take_value()`](slider.md#numeric-requests) delivers Linux reader writes to application state. Use `slider_value` for a regular slider or range thumb.
-- [`Platform.read(window)`](platform.md) checks window capabilities. `WindowLife` tracks visibility, close decisions and display changes. `Bar.native_menu` exports a menu snapshot for hosts with an installer. The gallery keeps the in-window Menubar.
+- [`plasma.desktop.Platform.read(window)`](platform.md) checks window capabilities. `WindowLife` tracks visibility, close decisions and display changes. `Bar.native_menu` exports a menu snapshot for hosts with an installer. The gallery keeps the in-window Menubar.
 - [`Speech.new()`](speech.md) manages explicit permission, dictation, playback progress and cancellation. Use `speech.controls` with application messages. The example uses an offline provider.
 - [`DockLayout`](components/dock.md) arranges panels in tabs and splits that people can move, and saves the layout.
 - [`Editor`](components/editor.md) edits code with highlighting, folding, search and undo.
