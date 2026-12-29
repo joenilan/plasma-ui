@@ -70,6 +70,16 @@ priv fn mark_header<Msg>(mut v: ui.View<Msg>, column: u64, table: ui.Id) {
     mark_grid(mut v,MARK_TABLE_HEADER,column,table.bits & 0xffffffff,table.bits >> 32)
 }
 
+// Blood rings the last shape that names the focused control, 3.5 points out.
+// This one sits far enough inside the current cell to keep the whole ring
+// between its outline and its text, where no neighbor can cover it.
+fn cell_ring<Msg>(mut v: ui.View<Msg>, owner: ui.Id, p: Palette) {
+    let style = v.style(ui.Style { focus_for: owner })
+    v.col("focus",ui.Box { w: .Fill,h: .Fill,pad: ui.Insets.all(3.5+p.tokens.interaction.stroke) }) { mut v =>
+        v.rect("ring",ui.Box { w: .Fill,h: .Fill,style })
+    }
+}
+
 priv fn table_input<Msg>(mut v: ui.View<Msg>, columns: [TableColumn], cells: [str], p: Palette,
     pos: TableCursor, visible: u64, sortable: bool, selected: Option<u64>, heading: str, send: |TableEvent| -> Msg) {
     let n = columns.len()
@@ -148,13 +158,13 @@ pub fn table<Msg>(mut v: ui.View<Msg>, key: str, columns: [TableColumn], cells: 
                 }
             }
         }
-        table_rows(mut v,columns,cells,p,.None,pos,cells.len(),false)
+        table_rows(mut v,columns,cells,p,.None,pos,cells.len(),false,owner)
     }
     if cells.len() > 0 { table_input(mut v,columns,cells,p,pos,cells.len(),false,.None,"",send) }
 }
 
 priv fn table_rows<Msg>(mut v: ui.View<Msg>, columns: [TableColumn], cells: [str], p: Palette,
-    selected: Option<u64>, cursor: TableCursor, limit: u64, sortable: bool) {
+    selected: Option<u64>, cursor: TableCursor, limit: u64, sortable: bool, owner: ui.Id) {
     let n = columns.len()
     let m = p.metrics()
     let padding = ui.Insets.xy(m.action_pad,0.0)
@@ -186,6 +196,7 @@ priv fn table_rows<Msg>(mut v: ui.View<Msg>, columns: [TableColumn], cells: [str
                         v.text("value",cells[at],if selected == .Some(i) { accent } else { text })
                         v.describe(flags,"${columns[j].title}, ${i+1} / ${rows}")
                     }
+                    if here { cell_ring(mut v,owner,p) }
                 }
             }
         }
@@ -261,6 +272,7 @@ pub fn data_table<Msg>(mut v: ui.View<Msg>, key: str, columns: [TableColumn], ce
                             }
                         }
                     }
+                    if here { cell_ring(mut v,owner,p) }
                 }
             }
         }
@@ -269,7 +281,7 @@ pub fn data_table<Msg>(mut v: ui.View<Msg>, key: str, columns: [TableColumn], ce
             v.describe_live_polite()
         } else {
             v.col("rows",ui.Box {}) { mut v =>
-                table_rows(mut v,columns,cells,p,selected,pos,visible,true)
+                table_rows(mut v,columns,cells,p,selected,pos,visible,true,owner)
             }
         }
     }

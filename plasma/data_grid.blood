@@ -399,7 +399,7 @@ pub fn DataGrid.render<Msg: std.Storable>(g: DataGrid, mut v: ui.View<Msg>, key:
     }
     let end = std.num.min<u64>(n,g.first.saturating_add(g.page))
     let at = ui.ListAt { first: g.first,end,anchor: g.first,count: n,..ui.ListAt.none() }
-    let surface = v.style(ui.Style { focus_for: v.scope_id().child("body"),bg: .Some(ink(p.surface)) })
+    let surface = v.style(ui.Style { bg: .Some(ink(p.surface)) })
     let body = v.open_list("body",ui.Box { h: .Fixed(h*(end-g.first).to_f32()),style: surface },at)
     mark_grid(mut v,MARK_TABLE,n,g.shown(g.columns.len()))
     // Line values up with the header text beside its resize edge.
@@ -422,12 +422,20 @@ pub fn DataGrid.render<Msg: std.Storable>(g: DataGrid, mut v: ui.View<Msg>, key:
             let cell = v.style(ui.Style { bg: .Some(if on { p.selected_fill() } else { ink(p.surface) }),
                 border_w: p.tokens.interaction.stroke,border: .Some(if here { ink(p.focus) } else { ui.Color.clear() }),
                 hover_bg: .Some(if on { p.selected_fill() } else { ink(p.hover) }),clip_children: true })
-            let box = v.open_row_ix(c.id,ui.Box { w: .Fixed(w),h: .Fill,style: cell,pad,
-                align: .Center,justify: match c.align { .Start => .Start,.End => .End,.Center => .Center } })
-            // Its full value stays in the description when the text is shortened.
+            let inner = ui.Box { w: .Fill,h: .Fill,pad,align: .Center,
+                justify: match c.align { .Start => .Start,.End => .End,.Center => .Center } }
+            // Only the current cell needs a layer for the ring.
+            let box = if here { v.open_stack_ix(c.id,ui.Box { w: .Fixed(w),h: .Fill,style: cell }) }
+                else { v.open_row_ix(c.id,ui.Box { w: .Fixed(w),style: cell,..inner }) }
             mark_grid(mut v,MARK_TABLE_CELL,r,g.shown(i),1)
+            let line: Option<ui.Group> = if here { .Some(v.open_row("line",inner)) } else { .None }
+            // Its full value stays in the description when the text is shortened.
             let value = record.cells[i]
             if short_text(mut v,"value",value,w-GRID_EDGE-12.0,p.tokens.type_scale.body,ui.FACE_MEDIUM,color) { v.describe(0u8,value) }
+            if move line is .Some(l) {
+                v.end(move l)
+                cell_ring(mut v,owner,p)
+            }
             v.end(move box)
         }
         v.end(move row)

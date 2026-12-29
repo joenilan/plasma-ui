@@ -103,13 +103,15 @@ test "data grid reveals the active cell on both axes and pins the first header" 
         let pin = w.rect_of(head.index(0)) ?? ui.Rect.zero()
         // Header text and values share an edge beside the resize handle.
         let face = w.rect_of(head.index(0).child("title").child("label").child("name")) ?? ui.Rect.zero()
-        let value = w.rect_of(body.index(100).index(0).child("value")) ?? ui.Rect.zero()
+        let value = w.rect_of(body.index(100).index(0).child("line").child("value")) ?? ui.Rect.zero()
         assert face.w > 0.0 && value.w > 0.0
         assert if rtl { face.right() == value.right() } else { face.x == value.x }
         for i in 0..2u64 {
             let cell = w.rect_of(body.index(100).index(i)) ?? ui.Rect.zero()
             let edge = w.rect_of(head.index(i).child("edge")) ?? ui.Rect.zero()
-            let text = w.rect_of(body.index(100).index(i).child("value")) ?? ui.Rect.zero()
+            // The current cell has one more layer for the focus ring.
+            let at = body.index(100).index(i)
+            let text = w.rect_of((if i == 0 { at.child("line") } else { at }).child("value")) ?? ui.Rect.zero()
             assert cell.w > 0.0 && edge.w == 24.0 && (if rtl { text.x >= edge.right() } else { text.right() <= edge.x })
         }
         for key in ["next","next","prev"] {
@@ -264,6 +266,6 @@ test "data grid opens from More, shortens long text and copies through the galle
     assert s.more.grid.grid.replace([plasma.DataGridRow { id: 1,cells: ["A very long track name that cannot fit","Live","Desk","01"] }])
     w.invalidate()
     let _ = w.step_with(s,mut shell,ui.OutlineText {},gallery.draw)
-    let said = w.a11y.speak(body.index(1).index(0).child("value"))
+    let said = w.a11y.speak(body.index(1).index(0).child("line").child("value"))
     assert std.text.contains(said,"A very")
 }

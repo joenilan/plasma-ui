@@ -28,3 +28,46 @@ test "Tab puts the focus ring around every kind of button" {
         assert w.slab.shown.focus_anchor != ui.NO_NODE
     }
 }
+
+// Blood would ring every row at once. The ring belongs inside the current cell.
+priv fn only_cell<Msg>(w: ui.Scene<Msg>, cell: ui.Id) {
+    let shown = w.slab.shown
+    assert shown.focus_visible && shown.focus_anchor != ui.NO_NODE
+    let ring = shown.presented[shown.focus_anchor.to_u64()].inset(-3.5)
+    let r = w.rect_of(cell) ?? ui.Rect.zero()
+    assert ring.w > 20.0 && ring.h > 15.0
+    assert ring.x > r.x && ring.y > r.y && ring.right() < r.right() && ring.bottom() < r.bottom()
+}
+
+test "a table outlines its current cell or header instead of every row" {
+    let s = gallery.State {}
+    let w = ui.Scene.new<gallery.Msg>(480.0,240.0)
+    let sh = ui.FakeShell {}
+    let id = ui.key("sample").child("jobs")
+    let _ = w.step_with(s,mut sh,ui.OutlineText {},jobs)
+    w.input_with(mut s,.Key { key: .Tab },jobs,change_job)
+    let _ = w.step_with(s,mut sh,ui.OutlineText {},jobs)
+    let first = id.child("rows").index(0).index(0).child("face")
+    let second = id.child("rows").index(0).index(1).child("face")
+    only_cell(w,id.child("head").index(0).child("face"))
+    for step in [(ui.KeyIn.Down,first),(.Right,second)] {
+        w.input_with(mut s,.Key { key: step.0 },jobs,change_job)
+        let _ = w.step_with(s,mut sh,ui.OutlineText {},jobs)
+        only_cell(w,step.1)
+    }
+    let r = w.rect_of(first) ?? ui.Rect.zero()
+    w.input_with(mut s,.Down { x: r.x+5.0,y: r.y+5.0 },jobs,change_job)
+    w.input_with(mut s,.Up { x: r.x+5.0,y: r.y+5.0 },jobs,change_job)
+    let _ = w.step_with(s,mut sh,ui.OutlineText {},jobs)
+    assert w.focused() == id && s.cursor.at == 0
+}
+
+test "a data grid outlines its current cell instead of every row" {
+    let a = GridApp { width: 600.0 }
+    let w = ui.Scene.new<GridMsg>(600.0,400.0)
+    grid_step(mut w,a)
+    let body = grid_root().child("grid").child("body")
+    grid_input(mut w,mut a,.Focus(body))
+    grid_input(mut w,mut a,.Key { key: .Right })
+    only_cell(w,body.index(100).index(1))
+}

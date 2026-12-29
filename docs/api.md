@@ -1394,7 +1394,7 @@ plasma.confirmation(mut v, "review", plasma.Confirmation {
 
 ## Table
 
-Use `plasma.table` for small, read-only grids. See the [Status gallery sample](../examples/gallery/table.blood). Give each `TableColumn` a title and optional `.Start`, `.Center` or `.End` alignment. The flat slice contains row-major values. Empty columns draw nothing and an incomplete final row has no phantom targets.
+Use `plasma.table` for small, read-only grids. See the [Status gallery sample](../examples/gallery/table.blood). Give each `TableColumn` a title and optional `.Start`, `.Center` or `.End` alignment. The flat slice contains row-major values. Empty columns draw nothing and an incomplete final row has no phantom targets. The current cell keeps the focus color. While the keyboard is in the table, Blood's own focus ring sits inside that cell. `data_table` and [`DataGrid`](components/data-grid.md) do the same.
 
 Pass the current cell index, then store the index from each `.Cell(index)` and keep focus on the table ID. The table has one Tab stop. Arrow keys move to adjacent cells. Home and End stay in the row. The table group announces its header, value and row position. Other cells expose text. Blood does not supply native table roles. The [optional Linux bridge](semantics.md#tables) does.
 
