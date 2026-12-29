@@ -270,7 +270,7 @@ The [root interaction check](../root.md#gallery-and-reader) ran in private 820 �
 
 ## Component checks
 
-The [cross-host checks](../profiling.md) replay pointer and keyboard input against both gallery builds. These private Xvfb captures show keyboard focus after Space at 820 × 486, 96 dpi and 1×. Dark uses Regular density and light uses Compact.
+The [cross-host checks](../profiling.md) replay pointer and keyboard input against both gallery builds. These examples use [Blood 0.0.26](../plasma-0.2.0-candidate.md#linux-evidence). These private Xvfb captures show keyboard focus after Space at 820 × 486, 96 dpi and 1×. Dark uses Regular density and light uses Compact.
 
 | Control | Dark | Light |
 | --- | --- | --- |

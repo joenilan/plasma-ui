@@ -4,6 +4,8 @@ This is a short record of changes that affect Blood applications. The [activity 
 
 ## Unreleased
 
+See the [0.2.0 Blood candidate](docs/plasma-0.2.0-candidate.md) for the exact revision, rollback instructions and platform checks.
+
 ### Added
 
 - [Tooltip, Hover Card, Sheet, Drawer](docs/api.md#hover-surfaces-and-side-panels) and [toast notifications](docs/api.md#notifications).

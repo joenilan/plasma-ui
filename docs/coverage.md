@@ -82,3 +82,16 @@ The application owns data, device access, audio, network requests and effects. S
 - Compare controls that exist on both sides: button, switch, checkbox, segments, field, select and dialog or focus trap. The [starter app](getting-started.md#create-the-app) already puts three of them side by side.
 - Count Plasma's focus management and arrow-key navigation separately. They are shared behavior rather than visual controls.
 - Use the same Blood renderer, staging options and installed fonts for both sides.
+
+## Check an application before migration
+
+Test one representative screen with realistic data before replacing a working control. The following are integration checks outside the original framework inventory.
+
+| Need | What to verify |
+| --- | --- |
+| Long interactive feeds | [Chat](chat.md#long-conversations) initially follows 128 messages. Backscroll mounts more. [Virtual lists](virtual-list.md#limits) support variable heights but require noninteractive rows. Check focus, stable scroll position and bounded memory as rows expand, arrive and disappear. |
+| Rich text and images | [Text View](components/text-view.md) renders image descriptions. Test actual inline media, source selection across rows, link activation and screen-reader order separately. |
+| Drafts during streaming | [Prompt Input](prompt.md) suppresses submission while running. Check queued sends, IME, mention insertion and per-tab draft restoration before adopting it. |
+| Editors and terminals | [Editor](components/editor.md) caps source at 524,288 bytes. [Terminal](results.md#limits) displays log output. Interactive terminal input, cell painting and scrollback require additional integration. |
+| Multiple windows | [Dock](components/dock.md#limits) arranges panels within one window. Test native focus, drag handoff, closing and restoring detached panels independently. |
+| Live control panels | [Data Grid](components/data-grid.md) stores text cells. Check interactive routing matrices separately. [Number Input](number.md) supports typed drafts and steps. Test drag scrubbing, mixed values and undo as one transaction if required. |

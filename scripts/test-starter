@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""Build the pinned README app. Never open a visible window."""
+import argparse
+import json
+import os
+from pathlib import Path
+import platform
+import re
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+# Target triple prefixes, Clang target and object header (COFF or little-endian Mach-O).
+TARGETS = {
+    "windows-x64": (("x86_64-pc-windows-msvc",), "x86_64-pc-windows-msvc", "6486"),
+    "macos-arm64": (("aarch64-apple-darwin", "arm64-apple-macosx", "arm64-apple-darwin",
+                     "aarch64-apple-macosx"), "arm64-apple-macosx15.0", "cffaedfe0c000001"),
+    "macos-x64": (("x86_64-apple-darwin", "x86_64-apple-macosx"), "x86_64-apple-macosx15.0", "cffaedfe07000001"),
+}
+
+
+def check_objects(directory, target):
+    prefixes, clang_target, magic = TARGETS[target]
+    files = sorted(directory.glob("*.ll"))
+    if not files:
+        raise ValueError(f"no IR emitted for {target}")
+    for file in files:
+        with file.open("rb") as stream:
+            match = re.search(rb'^target triple = "([^"]+)"', stream.read(4096), re.M)
+        if not match or not match[1].decode("ascii").startswith(prefixes):
+            raise ValueError(f"wrong target in {file.name}: {match and match[1]}")
+        obj = file.with_suffix(".o")
+        subprocess.run(["clang", "--target=" + clang_target, "-Wno-override-module",
+                        "-c", str(file), "-o", str(obj)], check=True)
+        with obj.open("rb") as stream:
+            if not stream.read(8).startswith(bytes.fromhex(magic)):
+                raise ValueError(f"wrong object format for {target} in {obj.name}")
+    print(f"{target} · {len(files)} objects, no native execution", flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("revision", help="full Plasma Git commit")
+    parser.add_argument("--ir", action="store_true", help="compile Blood IR with Clang, no native linking or rendering")
+    args = parser.parse_args()
+    rev = args.revision
+    if not re.fullmatch("[a-f0-9]{40}", rev):
+        parser.error("pin a full Git commit")
+    if not args.ir and sys.platform not in ("win32", "darwin"):
+        parser.error("use --ir on Linux, or scripts/test-package REV --native for the Linux gallery")
+
+    def source(name):
+        return subprocess.check_output(["git", "show", f"{rev}:{name}"], cwd=ROOT, encoding="utf-8")
+
+    guide = source("docs/getting-started.md").split("## Create the app\n", 1)[1]
+    workspace, manifest = re.findall(r"^```blood\n(.*?)^```", guide, re.M | re.S)[:2]
+    demo = source("README.md").split("```blood\n", 1)[1].split("```", 1)[0]
+    if 'namespace demo' not in demo or manifest.count('branch: "main"') != 1:
+        raise ValueError("unrecognized starter")
+    manifest = manifest.replace('branch: "main"', f'rev: "{rev}"')
+    env = dict(os.environ, BLOOD_TOOLCHAIN="0.0.26", BLOOD_TOOLCHAIN_AUTO="0")
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        app = root / "demo"
+        app.mkdir()
+        (root / "workspace.blood").write_text(workspace, encoding="utf-8")
+        (app / "package.blood").write_text(manifest, encoding="utf-8")
+        (app / "demo.blood").write_text(demo, encoding="utf-8")
+
+        def blood(*cmd, capture=False):
+            return subprocess.run(["blood", *cmd], cwd=root, env=env, check=True,
+                                  stdout=subprocess.PIPE if capture else None, text=True).stdout
+
+        print(platform.system(), platform.machine(), rev, flush=True)
+        blood("--version")
+        blood("pkg", "lock")
+        blood("--frozen", "pkg", "fetch", "--offline")
+        info = json.loads(blood("--frozen", "--json", "pkg", "info", "plasma", capture=True))
+        if info["source"]["commit"] != rev or info["source"]["path"] != "plasma" or info["allow_ffi"]:
+            raise ValueError("unexpected package revision, path or FFI grant")
+        blood("--frozen", "check", "--offline")
+        if args.ir:
+            for target in TARGETS:
+                dest = root / target
+                blood("--frozen", "build", "demo.main", "--offline", "--target", target,
+                      "--emit", "ir", "-o", str(dest))
+                check_objects(dest, target)
+            return
+
+        exe = root / ("starter.exe" if sys.platform == "win32" else "starter")
+        png = root / "starter.png"
+        blood("--frozen", "build", "demo.main", "--offline", "-o", str(exe))
+        subprocess.run([str(exe), "--headless-render", str(png), "--frames", "2"],
+                       cwd=root, env=env, timeout=60, check=True)
+        if not png.read_bytes().startswith(b"\x89PNG\r\n\x1a\n"):
+            raise ValueError("missing PNG signature")
+        print("Offscreen render produced a PNG. Input, visual quality and accessibility still need review.")
+
+
+if __name__ == "__main__":
+    main()

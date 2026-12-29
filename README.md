@@ -99,7 +99,7 @@ The audit includes the gallery’s [staged Linux host](docs/desktop-integration.
 
 ## Install
 
-Plasma 0.2.0 is experimental. Add these dependencies to `package.blood` for Blood 0.0.26.
+Plasma 0.2.0 is experimental. For a reproducible build, use the [pinned candidate and verification notes](docs/plasma-0.2.0-candidate.md). To follow `main`, add these dependencies to `package.blood` for Blood 0.0.26.
 
 ```blood
 Dep { name: "plasma", source: .Git {
