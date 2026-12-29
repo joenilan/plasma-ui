@@ -1,7 +1,7 @@
 namespace accessible
 
 pub fn main() -> u8 {
-    provide { plasma.typeset.Host, gallery.AppearanceHost, ui.WindowHost, plasma.atspi.Host } {
+    provide { plasma.typeset.Host, plasma.desktop.WindowHost, plasma.desktop.DropHost, gallery.AppearanceHost, ui.WindowHost, plasma.atspi.Host } {
         let state = gallery.State {}
         let appearance = gallery.Appearance.load(mut state)
         let window = ui.Window.open(820.0,486.0,"Plasma UI",state.chrome(),ui.SurfaceMode.Standard {})

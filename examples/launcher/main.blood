@@ -3,5 +3,5 @@
 namespace launcher
 
 pub fn main() -> u8 {
-    provide { plasma.typeset.Host, gallery.AppearanceHost, ui.WindowHost } { gallery.run() }
+    provide { plasma.typeset.Host, plasma.desktop.WindowHost, plasma.desktop.DropHost, gallery.AppearanceHost, ui.WindowHost } { gallery.run() }
 }

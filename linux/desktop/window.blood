@@ -1,0 +1,12 @@
+/// Optional Linux window services. Without the staged host every call reports
+/// that the service is unavailable, so an application can always link this.
+namespace plasma.desktop
+
+pub extern service WindowHost {
+    fn window_caps(handle: u64) -> u32 = "plasma_desktop_window_caps"
+}
+
+/// True when the running host can move, minimize or maximize this window.
+pub fn window_ready(window: ui.Window) -> bool needs { WindowHost } {
+    window.host_handle() != 0 && WindowHost.window_caps(window.host_handle()) != 0
+}

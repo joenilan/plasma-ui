@@ -40,6 +40,17 @@ plasma_stage_ime() {
     wayland-scanner private-code "$xml" "$out-protocol.c"
 }
 
+# Blood 0.0.26 cannot move a window, accept files or report touch on Linux.
+# These temporary additions go into the staged host. See linux/desktop/host.
+PLASMA_HOST=$(realpath "$(dirname "${BASH_SOURCE[0]}")/../linux/desktop/host")
+plasma_stage_host() {
+    local step
+    for step in "$PLASMA_HOST"/[0-9][0-9]-*.py; do
+        [[ -f $step ]] || continue
+        python3 "$step" "$1/pkg/ui" || { echo "Host addition failed: ${step##*/}" >&2; return 1; }
+    done
+}
+
 # A probe brings its own main, which must be the only package using gallery.
 plasma_drop_launcher() {
     if [[ ! -d $1/launcher ]]; then return; fi
@@ -54,6 +65,7 @@ plasma_stage_gallery() {
     mkdir "$stage/pkg"
     cp -R "$src"/pkg/{abi,color,gpu,motion,ui,verify} "$stage/pkg/"
     plasma_stage_ime "$stage"
+    plasma_stage_host "$stage"
     cp -R plasma "examples/$example" "$stage/"
     local members=""
     if [[ $example == accessible ]]; then
@@ -63,10 +75,12 @@ plasma_stage_gallery() {
         cp -R examples/launcher "$stage/"
         members='"launcher",'
     fi
-    if [[ -f $stage/gallery/package.blood ]] && grep -q 'name: "plasma.typeset"' "$stage/gallery/package.blood"; then
-        cp -R linux/typeset "$stage/"
-        members+='"typeset",'
-    fi
+    local name
+    for name in typeset desktop; do
+        [[ -f $stage/gallery/package.blood ]] && grep -q "name: \"plasma.$name\"" "$stage/gallery/package.blood" || continue
+        cp -R "linux/$name" "$stage/"
+        members+="\"$name\","
+    done
     # Local members do not accept source or callback grants.
     sed -i 's/, source: \.Blood//g; s/, allow_callbacks: \["blood_ui_live_relayout_cb"\]//' "$stage"/*/package.blood
     cat >"$stage/workspace.blood" <<WORKSPACE

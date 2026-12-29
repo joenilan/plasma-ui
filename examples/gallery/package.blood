@@ -13,5 +13,6 @@ Package {
         Dep { name: "ui.tokens", source: .Blood }
         Dep { name: "plasma" }
         Dep { name: "plasma.typeset", allow_ffi: true }
+        Dep { name: "plasma.desktop", allow_ffi: true }
     ]
 }

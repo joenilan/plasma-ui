@@ -239,7 +239,7 @@ fn settle_reveal(mut s: State, mut scene: ui.Scene<Msg>) {
 }
 
 /// Open the window and run it until it closes.
-pub fn run() -> u8 needs { plasma.typeset.Host, AppearanceHost, ui.WindowHost } {
+pub fn run() -> u8 needs { plasma.typeset.Host, plasma.desktop.WindowHost, plasma.desktop.DropHost, AppearanceHost, ui.WindowHost } {
     let state = State {}
     let appearance = Appearance.load(mut state)
     let window = ui.Window.open(820.0,486.0,"Plasma UI",state.chrome(),ui.SurfaceMode.Standard {})

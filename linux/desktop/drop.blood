@@ -1,0 +1,10 @@
+namespace plasma.desktop
+
+pub extern service DropHost {
+    fn drop_ready(handle: u64) -> u32 = "plasma_desktop_drop_ready"
+}
+
+/// True when the running host can deliver files from other applications.
+pub fn drop_ready(window: ui.Window) -> bool needs { DropHost } {
+    window.host_handle() != 0 && DropHost.drop_ready(window.host_handle()) != 0
+}

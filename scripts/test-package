@@ -45,11 +45,14 @@ if [[ ${2:-} == --native ]]; then
 fi
 sed -i "s|Dep { name: \"plasma\" }|Dep { name: \"plasma\", source: .Git { url: \"$work/plasma.git\", $selector, path: \"plasma\" } }|" gallery/package.blood
 # Blood requires an external package and its subpackages to share a Git
-# source. Older galleries have no typesetting dependency.
-if grep -q 'name: "plasma.typeset"' gallery/package.blood; then
-    git -C "$root" archive "$rev" linux/typeset | tar -x -C "$work"
-    sed -i "s|name: \"plasma.typeset\",|name: \"plasma.typeset\", source: .Git { url: \"$work/plasma.git\", $selector, path: \"linux/typeset\" },|" gallery/package.blood
-fi
+# source. Older galleries lack some of the optional Linux packages.
+extras=()
+for extra in typeset desktop; do
+    grep -q "name: \"plasma.$extra\"" gallery/package.blood || continue
+    extras+=("$extra")
+    git -C "$root" archive "$rev" "linux/$extra" | tar -x -C "$work"
+    sed -i "s|name: \"plasma.$extra\",|name: \"plasma.$extra\", source: .Git { url: \"$work/plasma.git\", $selector, path: \"linux/$extra\" },|" gallery/package.blood
+done
 cat >workspace.blood <<WORKSPACE
 Workspace { toolchain: "$BLOOD_TOOLCHAIN", members: ["gallery"] }
 WORKSPACE
@@ -62,15 +65,15 @@ blood --json pkg info plasma | jq -e --arg rev "$rev" --arg version "$version" -
     | {name,version,source}'
 resolved=$(blood --frozen --json pkg info plasma | jq -er .cache_path)
 diff -r "$work/plasma" "$resolved"
-if [[ -d "$work/linux/typeset" ]]; then
-    typeset_path=$(blood --frozen --json pkg info plasma.typeset | jq -er --arg rev "$rev" '
-        select(.cached and .source.commit == $rev and .source.path == "linux/typeset") | .cache_path')
-    diff -r "$work/linux/typeset" "$typeset_path"
+for extra in "${extras[@]}"; do
+    extra_path=$(blood --frozen --json pkg info "plasma.$extra" | jq -er --arg rev "$rev" --arg path "linux/$extra" '
+        select(.cached and .source.commit == $rev and .source.path == $path) | .cache_path')
+    diff -r "$work/linux/$extra" "$extra_path"
     if [[ ${2:-} == --native ]]; then
         mkdir -p "$work/source/linux"
-        cp -R "$typeset_path" "$work/source/linux/typeset"
+        cp -R "$extra_path" "$work/source/linux/$extra"
     fi
-fi
+done
 blood --db "$PWD/.blood" check gallery
 if [[ ${2:-} == --native ]]; then
     # Use the fetched library and matching example with the ordinary Linux
