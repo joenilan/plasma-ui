@@ -75,7 +75,7 @@ See the [0.2.0 Blood candidate](docs/plasma-0.2.0-candidate.md) for the exact re
 
 - The package reports 0.2.0. The [starter](docs/getting-started.md) follows a branch. Keep the resolved revision in your lockfile when comparing builds.
 - Blood 0.0.26 is the workspace toolchain, for the library, gallery, examples and Linux packages. See the [checks and changes](docs/getting-started.md#blood-0026) and the [Windows notes](docs/getting-started.md#what-is-proven-on-windows).
-- The `plasma` package still compiles on Blood 0.0.25. Input Overlay uses it there.
+- Input Overlay uses an earlier snapshot on Blood 0.0.25. See the [0.0.25 compatibility warning](docs/plasma-0.2.0-candidate.md#blood-0025-compatibility-warning) before changing a pin.
 - `plasma.Locale` has six more variants, so an exhaustive `match` on it needs them or a `_` arm. Calendar days are now named “February 29, 2024” in US English instead of “29 February 2024”.
 - The gallery's entry is now `launcher.main`. `./run.sh` is unchanged.
 

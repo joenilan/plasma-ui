@@ -2,7 +2,7 @@
 
 **2026-12-29 · [412460a](https://github.com/zomlit/plasma-ui/commit/412460a823175d227571e1379946772dcd3c0d8b) · Unreleased**
 
-Use this exact revision for integration trials. Older revisions also report 0.2.0. No release tag, compatibility guarantee or Rust package is implied.
+Use this exact revision for Blood 0.0.26 integration trials. Older revisions also report 0.2.0. No release tag, compatibility guarantee or Rust package is implied.
 
 ## What changed
 
@@ -11,6 +11,10 @@ Use this exact revision for integration trials. Older revisions also report 0.2.
 - [Calendars](api.md#calendar) use nine regional profiles. US English day labels changed from “29 February 2024” to “February 29, 2024”. Update assertions and exhaustive matches on [Locale](api.md#localization).
 - The [staged text host](text.md#shared-linux-layout) shares font selection and visual order across layout, drawing and single-line editing. It requires PangoCairo 1.50 or newer and fonts covering the text in use.
 - [Desktop services](platform.md) expose window operations and availability. [Speech](speech.md) manages permission, cancellation and session state. Applications provide the actual service and audio.
+
+## Blood 0.0.25 compatibility warning
+
+**Measured on 2026-12-29** · Keep existing 0.0.25 consumers on their verified snapshots. A full consumer check of this Git revision failed on `View.describe_label` and the selection type in `NumberInput.value_change`. The offline overlay demo below did not exercise those definitions. The package version alone cannot identify a compatible build.
 
 ## Pin a consumer
 
