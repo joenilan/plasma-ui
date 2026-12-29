@@ -439,6 +439,12 @@ elif sys.argv[1:2] and sys.argv[1] in ("--more-dark", "--more-light", "--more-co
     if mode != "speech":
         counts = struct.Struct("=7Q")
     more.verify(sys.modules[__name__], mode, sys.argv[2:])
+elif sys.argv[1:2] and sys.argv[1] in ("--tabs-dark", "--tabs-light", "--tabs-contrast", "--tabs-speech"):
+    import tabs
+    mode = sys.argv[1].split("-")[-1]
+    if mode != "speech":
+        counts = struct.Struct("=7Q")
+    tabs.verify(sys.modules[__name__], mode)
 elif sys.argv[1:2] and sys.argv[1] in ("--menus-dark", "--menus-light", "--menus-contrast", "--menus-speech"):
     import menus
     mode = sys.argv[1].split("-")[-1]

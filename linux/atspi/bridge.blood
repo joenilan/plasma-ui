@@ -111,7 +111,12 @@ priv const TABLE_HEADER: u8 = 236u8
 priv const TABLE_ROW: u8 = 235u8
 priv const TABLE_CELL: u8 = 234u8
 
-priv fn table_mark(extra: u8) -> bool { extra >= TABLE_CELL && extra <= TABLE }
+// These match plasma/controls.blood.
+priv const TAB_LIST: u8 = 233u8
+priv const TAB_PANEL: u8 = 232u8
+
+// Marks on a plain container: table parts, a tab list or a tab panel.
+priv fn box_mark(extra: u8) -> bool { extra >= TAB_PANEL && extra <= TABLE }
 
 priv fn progress_node(d: ui.engine.Decl, i: u64) -> bool {
     let parent = d.parent[i]
@@ -126,12 +131,12 @@ fn sync_marks(a: ui.engine.Access, d: ui.engine.Decl, mut saved: Vec<SemanticMar
     let refresh = false
     for m in d.marks.view_of() {
         let progress = m.extra == ui.engine.MARK_RANGE && progress_node(d,m.node.to_u64())
-        let table = table_mark(m.extra)
-        if !progress && !table && m.extra != ui.engine.MARK_SLIDER &&
+        let part = box_mark(m.extra)
+        if !progress && !part && m.extra != ui.engine.MARK_SLIDER &&
             m.extra != LABEL_FOR && m.extra != FIELD_STATE && m.extra != NUMBER { continue }
         let id = d.id[m.node.to_u64()]
         let .Some(node) = a.node(id) else { continue }
-        if table {
+        if part {
             if !(node.role is .Group | .List | .ListItem) { continue }
         } else if m.extra == LABEL_FOR {
             if !(node.role is .Label) { continue }
@@ -185,7 +190,7 @@ priv fn identify_control(d: ui.engine.Decl, mut node: ui.engine.A11yNode, mut cu
             node.pad = m.aux2
             return
         }
-        if box && table_mark(m.extra) {
+        if box && box_mark(m.extra) {
             node.role = m.extra
             node.pos_in_set = m.aux0
             node.set_size = m.aux1

@@ -1316,3 +1316,13 @@ The [private sample import checks](../loading.md) capture scanning with motion e
 | Contrast | Regular | 480 × 470 | [Ready](data-table/contrast-narrow-regular-ready.png) · [Narrowed](data-table/contrast-narrow-regular-narrowed.png) · [Sorted](data-table/contrast-narrow-regular-sorted.png) · [Scrolled](data-table/contrast-narrow-regular-scrolled.png) · [Filtered](data-table/contrast-narrow-regular-filtered.png) |
 | Contrast | Compact | 820 × 486 | [Ready](data-table/contrast-wide-compact-ready.png) · [Narrowed](data-table/contrast-wide-compact-narrowed.png) · [Sorted](data-table/contrast-wide-compact-sorted.png) · [Scrolled](data-table/contrast-wide-compact-scrolled.png) · [Filtered](data-table/contrast-wide-compact-filtered.png) |
 | Contrast | Compact | 480 × 470 | [Ready](data-table/contrast-narrow-compact-ready.png) · [Narrowed](data-table/contrast-narrow-compact-narrowed.png) · [Sorted](data-table/contrast-narrow-compact-sorted.png) · [Scrolled](data-table/contrast-narrow-compact-scrolled.png) · [Filtered](data-table/contrast-narrow-compact-filtered.png) |
+
+### Tabs
+
+Vertical tabs in a private window, captured on 2026-12-29. In the first image the arrow keys have moved focus to Advanced while General stays open. In the second, Return has opened it.
+
+![Focus moved past the disabled tab, dark](tabs/dark-wide-regular-moved.png)
+
+![Advanced opened, light and compact at 480 points](tabs/light-narrow-compact-opened.png)
+
+The [folder](tabs/) also has high contrast and the remaining sizes and densities.

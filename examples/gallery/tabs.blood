@@ -48,7 +48,7 @@ fn tabs_example(demo: TabsDemo, mut v: ui.View<Msg>, p: plasma.Palette) {
     plasma.group_entry(mut v,group,send_tab)
     v.row("sections",ui.Box { gap: p.tokens.space.group }) { mut v =>
         plasma.tabs_with(mut v,"tabs",labels,demo.selected,group,TAB_OFF,p,send_tab)
-        plasma.tab_panel(mut v,"panel",labels,demo.selected) { mut v =>
+        plasma.tab_panel(mut v,"panel",labels,demo.selected,.Some(v.scope_id().child("tabs"))) { mut v =>
             v.text("body",tab_text(demo.selected),text)
             v.spacer("gap",.Fixed(1.0),.Fixed(p.tokens.space.group))
             plasma.button(mut v,"first","Back to General",.Normal,p,send_tab(.Activate(plasma.tab_id(sample_id(3).child("sections").child("tabs"),0))))

@@ -135,7 +135,7 @@ test "table marks set roles and refresh when only a row number changes" {
         for i in 0..nodes.len() {
             identify_control(scene.slab.v.decl,mut nodes[i],mut cursor,mut mark)
             let role = nodes[i].role
-            if table_mark(role) {
+            if box_mark(role) {
                 roles.push(role)
                 if role == TABLE_HEADER { assert nodes[i].label_len == 5 && nodes[i].value_len == 0 }
                 if role == TABLE { assert nodes[i].pos_in_set == 90 && nodes[i].set_size == 1 }

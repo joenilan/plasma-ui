@@ -29,7 +29,7 @@ pub fn draw(mut v: ui.View<Msg>, page: u64, p: plasma.Palette) {
 
 ## Accessibility
 
-This helper exposes selectable buttons with position and selection information. The host supplies the content. Do not assume a tab-panel association or one tab stop across the strip.
+Each tab is a selectable button with its position. The optional Linux bridge turns the strip into a tab list with page tabs. Draw the content in `tab_panel` and pass the strip's ID to name the panel and link it to its tab. `tabs` makes every tab a Tab stop. Use [`tabs_with`](../api.md#tabs) for a single stop, a vertical strip or disabled tabs.
 
 **Use** a stable page order. **Avoid** putting unrelated commands in the page list.
 

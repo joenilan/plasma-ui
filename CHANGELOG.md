@@ -33,7 +33,7 @@ This is a short record of changes that affect Blood applications. The [activity 
 - Form, choice, media, loading and content controls. The [API guide](docs/api.md) lists every source file.
 - [Component guides](docs/components/) with examples that are compiled by `./scripts/check-guides`.
 - [Alert Dialog](docs/alert-dialog.md) supports an explicit decision, cancellation during work, failure and retry. Focus enters on Cancel. Empty or whitespace-only labels are rejected.
-- [Horizontal page tabs](docs/api.md) let a host select a page by index. Applications still draw the page content.
+- [Tabs](docs/api.md#tabs), horizontal or vertical, as one Tab stop or many. On Linux a screen reader hears a tab list, and each tab leads to its panel.
 - The [MIT License](LICENSE) now covers Plasma UI. Dependencies keep their own licenses.
 - The [Windows starter guide](docs/getting-started.md#prepare-windows) covers prerequisites and the first window, with measured results and limits.
 - [Agent steps](docs/agent-steps.md): Task, Plan, Tool with approval, Queue, Reasoning and Chain of Thought.

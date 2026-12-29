@@ -47,9 +47,10 @@ priv fn draw_tabs(s: TabsProbe, mut v: ui.View<plasma.NavEvent>) {
         plasma.button(mut v,"before","Before",.Normal,p,plasma.NavEvent.Enter(false))
         plasma.group_entry(mut v,group(s),{ e => e })
         plasma.tabs_with(mut v,"tabs",labels.view_of(),s.selected,group(s),off(s),p,{ e => e })
+        v.describe_label("Sections")
         plasma.button(mut v,"after","After",.Normal,p,plasma.NavEvent.Enter(true))
         plasma.group_entry(mut v,group(s),{ e => e })
-        plasma.tab_panel(mut v,"panel",labels.view_of(),s.selected) { mut v =>
+        plasma.tab_panel(mut v,"panel",labels.view_of(),s.selected,.Some(strip_id())) { mut v =>
             v.text("body","Settings",plasma.type_style(mut v,12.0,ui.FACE_REGULAR,p.text))
         }
     }
@@ -135,7 +136,8 @@ test "tabs_with names its state, marks the selected tab on the panel side and na
         let line = w.rect_of(strip_id().child("tab1").child("mark").child("line")) ?? ui.Rect.zero()
         assert tab.w >= 24.0 && tab.w == other.w && line.w == 2.0
         if rtl { assert line.x < tab.x+tab.w*0.5 } else { assert line.x > tab.x+tab.w*0.5 }
-        assert w.a11y.node(page_id().child("panel").child("tab-panel-name")) is .Some(h) && h.role is .Heading
+        assert w.a11y.speak(page_id().child("panel")) == "Devices, group"
+        assert w.a11y.speak(strip_id()) == "Sections, group"
     }
 }
 

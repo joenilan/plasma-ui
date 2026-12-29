@@ -16,6 +16,9 @@ typedef struct {
     gchar *name;
     GHashTable *live;  // borrowed until retirement
     uint64_t described_by, label_for, labelled_by;
+    uint64_t panel_of, panel;  // a tab panel names its tab, the tab finds its panel
+    bool folded;  // a tab's own wrapper, left out of the exposed tree
+    float dx, dy;  // where that wrapper sat
     float x, y, w, h, scale;
     bool screen_origin, alert, busy_label, busy;
     uint32_t row, column;  // a table keeps its row and column counts here
@@ -109,6 +112,14 @@ static AtkRelationSet *relations(AtkObject *obj) {
     if (n->live && n->labelled_by) {
         AtkObject *label = g_hash_table_lookup(n->live, &n->labelled_by);
         if (label) atk_relation_set_add_relation_by_type(set, ATK_RELATION_LABELLED_BY, label);
+    }
+    if (n->live && n->panel_of) {
+        AtkObject *tab = g_hash_table_lookup(n->live, &n->panel_of);
+        if (tab) atk_relation_set_add_relation_by_type(set, ATK_RELATION_CONTROLLED_BY, tab);
+    }
+    if (n->live && n->panel) {
+        AtkObject *panel = g_hash_table_lookup(n->live, &n->panel);
+        if (panel) atk_relation_set_add_relation_by_type(set, ATK_RELATION_CONTROLLER_FOR, panel);
     }
     return set;
 }
@@ -233,8 +244,13 @@ static void state(PlasmaNode *node, AtkStateType key, bool active) {
 #define PLASMA_TABLE_HEADER 236u
 #define PLASMA_TABLE_ROW 235u
 #define PLASMA_TABLE_CELL 234u
+#define PLASMA_TAB_LIST 233u
+#define PLASMA_TAB_PANEL 232u
 static AtkRole role(uint8_t kind) {
     switch (kind) {
+        case PLASMA_TAB_LIST: return ATK_ROLE_PAGE_TAB_LIST;
+        // Orca reads a named panel as such, and a scroll pane as a scroll pane.
+        case PLASMA_TAB_PANEL: return ATK_ROLE_PANEL;
         case PLASMA_TABLE: return ATK_ROLE_TABLE;
         case PLASMA_TABLE_HEADER: return ATK_ROLE_TABLE_COLUMN_HEADER;
         case PLASMA_TABLE_ROW: return ATK_ROLE_TABLE_ROW;
@@ -338,6 +354,7 @@ static void retire_node(Tree *a, PlasmaNode *node) {
     node->live = NULL;
     node->row = node->column = 0;
     node->header_of = 0;
+    node->panel_of = node->panel = 0;
     if (ATK_IS_VALUE(node) && !ATK_IS_TEXT(node)) {
         PlasmaSlider *slider = (PlasmaSlider *)node;
         g_clear_pointer(&slider->formatted, g_free);
@@ -386,6 +403,12 @@ static void describe(Tree *a, PlasmaNode *node, const char *text) {
     announce(a, (const uint8_t *)text, strlen(text), true);
 }
 
+static PlasmaNode *tab_list_of(Tree *a, PlasmaNode *wrap) {
+    if (atk_object_get_role(ATK_OBJECT(wrap)) != ATK_ROLE_PANEL) return NULL;
+    PlasmaNode *list = g_hash_table_lookup(a->nodes, &wrap->parent_id);
+    return list && atk_object_get_role(ATK_OBJECT(list)) == ATK_ROLE_PAGE_TAB_LIST ? list : NULL;
+}
+
 static bool update_tree(Tree *a, const UiA11yNode *nodes, uint64_t count,
     const uint64_t *removed, uint64_t nremoved, const uint8_t *text, uint64_t len,
     uint64_t focus, bool focus_changed) {
@@ -428,6 +451,7 @@ static bool update_tree(Tree *a, const UiA11yNode *nodes, uint64_t count,
         const bool field = n->role == PLASMA_FIELD_STATE;
         uint64_t related = ((uint64_t)n->set_size << 32) | n->pos_in_set;
         node->label_for = n->role == PLASMA_LABEL_FOR ? related : 0;
+        node->panel_of = n->role == PLASMA_TAB_PANEL ? related : 0;
         node->described_by = field ? related : (a->notes ? a->notes[i] : 0);
         const bool table = n->role >= PLASMA_TABLE_CELL && n->role <= PLASMA_TABLE;
         const bool header = n->role == PLASMA_TABLE_HEADER;
@@ -480,8 +504,10 @@ static bool update_tree(Tree *a, const UiA11yNode *nodes, uint64_t count,
         state(node, ATK_STATE_FOCUSABLE, enabled && (ATK_IS_ACTION(node) || ATK_IS_TEXT(node) || n->role == PLASMA_SLIDER_ROLE || plot ||
               (n->role == PLASMA_TABLE && node->row)));
         state(node, ATK_STATE_VISITED, n->role == PLASMA_LINK_ROLE && n->pad == 1u);
-        state(node, ATK_STATE_HORIZONTAL, n->role == PLASMA_SEPARATOR_ROLE && n->pad == 0u);
-        state(node, ATK_STATE_VERTICAL, n->role == PLASMA_SEPARATOR_ROLE && n->pad == 1u);
+        state(node, ATK_STATE_HORIZONTAL, (n->role == PLASMA_SEPARATOR_ROLE && n->pad == 0u) ||
+              (n->role == PLASMA_TAB_LIST && n->pos_in_set == 0u));
+        state(node, ATK_STATE_VERTICAL, (n->role == PLASMA_SEPARATOR_ROLE && n->pad == 1u) ||
+              (n->role == PLASMA_TAB_LIST && n->pos_in_set == 1u));
         const bool pressed = n->role == PLASMA_TOGGLE_ROLE;
         state(node, ATK_STATE_CHECKED, !pressed && (n->flags & UI_A11Y_FLAG_CHECKED));
         state(node, ATK_STATE_PRESSED, pressed && (n->flags & UI_A11Y_FLAG_CHECKED));
@@ -517,19 +543,36 @@ static bool update_tree(Tree *a, const UiA11yNode *nodes, uint64_t count,
     for (guint i=0; i<a->order->len; ++i) {
         PlasmaNode *node = a->order->pdata[i];
         node->labelled_by = 0;
+        node->panel = 0;
         node->next_child = 0;
         node->busy = false;
+        node->folded = false;
+        node->dx = node->dy = 0;
+        // Each tab sits in a wrapper with its underline. Readers count the
+        // tabs as direct children of the list. Parents come first here.
+        if (atk_object_get_role(ATK_OBJECT(node)) != ATK_ROLE_PAGE_TAB) continue;
+        PlasmaNode *wrap = g_hash_table_lookup(a->nodes, &node->parent_id);
+        if (wrap && tab_list_of(a, wrap)) {
+            wrap->folded = true;
+            node->dx = wrap->x; node->dy = wrap->y;
+        }
     }
     for (guint i=0; i<a->order->len; ++i) {
         PlasmaNode *node = a->order->pdata[i];
         PlasmaNode *parent = g_hash_table_lookup(a->nodes, &node->parent_id);
+        if (parent && parent->folded) parent = tab_list_of(a, parent);
         if (!parent || parent == node) parent = a->frame;
+        if (node->panel_of) {
+            PlasmaNode *tab = g_hash_table_lookup(a->nodes, &node->panel_of);
+            if (tab && !tab->panel) tab->panel = node->id;
+        }
         if (node->label_for) {
             PlasmaNode *control = g_hash_table_lookup(a->nodes, &node->label_for);
             if (control && !control->labelled_by) control->labelled_by = node->id;
         }
         if (parent->alert && node->busy_label) parent->busy = true;
-        place(node, parent, parent->next_child++);
+        if (node->folded) place(node, NULL, 0);
+        else place(node, parent, parent->next_child++);
     }
     for (guint i=0; i<a->order->len; ++i) {
         PlasmaNode *node = a->order->pdata[i];

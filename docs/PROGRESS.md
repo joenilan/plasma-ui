@@ -4,26 +4,26 @@
 
 <!-- summary -->
 
-**Measured on 2026-12-29** · **29 of 36 milestones complete** · **143 of 153 capabilities verified** · 9 partial · 1 missing
+**Measured on 2026-12-29** · **29 of 36 milestones complete** · **144 of 153 capabilities verified** · 8 partial · 1 missing
 
-**In progress** · [5.2 Collection interactions](PARITY.md#52-collection-interactions) · 1 of 4 checks complete for Tabs
+**In progress** · [5.3 Menus](PARITY.md#53-menus) · 1 of 4 checks complete for Menu
 
-**Up next** · Menu → Context Menu → Calendar → Platform integration
+**Up next** · Context Menu → Calendar → Platform integration → Speech
 
 **[On hold](#on-hold)** · Drag and drop, Title Bar, Slider, Text and font metrics
 
 <!-- /summary -->
 
-## Now · Tabs
+## Now · Menu
 
-**Goal** · A screen reader hears a tab list, each tab's position and the panel it opens.
+**Goal** · A screen reader hears a menu and its items, and a menu can open from inside a dialog.
 
-- [x] Move, activate and mirror tabs with one Tab stop, in both orientations. [Guide](api.md#tabs).
-- [ ] Give the set a tab list role through the [Linux bridge](semantics.md#how-the-package-works) and link each tab to its panel.
-- [ ] Check it with Orca and in private windows across themes and densities.
-- [ ] Measure redraw and idle costs and verify the Input Overlay consumer.
+- [x] Open, search and close menus and submenus by pointer and keyboard. [Guide](api.md#menu).
+- [ ] Give menus and their items native roles through the [Linux bridge](semantics.md#how-the-package-works).
+- [ ] Open a menu inside a dialog, with focus and Escape returning one layer at a time.
+- [ ] Check both with Orca and in private windows, then measure costs and verify the Input Overlay consumer.
 
-**What follows** · Calendar can reuse the table roles and needs more locales. Menu needs a menu role and menus inside dialogs. Context Menu needs the Menu key and long press. Speech has not started.
+**What follows** · Context Menu needs the Menu key and long press. Calendar can reuse the table roles and needs more locales. Speech has not started.
 
 ## On hold
 
@@ -62,6 +62,7 @@ Newest first. Each entry records the work verified at that point. Completing or 
 
 | Date | What changed | Evidence |
 | --- | --- | --- |
+| 2026-12-29 | Tabs passed in the working tree. The Linux bridge now gives screen readers a tab list, page tabs and a link between each tab and its panel. The panel's name is now its own label instead of a hidden heading. The audit moved from 143 HAVE / 9 PARTIAL / 1 MISSING to 144 / 8 / 1. Milestones stay at 29 of 36, because Drag and drop still holds 5.2 open. All 640 gallery tests, private windows in three themes, Orca and Input Overlay passed. Redraws allocate nothing. Menu is next. | [Roles and checks](semantics.md#tabs), [captures](screenshots/README.md#tabs) |
 | 2026-12-29 | The whole workspace moved to Blood 0.0.26: library, gallery, examples, Linux packages and every probe. The gallery now starts from a small launcher package. All 640 gallery tests, private windows, Orca, private KWin activation and Input Overlay passed. The gallery grew by 16,400 bytes to 3,578,400. The window checks also found a fault from the picker work: in a narrow window, opening the Notes text scrolled its buttons out of view. That is fixed. The audit is unchanged at 143 HAVE / 9 PARTIAL / 1 MISSING. Tabs is still next. Windows was not tested. | [Checks and changes](getting-started.md#blood-0026) |
 | 2026-12-29 | Table and Data Table passed in the working tree, which completes milestone 6.3. The Linux bridge now gives them table, row, cell and header roles. The audit moved from 141 HAVE / 11 PARTIAL / 1 MISSING to 143 / 9 / 1 and from 28 to 29 of 36 milestones. Orca was silent on some moves between similar rows, because it ignores a description much like the last one. The bridge now announces it. All 640 gallery tests passed on Blood 0.0.25, and on 0.0.26 in a temporary copy. Every Orca check and Input Overlay passed. | [Table roles and checks](semantics.md#tables) |
 | 2026-12-29 | Data Grid passed its tests, windows, Orca and costs in the working tree. It adds filtering, column resizing, sideways scrolling and thousands of rows to Data Table. Data Table stays partial until it has table roles, so the audit is unchanged at 141 HAVE / 11 PARTIAL / 1 MISSING. All 640 gallery tests passed on Blood 0.0.25, and on 0.0.26 in a temporary copy. Input Overlay passed. | [Guide, checks and costs](components/data-grid.md), [captures](screenshots/README.md#data-table) |
@@ -256,7 +257,7 @@ Each link opens the exact acceptance criteria in the audit. Verified counts incl
 | [2. Layers, placement and feedback](PARITY.md#2-layers-placement-and-feedback) | 5/5 | 16/16 | 0 | 0 |
 | [3. Visual and interaction building blocks](PARITY.md#3-visual-and-interaction-building-blocks) | 6/6 | 30/30 | 0 | 0 |
 | [4. Editing and forms](PARITY.md#4-editing-and-forms) | 3/4 | 16/17 | 1 | 0 |
-| [5. Collections and navigation](PARITY.md#5-collections-and-navigation) | 2/4 | 18/22 | 4 | 0 |
+| [5. Collections and navigation](PARITY.md#5-collections-and-navigation) | 2/4 | 19/22 | 3 | 0 |
 | [6. Composite workflows and desktop layout](PARITY.md#6-composite-workflows-and-desktop-layout) | 2/4 | 15/18 | 3 | 0 |
 | [7. Content, media and communication](PARITY.md#7-content-media-and-communication) | 2/3 | 13/14 | 0 | 1 |
 | [8. Specialized compositions](PARITY.md#8-specialized-compositions) | 4/4 | 20/20 | 0 | 0 |
@@ -285,8 +286,8 @@ Each link opens the exact acceptance criteria in the audit. Verified counts incl
 | [4.3 Editing, IME and clipboard](PARITY.md#43-editing-ime-and-clipboard) | Complete | 5/5 | — |
 | [4.4 Value pickers](PARITY.md#44-value-pickers) | On hold | 2/3 | — |
 | [5.1 Scrolling and virtual lists](PARITY.md#51-scrolling-and-virtual-lists) | Complete | 6/6 | — |
-| [5.2 Collection interactions](PARITY.md#52-collection-interactions) | **In progress** | 3/5 | Tabs |
-| [5.3 Menus](PARITY.md#53-menus) | Planned | 3/5 | Menu |
+| [5.2 Collection interactions](PARITY.md#52-collection-interactions) | On hold | 4/5 | — |
+| [5.3 Menus](PARITY.md#53-menus) | **In progress** | 3/5 | Menu |
 | [5.4 Navigation and wayfinding](PARITY.md#54-navigation-and-wayfinding) | Complete | 6/6 | — |
 | [6.1 Search and selection](PARITY.md#61-search-and-selection) | Complete | 4/4 | — |
 | [6.2 Date entry and settings](PARITY.md#62-date-entry-and-settings) | Planned | 4/5 | Calendar |

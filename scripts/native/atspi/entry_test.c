@@ -178,6 +178,49 @@ static void table_checks(Tree *a) {
     g_object_unref(node);
 }
 
+// A vertical list of two tabs, each in its own wrapper, beside the panel.
+static void tab_checks(Tree *a) {
+    const uint8_t text[] = "OneTwo";
+    const uint64_t second = 0x900000022ull;
+    UiA11yNode n[] = {
+        {.id=30, .role=PLASMA_TAB_LIST, .pos_in_set=1, .x=10, .y=20, .w=80, .h=60},
+        {.id=31, .parent=30, .role=UI_A11Y_ROLE_GROUP, .w=80, .h=27},
+        {.id=32, .parent=31, .role=PLASMA_TAB_ROLE, .label_len=3, .w=80, .h=27, .flags=UI_A11Y_FLAG_SELECTABLE},
+        {.id=33, .parent=30, .role=UI_A11Y_ROLE_GROUP, .y=30, .w=80, .h=27},
+        {.id=second, .parent=33, .role=PLASMA_TAB_ROLE, .label_at=3, .label_len=3, .w=80, .h=27,
+            .flags=UI_A11Y_FLAG_SELECTABLE | UI_A11Y_FLAG_SELECTED},
+        {.id=35, .role=PLASMA_TAB_PANEL, .label_at=3, .label_len=3, .pos_in_set=0x22, .set_size=9}};
+    assert(update_tree(a, n, 6, NULL, 0, text, sizeof(text)-1, 0, true));
+    PlasmaNode *list = g_object_ref(g_hash_table_lookup(a->nodes, &n[0].id));
+    PlasmaNode *one = g_object_ref(g_hash_table_lookup(a->nodes, &n[2].id));
+    PlasmaNode *two = g_object_ref(g_hash_table_lookup(a->nodes, &n[4].id));
+    PlasmaNode *panel = g_object_ref(g_hash_table_lookup(a->nodes, &n[5].id));
+    assert(atk_object_get_role(ATK_OBJECT(list)) == ATK_ROLE_PAGE_TAB_LIST);
+    assert(atk_state_set_contains_state(list->states, ATK_STATE_VERTICAL));
+    assert(!atk_state_set_contains_state(list->states, ATK_STATE_HORIZONTAL));
+    // The wrappers are left out, but their offset still counts.
+    assert(child_count(ATK_OBJECT(list)) == 2 && child_index(ATK_OBJECT(two)) == 1);
+    assert(atk_object_get_parent(ATK_OBJECT(two)) == ATK_OBJECT(list));
+    AtkRectangle box = rect(two, ATK_XY_WINDOW), home = rect(list, ATK_XY_WINDOW);
+    assert(box.x == home.x && box.y-home.y == pixel_edge(30*a->frame->scale));
+    AtkRelationSet *set = atk_object_ref_relation_set(ATK_OBJECT(panel));
+    assert(atk_relation_set_contains_target(set, ATK_RELATION_CONTROLLED_BY, ATK_OBJECT(two)));
+    g_object_unref(set);
+    set = atk_object_ref_relation_set(ATK_OBJECT(two));
+    assert(atk_relation_set_contains_target(set, ATK_RELATION_CONTROLLER_FOR, ATK_OBJECT(panel)));
+    g_object_unref(set);
+    // The same panel now belongs to the first tab. Nothing else is resent.
+    n[5].label_at = 0; n[5].pos_in_set = 32; n[5].set_size = 0;
+    assert(update_tree(a, &n[5], 1, NULL, 0, text, sizeof(text)-1, 0, false));
+    assert(one->panel == 35 && !two->panel && child_count(ATK_OBJECT(list)) == 2);
+    uint64_t gone[] = {30, 31, 32, 33, second, 35};
+    assert(update_tree(a, NULL, 0, gone, 6, NULL, 0, 0, true));
+    set = atk_object_ref_relation_set(ATK_OBJECT(one));
+    assert(!atk_relation_set_get_n_relations(set) && !child_count(ATK_OBJECT(list)));
+    g_object_unref(set);
+    g_object_unref(list); g_object_unref(one); g_object_unref(two); g_object_unref(panel);
+}
+
 static void on_message(AtkObject *obj, const char *text, int live, gpointer data) {
     (void)obj; (void)live;
     g_free(*(char **)data);
@@ -347,6 +390,7 @@ int main(void) {
     spin_checks(&app);
     masked_checks(&app);
     table_checks(&app);
+    tab_checks(&app);
     description_checks(&app);
     g_ptr_array_unref(app.order);
     g_hash_table_unref(app.nodes);

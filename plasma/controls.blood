@@ -173,6 +173,7 @@ pub fn Labels.tabs<Msg>(words: Labels, mut v: ui.View<Msg>, key: str, labels: [s
     let m = p.metrics()
     let pad = ui.Insets.xy(m.action_pad,p.tokens.type_scale.button_inset(m.control))
     v.row(key,ui.Box { w: .Hug, gap: p.tokens.space.seam }) { mut v =>
+        mark_grid(mut v,MARK_TAB_LIST,0)
         for i in 0..labels.len() {
             let active = selected == i
             let face = v.style(ui.Style {
@@ -209,6 +210,11 @@ pub fn Labels.tabs<Msg>(words: Labels, mut v: ui.View<Msg>, key: str, labels: [s
     }
 }
 
+// Blood has no tab list or tab panel role. The optional Linux bridge reads
+// these marks. Other hosts ignore them.
+pub const MARK_TAB_LIST: u8 = 233u8
+pub const MARK_TAB_PANEL: u8 = 232u8
+
 priv fn tab_marker<Msg>(mut v: ui.View<Msg>) {
     v.col("plasma-tab",ui.Box {}) { mut v => v.decorative() }
 }
@@ -238,6 +244,7 @@ pub fn Labels.tabs_with<Msg>(words: Labels, mut v: ui.View<Msg>, key: str, label
     let box = ui.Box { w: .Hug, gap: p.tokens.space.seam }
     let list = if vertical { v.open_col(key,box) } else { v.open_row(key,box) }
     defer v.end(move list)
+    mark_grid(mut v,MARK_TAB_LIST,if vertical { 1 } else { 0 })
     for i in 0..labels.len() {
         let active = selected == i
         let off = i < disabled.len() && disabled[i]
@@ -300,16 +307,17 @@ pub fn tab_nav<Msg>(mut focus: RovingFocus, mut cmds: ui.Cmds<Msg>, group: KeyGr
 }
 
 /// The page behind a tab, named after it. Pass the labels the strip was given.
+/// `strip` is the ID of the strip, as for `tab_id`. With it the optional Linux
+/// bridge links the panel and its tab.
 pub fn tab_panel<Msg>(mut v: ui.View<Msg>, key: str, labels: [str], index: u64,
-    body: |mut ui.View<Msg>| -> ()) {
+    strip: Option<ui.Id> = .None, body: |mut ui.View<Msg>| -> ()) {
     if index >= labels.len() { return }
     v.col(key,ui.Box {}) { mut v =>
-        // Blood 0.0.25 has no tab panel role. A reader meets the tab's name
-        // as a clear heading one point tall; a box with no area is left out
-        // of the accessibility tree.
-        let unseen = v.style(ui.Style { color: .Some(ui.Color.clear()) })
-        v.text_box("tab-panel-name",labels[index].clone(),.Fill,.Fixed(1.0),unseen)
-        v.describe_heading()
+        v.describe_label(labels[index])
+        if strip is .Some(s) {
+            let tab = tab_id(s,index)
+            mark_grid(mut v,MARK_TAB_PANEL,tab.bits & 0xffffffff,tab.bits >> 32)
+        }
         body(mut v)
     }
 }

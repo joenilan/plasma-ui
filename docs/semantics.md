@@ -23,6 +23,14 @@ Orca ignores a description that is nearly the same as the last one, so “row 1 
 
 **Measured on Linux on 2026-12-29 with Blood 0.0.25.** The [adapter tests](../scripts/native/atspi/entry_test.c) cover counts, positions, headers, scrolling and removal. A separate client read the same roles from the Status and Data Table pages. Orca passed on every page with a speech check. Other platforms still get a list or a group.
 
+### Tabs
+
+`tabs` and `tabs_with` reach Linux screen readers as a tab list, horizontal or vertical, whose direct children are its page tabs. A `tab_panel` that is given the strip's ID is a panel named after its tab. The two are linked both ways, so a reader can jump from one to the other. The panel keeps the ordinary panel role because Orca would call the alternative a scroll pane.
+
+**Measured on Linux on 2026-12-29 with Blood 0.0.26.** The [adapter tests](../scripts/native/atspi/entry_test.c) cover roles, order, positions, links and removal. [Private windows](../scripts/native/theme/tabs.py) passed in dark, light and high contrast at both densities and two sizes, with [captures](screenshots/README.md#tabs). Each theme had one three-second idle interval, with no presentations. Orca read each tab's name, role and position, skipped the disabled tab, said “selected” after Space, and read the panel's name on entering it. Orca says nothing after Return selects a tab. It only reports selections made with Space.
+
+The [release probe](../scripts/native/tabs.blood) opened a different tab 3,000 times per run at 820 × 486 without a GPU, three runs before and after the change. A redraw took 54,283–55,655 ns before and 53,873–58,979 ns after, with no allocations. Handling the input allocates once per event, 72 bytes for four tabs, as it did before. The plain gallery stayed at 3,578,400 bytes. Other platforms get a named group with buttons.
+
 ### External checks
 
 The [platform suite](../scripts/native/atspi/platform_checks.py) restricts service activation to a private session, starts test-owned services and closes the processes after each run. All results below use a release build. Desktop services and the user's settings were outside the test.

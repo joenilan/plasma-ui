@@ -17,7 +17,7 @@ static AtkRectangle rect(PlasmaNode *n, AtkCoordType space) {
     double x = 0, y = 0;
     PlasmaNode *p = n;
     while (p && !ATK_IS_WINDOW(p)) {
-        if (p == n || space != ATK_XY_PARENT) { x += p->x; y += p->y; }
+        if (p == n || space != ATK_XY_PARENT) { x += p->x + p->dx; y += p->y + p->dy; }
         p = (PlasmaNode *)atk_object_get_parent(ATK_OBJECT(p));
     }
     if (!p) return empty;
