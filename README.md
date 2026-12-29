@@ -107,6 +107,18 @@ Run `blood pkg lock` and `blood check`. See [Linux setup](docs/getting-started.m
 
 [Gallery and launcher](docs/gallery.md#build-and-run-the-example) · [Linux prerequisites](docs/gallery.md#linux-prerequisites) · [Verify](docs/gallery.md#verify) · [Project status](docs/gallery.md#project-status) · [API](docs/api.md) · [Screenshots](docs/screenshots/README.md)
 
+## Contributors
+
+Thank you to everyone whose work is in Plasma UI.
+
+| Contributor | Work |
+| --- | --- |
+| [@joenilan](https://github.com/joenilan) | Library, gallery and Linux support |
+| [@thomaslittle](https://github.com/thomaslittle) | Menus, tables, calendars, the command palette, guides and tests ([pull requests](https://github.com/zomlit/plasma-ui/pulls?q=is%3Apr+is%3Amerged+author%3Athomaslittle)) |
+| [@Traves-Theberge](https://github.com/Traves-Theberge) | Blood 0.0.26 support ([#43](https://github.com/zomlit/plasma-ui/pull/43)) |
+
+To join them, start with the [contributor guide](CONTRIBUTING.md).
+
 ## License
 
 Plasma UI is available under the [MIT License](LICENSE). Blood, wgpu-native and other dependencies have their own licenses.
