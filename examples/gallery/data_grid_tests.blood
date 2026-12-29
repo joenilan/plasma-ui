@@ -1,0 +1,269 @@
+namespace gallery.tests
+
+enum GridMsg { Demo(gallery.DataGridDemoEvent) }
+struct GridApp {
+    demo: gallery.DataGridDemo = gallery.DataGridDemo {}
+    theme: plasma.Theme = plasma.Theme {}
+    rtl: bool = false
+    width: f32 = 270.0
+}
+
+priv fn grid_send(move e: gallery.DataGridDemoEvent) -> GridMsg { .Demo(move e) }
+priv fn grid_root() -> ui.Id { ui.key("host").child("tracks") }
+priv fn grid_draw(a: GridApp, mut v: ui.View<GridMsg>) {
+    let style = plasma.direction_style(mut v,if a.rtl { .RightToLeft } else { .LeftToRight })
+    let host = v.open_col("host",ui.Box { style })
+    a.demo.draw(mut v,a.width,a.theme.palette(),grid_send)
+    v.end(move host)
+}
+priv fn grid_on(mut a: GridApp, move msg: GridMsg, move cmds: ui.Cmds<GridMsg>) -> ui.Cmds<GridMsg> {
+    match move msg { .Demo(e) => a.demo.handle(move e,ui.key("host"),mut cmds) }
+    move cmds
+}
+priv fn grid_step(mut w: ui.Scene<GridMsg>, a: GridApp) {
+    let shell = ui.FakeShell {}
+    let _ = w.step_with(a,mut shell,ui.OutlineText {},grid_draw)
+}
+priv fn grid_input(mut w: ui.Scene<GridMsg>, mut a: GridApp, e: ui.Input) {
+    w.input_with(mut a,e,grid_draw,grid_on)
+    grid_step(mut w,a)
+}
+priv fn grid_press(mut w: ui.Scene<GridMsg>, mut a: GridApp, id: ui.Id, keys: bool) {
+    if keys {
+        grid_input(mut w,mut a,.Focus(id))
+        grid_input(mut w,mut a,.Key { key: .Enter })
+    } else {
+        let r = w.rect_of(id) ?? ui.Rect.zero()
+        assert r.w > 0.0 && r.h > 0.0
+        let x = r.x+r.w*0.5
+        let y = r.y+r.h*0.5
+        grid_input(mut w,mut a,.Move { x,y })
+        grid_input(mut w,mut a,.Down { x,y })
+        grid_input(mut w,mut a,.Up { x,y })
+    }
+}
+
+test "data grid filters select only matches and restore query focus" {
+    for keys in [false,true] {
+        let a = GridApp { rtl: keys }
+        let w = ui.Scene.new<GridMsg>(270.0,400.0)
+        grid_step(mut w,a)
+        let root = grid_root()
+        let body = root.child("grid").child("body")
+        let all = plasma.checkbox_id(root.child("actions").child("all"))
+        let copy = plasma.button_id(root.child("actions").child("copy"))
+        let clear = plasma.button_id(root.child("search").child("clear"))
+        let query = root.child("search").child("query")
+        let sort = root.child("grid").child("head").index(0).child("title").child("sort")
+        assert w.a11y.node(copy) is .Some(n) && (n.flags & ui.DISABLED) != 0
+        assert w.a11y.node(clear) is .Some(n) && (n.flags & ui.DISABLED) != 0
+        assert w.a11y.node(all) is .Some(n) && n.role is .Switch
+        assert w.a11y.node(sort) is .Some(n) && n.role is .Button
+        assert std.text.contains(w.a11y.speak(sort),"Sort by Track")
+        grid_press(mut w,mut a,if keys { body } else { body.index(100).index(0) },keys)
+        assert a.demo.grid.selected(100) && w.focused() == body
+        assert std.text.contains(w.a11y.speak(all),"mixed")
+        assert w.a11y.node(body.index(100)) is .Some(n) && n.role is .ListItem && (n.flags & ui.SELECTED) != 0
+        grid_press(mut w,mut a,copy,keys)
+        let copied = ""
+        assert a.demo.settle({ text => copied = text.clone(); true })
+        assert copied == "Voice\tLive\tDesk\t08" && a.demo.said == "Copied"
+        for order in ["Ascending","Descending","Unsorted"] {
+            grid_press(mut w,mut a,sort,keys)
+            assert std.text.contains(w.a11y.speak(sort),order) && a.demo.grid.selected(100)
+        }
+        for key in ["state","room","bus"] { grid_press(mut w,mut a,plasma.button_id(root.child("filters").child(key)),keys) }
+        assert a.demo.grid.count() == 3 && a.demo.hidden
+        grid_press(mut w,mut a,all,keys)
+        assert a.demo.grid.summary() is .Checked && a.demo.grid.selected(105) && !a.demo.grid.selected(102)
+        assert std.text.contains(a.demo.grid.tsv(),"Synth\tLive\tDesk\n")
+        if keys { grid_input(mut w,mut a,.Focus(query)) } else { grid_press(mut w,mut a,query,false) }
+        grid_input(mut w,mut a,.Commit { text: "SYN" })
+        assert a.demo.grid.count() == 1 && a.demo.said == "1 track"
+        grid_press(mut w,mut a,all,keys)
+        assert a.demo.grid.selected(100) && !a.demo.grid.selected(105)
+        grid_input(mut w,mut a,.Focus(query))
+        grid_input(mut w,mut a,.Commit { text: "xyz" })
+        assert w.rect_of(body) is .None && std.text.contains(w.a11y.speak(root.child("grid").child("empty")),"No matches")
+        assert w.a11y.node(all) is .Some(n) && (n.flags & ui.DISABLED) != 0
+        grid_press(mut w,mut a,clear,keys)
+        assert w.focused() == query && a.demo.grid.count() == 10 && a.demo.grid.selected(100)
+    }
+}
+
+test "data grid reveals the active cell on both axes and pins the first header" {
+    for rtl in [false,true] {
+        let a = GridApp { rtl }
+        let w = ui.Scene.new<GridMsg>(270.0,400.0)
+        grid_step(mut w,a)
+        let root = grid_root()
+        let body = root.child("grid").child("body")
+        let head = root.child("grid").child("head")
+        assert w.a11y.node(body) is .Some(n) && n.role is .List
+        let pin = w.rect_of(head.index(0)) ?? ui.Rect.zero()
+        // Header text and values share an edge beside the resize handle.
+        let face = w.rect_of(head.index(0).child("title").child("label").child("name")) ?? ui.Rect.zero()
+        let value = w.rect_of(body.index(100).index(0).child("value")) ?? ui.Rect.zero()
+        assert face.w > 0.0 && value.w > 0.0
+        assert if rtl { face.right() == value.right() } else { face.x == value.x }
+        for i in 0..2u64 {
+            let cell = w.rect_of(body.index(100).index(i)) ?? ui.Rect.zero()
+            let edge = w.rect_of(head.index(i).child("edge")) ?? ui.Rect.zero()
+            let text = w.rect_of(body.index(100).index(i).child("value")) ?? ui.Rect.zero()
+            assert cell.w > 0.0 && edge.w == 24.0 && (if rtl { text.x >= edge.right() } else { text.right() <= edge.x })
+        }
+        for key in ["next","next","prev"] {
+            grid_press(mut w,mut a,plasma.button_id(root.child("nav").child(key)),rtl)
+            assert w.focused() == body
+        }
+        assert a.demo.grid.column == 1
+        grid_input(mut w,mut a,.Key { key: if rtl { .Left } else { .Right } })
+        assert a.demo.grid.column == 2
+        grid_input(mut w,mut a,.Key { key: if rtl { .Right } else { .Left } })
+        assert a.demo.grid.column == 1
+        for step in [(ui.KeyIn.PageDown,6u64),(.Down,7),(.Up,6),(.PageUp,0)] {
+            grid_input(mut w,mut a,.Key { key: step.0 })
+            assert a.demo.grid.row == step.1
+        }
+        for ctrl in [false,true] {
+            grid_input(mut w,mut a,.Key { key: .End,mods: ui.Mods { ctrl } })
+            assert a.demo.grid.column == 3 && a.demo.grid.row == (if ctrl { 9 } else { 0 })
+            let cell = w.rect_of(body.index(if ctrl { 109 } else { 100 }).index(3)) ?? ui.Rect.zero()
+            let title = w.rect_of(head.index(3)) ?? ui.Rect.zero()
+            assert title.w > 0.0 && title.x == cell.x && title.w == cell.w
+            assert (w.rect_of(head.index(0)) ?? ui.Rect.zero()).x == pin.x
+            if ctrl { assert std.text.contains(w.a11y.speak(body),"Bus, 10, row 10 of 10, not selected") && a.demo.said.len == 0 }
+            grid_input(mut w,mut a,.Key { key: .Home,mods: ui.Mods { ctrl } })
+            assert a.demo.grid.row == 0 && a.demo.grid.column == 0
+        }
+        let r = w.rect_of(body) ?? ui.Rect.zero()
+        grid_input(mut w,mut a,.Wheel { x: 60.0,y: r.y+10.0,dy: 10.0 })
+        assert a.demo.grid.first == 1
+        grid_input(mut w,mut a,.Wheel { x: 60.0,y: r.y+10.0,dy: 0.0,dx: if rtl { -30.0 } else { 30.0 } })
+        assert a.demo.grid.column == 1
+        grid_input(mut w,mut a,.Key { key: .Tab })
+        assert w.focused() == plasma.button_id(root.child("nav").child("prev"))
+    }
+}
+
+test "data grid edge captures, cancels and resets in either direction" {
+    for rtl in [false,true] {
+        let a = GridApp { rtl }
+        let w = ui.Scene.new<GridMsg>(270.0,400.0)
+        grid_step(mut w,a)
+        let edge = grid_root().child("grid").child("head").index(0).child("edge").child("resize")
+        assert std.text.contains(w.a11y.speak(edge),"Resize Track")
+        let r = w.rect_of(edge) ?? ui.Rect.zero()
+        let x = r.x+12.0
+        let dest = x+(if rtl { -24.0f32 } else { 24.0f32 })
+        for i in 0..3u64 {
+            // Distinct presses, outside the SDK double-click radius.
+            let y = r.y+4.0+i.to_f32()*9.0
+            grid_input(mut w,mut a,.Down { x,y })
+            grid_input(mut w,mut a,.Move { x: dest,y: y+60.0 })
+            assert a.demo.grid.width(0) == 156.0
+            if i == 0 { grid_input(mut w,mut a,.Cancel) }
+            if i == 1 { grid_input(mut w,mut a,.Key { key: .Escape }) }
+            grid_input(mut w,mut a,.Up { x: dest,y: y+60.0 })
+            assert a.demo.grid.width(0) == (if i == 2 { 156.0 } else { 132.0 })
+        }
+        grid_input(mut w,mut a,.Focus(edge))
+        for step in [(ui.KeyIn.Home,84.0f32),(.End,168.0),(.Enter,132.0)] {
+            grid_input(mut w,mut a,.Key { key: step.0 })
+            assert a.demo.grid.width(0) == step.1
+        }
+        grid_input(mut w,mut a,.Key { key: if rtl { .Left } else { .Right } })
+        assert a.demo.grid.width(0) == 140.0
+        grid_press(mut w,mut a,edge,false)
+        grid_press(mut w,mut a,edge,false)
+        assert a.demo.grid.width(0) == 132.0
+    }
+}
+
+test "data grid bounds and allocation cost stay fixed across virtual windows" {
+    for mode in [plasma.ThemeMode.Dark,.Light,.HighContrast] {
+        for density in [plasma.Density.Regular,.Compact] {
+            for rtl in [false,true] {
+                let a = GridApp { theme: plasma.Theme { mode,density },rtl }
+                let w = ui.Scene.new<GridMsg>(270.0,400.0)
+                for _ in 0..4u64 {
+                    w.invalidate()
+                    grid_step(mut w,a)
+                    for id in w.slab.v.decl.id {
+                        let r = w.rect_of(id) ?? ui.Rect.zero()
+                        assert r.x >= 0.0 && r.right() <= 270.0 && r.y >= 0.0 && r.bottom() <= 400.0
+                    }
+                    a.demo.grid.handle(.Across(true))
+                }
+            }
+        }
+    }
+    let a = GridApp { width: 620.0 }
+    let w = ui.Scene.new<GridMsg>(620.0,400.0)
+    grid_step(mut w,a)
+    let nodes = w.slab.v.decl.len()
+    let rows: Vec<plasma.DataGridRow> = []
+    for i in 0..10000u64 { rows.push(plasma.DataGridRow { id: i,cells: ["Voice","Live","Desk","08"] }) }
+    assert a.demo.grid.replace(move rows)
+    a.demo.grid.handle(.Move(.End,true))
+    for _ in 0..10u64 { w.invalidate(); grid_step(mut w,a) }
+    assert w.slab.v.decl.len() == nodes && a.demo.grid.first == 9994
+    let before = std.perf.heap_allocs()
+    for _ in 0..100u64 { w.invalidate(); grid_step(mut w,a) }
+    assert std.perf.heap_allocs() == before
+}
+
+test "data grid rejects malformed snapshots and presents unavailable states" {
+    let c = plasma.DataGridColumn { id: 7,title: "A" }
+    let bad = plasma.DataGrid.new([c.clone(),c.clone()],1)
+    assert !bad.replace([])
+    let one = plasma.DataGrid.new([c.clone()],1)
+    assert !one.replace([plasma.DataGridRow { id: 1,cells: [] }])
+    let r = plasma.DataGridRow { id: 1,cells: ["=1+1"] }
+    assert !one.replace([r.clone(),r.clone()])
+    assert one.replace([r.clone()])
+    one.handle(.All)
+    assert one.tsv() == "=1+1"
+    let a = GridApp {}
+    let w = ui.Scene.new<GridMsg>(270.0,400.0)
+    let root = grid_root().child("grid")
+    a.demo.grid.disabled = true
+    grid_step(mut w,a)
+    let sort = root.child("head").index(0).child("title").child("sort")
+    assert w.a11y.node(sort) is .Some(n) && (n.flags & ui.DISABLED) != 0
+    grid_press(mut w,mut a,sort,false)
+    assert a.demo.grid.sort is .None
+    for loading in [true,false] {
+        a.demo.grid.loading = loading
+        a.demo.grid.error = "Tracks unavailable"
+        w.invalidate()
+        grid_step(mut w,a)
+        assert w.rect_of(root.child("body")) is .None
+        assert std.text.contains(w.a11y.speak(root.child("status")),if loading { "Loading" } else { "Tracks unavailable" })
+    }
+}
+
+test "data grid opens from More, shortens long text and copies through the gallery" {
+    let s = gallery.State { page: 14 }
+    let w = ui.Scene.new<gallery.Msg>(820.0,486.0)
+    let shell = ui.FakeShell {}
+    let _ = w.step_with(s,mut shell,ui.OutlineText {},gallery.draw)
+    for e in [gallery.MoreEvent.Show,.Open(.Grid)] {
+        ui.dispatch_with(mut w,mut s,.More(e.clone()),gallery.draw,gallery.on)
+        let _ = w.step_with(s,mut shell,ui.OutlineText {},gallery.draw)
+    }
+    let body = gallery.more_root().child("tracks").child("grid").child("body")
+    assert w.rect_of(body) is .Some(_)
+    for e in [gallery.DataGridDemoEvent.Grid(.Toggle),.Copy] {
+        ui.dispatch_with(mut w,mut s,.More(.Grid(e.clone())),gallery.draw,gallery.on)
+    }
+    let copied = ""
+    assert gallery.settle_grid(mut s,{ text => copied = text.clone(); true })
+    assert copied == "Voice\tLive\tDesk\t08" && s.feedback().1 == "Copied"
+    // Headless scenes have no text widths, so windows check the shortened face.
+    assert s.more.grid.grid.replace([plasma.DataGridRow { id: 1,cells: ["A very long track name that cannot fit","Live","Desk","01"] }])
+    w.invalidate()
+    let _ = w.step_with(s,mut shell,ui.OutlineText {},gallery.draw)
+    let said = w.a11y.speak(body.index(1).index(0).child("value"))
+    assert std.text.contains(said,"A very")
+}

@@ -1,7 +1,7 @@
 namespace gallery
 
 @derive(Copy, Eq)
-pub enum MorePage { Index, Sections, Interval, Colors, Rating, Pages, Path, Steps, Scroll, Status, Bars, Tree, List, Workspace, Nav, Code, Chat, Agent, Results, Prompt, Talk, Prefs, Slides, Survey, Board, Clock, Choice, Find, Dates, Charts, Moves, Frame, Dock, Reader, Source, Palette }
+pub enum MorePage { Index, Sections, Interval, Colors, Rating, Pages, Path, Steps, Scroll, Status, Bars, Tree, List, Workspace, Nav, Code, Chat, Agent, Results, Prompt, Talk, Prefs, Slides, Survey, Board, Clock, Choice, Find, Dates, Charts, Moves, Frame, Dock, Reader, Source, Palette, Grid }
 
 pub enum MoreEvent {
     Show, Back, Open(MorePage), Land
@@ -12,10 +12,10 @@ pub enum MoreEvent {
     Agent(AgentEvent), Results(ResultsEvent), Prompt(PromptEvent), Talk(plasma.ChatEvent)
     Prefs(SettingsDemoEvent), Slides(plasma.CarouselEvent), Survey(SurveyEvent), Board(GridLayoutEvent), Clock(TimeDemoEvent)
     Choice(SelectMenuDemoEvent), Find(ComboDemoEvent), Dates(DateRangeDemoEvent), Charts(ChartDemoEvent), Moves(TransferDemoEvent)
-    Frame(TitleBarDemoEvent), Dock(DockDemoEvent), Reader(TextViewDemoEvent), Source(EditorDemoEvent), Palette(CommandPagesDemoEvent)
+    Frame(TitleBarDemoEvent), Dock(DockDemoEvent), Reader(TextViewDemoEvent), Source(EditorDemoEvent), Palette(CommandPagesDemoEvent), Grid(DataGridDemoEvent)
 }
 
-const MORE_PAGES: [MorePage;35] = [.Sections,.Interval,.Colors,.Rating,.Pages,.Path,.Steps,.Scroll,.Status,.Bars,.Tree,.List,.Workspace,.Nav,.Code,.Chat,.Agent,.Results,.Prompt,.Talk,.Prefs,.Slides,.Survey,.Board,.Clock,.Choice,.Find,.Dates,.Charts,.Moves,.Frame,.Dock,.Reader,.Source,.Palette]
+const MORE_PAGES: [MorePage;36] = [.Sections,.Interval,.Colors,.Rating,.Pages,.Path,.Steps,.Scroll,.Status,.Bars,.Tree,.List,.Workspace,.Nav,.Code,.Chat,.Agent,.Results,.Prompt,.Talk,.Prefs,.Slides,.Survey,.Board,.Clock,.Choice,.Find,.Dates,.Charts,.Moves,.Frame,.Dock,.Reader,.Source,.Palette,.Grid]
 
 /// Further components behind Slider & Toggle, one at a time.
 pub struct MoreDemo {
@@ -60,6 +60,7 @@ pub struct MoreDemo {
     reader: TextViewDemo = TextViewDemo {}
     source: EditorDemo = EditorDemo {}
     command: CommandPagesDemo = CommandPagesDemo.new()
+    grid: DataGridDemo = DataGridDemo {}
 }
 
 fn more_link() -> ui.Id {
@@ -78,7 +79,7 @@ priv fn more_key(page: MorePage) -> str {
         .Status => "status", .Bars => "bars", .Tree => "tree", .List => "list", .Workspace => "workspace", .Nav => "nav", .Code => "code", .Chat => "chat"
         .Agent => "agent", .Results => "results", .Prompt => "prompt", .Talk => "talk", .Prefs => "settings", .Slides => "carousel", .Survey => "questionnaire", .Board => "grid-layout", .Clock => "time"
         .Choice => "select", .Find => "combobox", .Dates => "date-picker", .Charts => "chart", .Moves => "drag"
-        .Frame => "title-bar", .Dock => "dock", .Reader => "text-view", .Source => "editor", .Palette => "command-pages"
+        .Frame => "title-bar", .Dock => "dock", .Reader => "text-view", .Source => "editor", .Palette => "command-pages", .Grid => "data-grid"
     }
  }
 
@@ -89,7 +90,7 @@ fn more_title(page: MorePage) -> str {
         .Status => "Status Bar", .Bars => "Toolbar", .Tree => "Tree", .List => "Virtual List", .Workspace => "Workspace", .Nav => "Navigation", .Code => "Code & Diff", .Chat => "Conversation"
         .Agent => "Agent Steps", .Results => "Results", .Prompt => "Prompt", .Talk => "Chat", .Prefs => "Settings", .Slides => "Carousel", .Survey => "Questionnaire", .Board => "Grid Layout", .Clock => "Time Field"
         .Choice => "Select", .Find => "Combobox", .Dates => "Date Picker", .Charts => "Chart", .Moves => "Drag & Drop"
-        .Frame => "Title Bar", .Dock => "Dock", .Reader => "Text View", .Source => "Editor", .Palette => "Command Pages"
+        .Frame => "Title Bar", .Dock => "Dock", .Reader => "Text View", .Source => "Editor", .Palette => "Command Pages", .Grid => "Data Table"
     }
  }
 
@@ -139,6 +140,7 @@ fn MoreDemo.handle(mut d: MoreDemo, mut root: plasma.RootView, p: plasma.Palette
         .Reader(e) => if d.page == .Reader { d.reader.handle(e) }
         .Source(e) => if d.page == .Source { d.source.handle(e,more_root(),mut cmds) }
         .Palette(e) => if d.page == .Palette { d.command.handle(more_root(),mut root,mut cmds,move e,std.perf.now_ns()) }
+        .Grid(e) => if d.page == .Grid { d.grid.handle(move e,more_root(),mut cmds) }
         .Survey(e) => if d.page == .Survey { d.survey.handle(e,more_root(),mut cmds) }
         .Prefs(e) => if d.page == .Prefs { d.prefs.handle(more_root().child("settings"),mut cmds,move e) }
         .Prompt(e) => if d.page == .Prompt { d.prompt.handle(e,more_root(),mut cmds) }
@@ -201,6 +203,7 @@ fn more_example(d: MoreDemo, root: plasma.RootView, mut v: ui.View<Msg>, p: plas
             .Reader => d.reader.draw(mut v,std.num.min<f32>(480.0,width),p,reader_send)
             .Source => d.source.draw(mut v,std.num.min<f32>(480.0,width),p,source_send)
             .Palette => d.command.draw(mut v,std.num.min<f32>(480.0,width),p,palette_send)
+            .Grid => d.grid.draw(mut v,std.num.min<f32>(480.0,width),p,grid_send)
             .Survey => d.survey.draw(mut v,std.num.min<f32>(480.0,width),p,survey_send)
             .Prefs => d.prefs.draw(mut v,std.num.min<f32>(480.0,width),false,p,prefs_send)
             .Talk => d.talk.draw(mut v,std.num.min<f32>(480.0,width),p,{ e => Msg.More(.Talk(e)) })
@@ -236,6 +239,13 @@ priv fn frame_send(e: TitleBarDemoEvent) -> Msg { .More(.Frame(e)) }
 priv fn dock_send(e: DockDemoEvent) -> Msg { .More(.Dock(e)) }
 priv fn reader_send(e: TextViewDemoEvent) -> Msg { .More(.Reader(e)) }
 priv fn source_send(e: EditorDemoEvent) -> Msg { .More(.Source(e)) }
+
+priv fn grid_send(move e: DataGridDemoEvent) -> Msg { .More(.Grid(move e)) }
+
+/// Write a requested copy of the selected rows.
+fn settle_grid(mut s: State, write: |str| -> bool) -> bool {
+    s.page == SLIDER && s.more.active && s.more.page == .Grid && s.more.grid.settle(write)
+}
 
 priv fn palette_send(move e: CommandPagesDemoEvent) -> Msg { .More(.Palette(move e)) }
 

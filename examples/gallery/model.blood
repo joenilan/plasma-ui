@@ -155,6 +155,7 @@ pub fn State.feedback(s: State) -> (plasma.AnnouncementKind,str) {
     if s.more.active && s.more.page == .Dock { return (.Status,s.more.dock.edit.detail.clone()) }
     if s.more.active && s.more.page == .Reader { return (.Status,s.more.reader.notice.clone()) }
     if s.more.active && s.more.page == .Palette { return (.Status,s.more.command.palette.announcement()) }
+    if s.more.active && s.more.page == .Grid { return (.Status,s.more.grid.said.clone()) }
     if s.more.active && s.more.page == .Charts { return (.Status,s.more.charts.notice.clone()) }
     if s.more.active && s.more.page == .Survey { return (.Status,s.more.survey.status.clone()) }
     if s.more.active && s.more.page == .Results { return (.Status,s.more.results.feedback.clone()) }

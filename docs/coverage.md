@@ -64,6 +64,7 @@ The 153 rows include chat and AI elements, editors and framework contracts, so t
 | [Charts](components/chart.md) and [plot helpers](components/plot.md) (working tree) | `Chart`, `PlotLinear`, `PlotBand`, `PlotMark` | HAVE |
 | [Dock](components/dock.md), [editor](components/editor.md) and [text view](components/text-view.md) (working tree) | `DockLayout`, `Editor`, `TextView` | HAVE |
 | [Command palette](api.md#command-palette) and [command pages](components/command-pages.md) (working tree) | `CommandPalette`, `CommandPages` | HAVE |
+| [Data Grid](components/data-grid.md) (working tree) | `DataGrid` | PARTIAL |
 | [Title bar](components/title-bar.md) (working tree) | `TitleBar` | PARTIAL |
 | [Moving items between lists](components/item-transfer.md) (working tree) | `ItemTransfer` | PARTIAL |
 | Activity strip | `activity` | PARTIAL |

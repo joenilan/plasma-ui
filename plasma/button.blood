@@ -43,6 +43,27 @@ fn name_suffix<Msg>(mut v: ui.View<Msg>, suffix: str) {
     v.decl.text_len[i] = v.decl.bytes.len().to_u32()-v.decl.text_at[i]
 }
 
+// Draw text that ends in "…" when it is wider than the room. True when shortened.
+fn short_text<Msg>(mut v: ui.View<Msg>, key: str, label: str, width: f32, size: f32, face: u8, color: u32) -> bool {
+    let style = type_style(mut v,size,face,color)
+    let font = ui.Font.sized(size,face)
+    let bytes: [u8] = label
+    let end = label.len
+    if v.measure_text(label,font) > width {
+        let room = width-v.measure_text("…",font)
+        end = 0
+        while end < label.len {
+            let next = label.next_grapheme(end)
+            if v.measure_bytes(bytes[0..next],font) > room { break }
+            end = next
+        }
+    }
+    v.text(key,"",style)
+    v.decl.bytes.push_bytes(bytes[0..end])
+    name_suffix(mut v,if end < label.len { "…" } else { "" })
+    end < label.len
+}
+
 priv fn button_face<Msg>(b: Button, mut v: ui.View<Msg>, key: str, name: str, item: str, symbol: str,
     square: bool, p: Palette, move msg: Msg) {
     let m = p.metrics()

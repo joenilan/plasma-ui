@@ -1221,6 +1221,52 @@ def say_command_pages(p, say):
     say('close', 'Escape')
 
 
+def data_table(p, capture):
+    label, item = Atspi.Role.LABEL, Atspi.Role.LIST_ITEM
+    capture('ready')
+    # A narrow column shortens its cells. Return restores the width.
+    assert Atspi.Component.grab_focus(p.at('Resize Track', Atspi.Role.SLIDER))
+    p.focused('Resize Track', Atspi.Role.SLIDER)
+    p.h.control('Home')
+    p.value('Resize Track', 84)
+    capture('narrowed')
+    p.h.control('Return')
+    p.value('Resize Track', 132)
+    p.click('Sort by Track')
+    p.at('Bass', label)
+    p.click('Bass', label)
+    p.h.until(lambda: any(n.get_role() == item and n.get_state_set().contains(Atspi.StateType.SELECTED)
+                          for n in p.h.tree(p.root)), 'selected row')
+    capture('sorted')
+    p.click('Copy')
+    p.at('Copied', label)
+    # End brings the last column in and the first stays.
+    p.click('Drums', label)
+    p.h.control('End')
+    p.at('Sort by Bus')
+    p.at('Sort by Track')
+    capture('scrolled')
+    p.click('State filter')
+    p.at('6 tracks', label)
+    capture('filtered')
+
+
+def say_data_table(p, say):
+    p.click('Voice', Atspi.Role.LABEL)
+    words = say('rows')
+    assert 'voice' in words and 'row 1 of 10' in words
+    words = say('next', 'Down')
+    assert words.count('upright piano') == 1 and 'row 2 of 10' in words
+    assert 'state, mute' in say('across', 'Right')
+    assert 'selected' in say('select', 'space')
+    assert Atspi.Component.grab_focus(p.at('Sort by Track'))
+    say('header')
+    assert 'ascending' in say('sort', 'Return')
+    assert Atspi.Component.grab_focus(p.at('State filter'))
+    say('filter')
+    assert '6 tracks' in say('filtered', 'Return')
+
+
 PAGES = {'Accordion': (accordion, say_accordion), 'Range Slider': (interval, say_interval),
          'Color Picker': (colors, say_colors), 'Rating': (rating, say_rating),
          'Pagination': (pages, say_pages), 'Breadcrumb': (path, say_path), 'Stepper': (steps, say_steps),
@@ -1240,7 +1286,8 @@ PAGES = {'Accordion': (accordion, say_accordion), 'Range Slider': (interval, say
          'Date Picker': (date_picker, say_date_picker), 'Chart': (chart, say_chart),
          'Drag & Drop': (transfer, say_transfer), 'Title Bar': (title_bar, say_title_bar),
          'Dock': (dock, say_dock), 'Text View': (text_view, say_text_view), 'Editor': (editor, say_editor),
-         'Command Pages': (command_pages, say_command_pages)}
+         'Command Pages': (command_pages, say_command_pages),
+         'Data Table': (data_table, say_data_table)}
 
 
 # Every page as listed in the window, kept when only some are checked.

@@ -1400,6 +1400,8 @@ Pass the current cell index, then store the index from each `.Cell(index)` and k
 
 ## Data Table
 
+For thousands of rows, resizable columns or row selection, use [`DataGrid`](components/data-grid.md). The rest of this section covers `data_table`, for a small slice.
+
 Pass `plasma.data_table` a rectangular slice in display order, a `TableSort`, the selected display row, a `TableCursor`, a positive visible row count and `Labels`. The header stays in place. Move between headers with Left and Right. Enter sorts. Down enters the body and Up from the first row returns to the header. Wheel input moves the window by one row. Arrow navigation reveals the current row. Tab leaves the entire control.
 
 Call `cursor.apply(event, column_count, cell_count, visible_rows)` on each event. Request focus on the table ID for keyboard and click events. Keep a stable source key on `.Cell` and map it back to a display row after `.Sort`. Reset the cursor when replacing the dataset. See the [Status example](../examples/gallery/table.blood).

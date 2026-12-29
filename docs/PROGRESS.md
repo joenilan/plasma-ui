@@ -6,7 +6,7 @@
 
 **Measured on 2026-12-29** · **28 of 36 milestones complete** · **141 of 153 capabilities verified** · 11 partial · 1 missing
 
-**In progress** · [6.3 Tables and trees](PARITY.md#63-tables-and-trees) · 0 of 4 checks complete for Data Table
+**In progress** · [6.3 Tables and trees](PARITY.md#63-tables-and-trees) · 4 of 5 checks complete for Data Table
 
 **Up next** · Tabs → Menu → Context Menu → Calendar
 
@@ -18,10 +18,11 @@
 
 **Goal** · Filter, resize and scroll a table with thousands of rows, with the header and body aligned.
 
-- [ ] Agree how rows, columns, sorting and filters reach the table from the application.
-- [ ] Test 10,000 rows, column resizing, horizontal scrolling, keys and right-to-left layout.
-- [ ] Check it in private windows across themes and densities, with a screen reader.
-- [ ] Measure redraw and idle costs and verify the Input Overlay consumer.
+- [x] Agree how rows, columns, sorting and filters reach the table from the application. [Guide](components/data-grid.md).
+- [x] Test 10,000 rows, column resizing, horizontal scrolling, keys and right-to-left layout. [Tests](../examples/gallery/data_grid_tests.blood).
+- [x] Check it in private windows across themes and densities, with a screen reader. [Captures](screenshots/README.md#data-table).
+- [x] Measure redraw and idle costs and verify the Input Overlay consumer. [Results](components/data-grid.md#checks).
+- [ ] Give assistive technology table, row and cell roles through the [Linux bridge](semantics.md#linux-package-verification), or record why it cannot.
 
 **What follows** · Speech. Tabs, Table and Calendar wait for native roles. Menu and Context Menu wait for a menu role, menus inside dialogs, the Menu key and long press.
 
@@ -62,6 +63,7 @@ Newest first. Each entry records the work verified at that point. Completing or 
 
 | Date | What changed | Evidence |
 | --- | --- | --- |
+| 2026-12-29 | Data Grid passed its tests, windows, Orca and costs in the working tree. It adds filtering, column resizing, sideways scrolling and thousands of rows to Data Table. Data Table stays partial until it has table roles, so the audit is unchanged at 141 HAVE / 11 PARTIAL / 1 MISSING. All 640 gallery tests passed on Blood 0.0.25, and on 0.0.26 in a temporary copy. Input Overlay passed. | [Guide, checks and costs](components/data-grid.md), [captures](screenshots/README.md#data-table) |
 | 2026-12-29 | Merged Blood 0.0.26 support for the `plasma` package. Title Bar and two newer tests got the same changes first. All 634 gallery tests pass on 0.0.25. They also pass on 0.0.26 in a temporary copy that replaces four calls to `ui.dispatch_commit`, which 0.0.26 removed. The workspace and Linux packages stay on 0.0.25. The README now lists contributors. | [Pull request 43](https://github.com/zomlit/plasma-ui/pull/43), [contributors](../README.md#contributors) |
 | 2026-12-29 | Dock, Editor, Text View and Command passed together in the working tree, which completes milestones 6.1 and 7.2. Title Bar and typed moves between lists also passed. Both are on hold for window calls and file drops that Blood 0.0.25 lacks. The audit moved from 137 HAVE / 11 PARTIAL / 5 MISSING to 141 / 11 / 1 and from 26 to 28 of 36 milestones. Orca was silent as the highlight moved in either command search. Both now announce it. Typing over a selected search no longer leaves its last letters behind. All 634 gallery tests, 105 private windows, Orca and Input Overlay passed. | [Checks and costs](desktop-checks.md), [captures](screenshots/README.md#desktop-examples) |
 | 2026-12-29 | Select, Native Select, Combobox, Date Picker, Time Field, Chart and Plot passed together in the working tree, which completes milestone 7.1. The audit moved from 130 HAVE / 17 PARTIAL / 6 MISSING to 137 / 11 / 5 and from 25 to 26 of 36 milestones. Checks in short windows found that Tab and a screen reader could not reach controls below the fold. The gallery now scrolls to the focused control. All 583 gallery tests, 87 private windows, Orca and Input Overlay passed. | [Checks and costs](picker-checks.md), [captures](screenshots/README.md#pickers-and-charts) |

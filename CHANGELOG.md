@@ -52,6 +52,7 @@ This is a short record of changes that affect Blood applications. The [activity 
 - [`Editor`](docs/components/editor.md) edits code with highlighting, folding, search and undo.
 - [`TextView`](docs/components/text-view.md) shows Markdown or HTML that people can select and copy.
 - [`CommandPages`](docs/components/command-pages.md) searches commands with late results and nested pages. `CommandPalette.announcement` lets a screen reader follow the highlighted command.
+- [`DataGrid`](docs/components/data-grid.md) shows thousands of rows, with sorting, resizable and hidden columns, row selection and copying.
 - [`TitleBar`](docs/components/title-bar.md) draws a title and window buttons. Blood 0.0.25 cannot move or resize the window from them yet.
 
 ### Fixed

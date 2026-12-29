@@ -196,6 +196,7 @@ pub fn prepare(mut state: State, mut window: ui.Window, mut scene: ui.Scene<Msg>
     schedule.invalidate(appearance.sync(mut state,mut window))
     schedule.invalidate(settle_share(mut state,now,{ text => window.clipboard_write(text) }))
     schedule.invalidate(state.more.talk.advance(now))
+    schedule.invalidate(settle_grid(mut state,{ text => window.clipboard_write(text) }))
     schedule.invalidate(settle_code(mut state,now,{ text => window.clipboard_write(text) }))
     if !schedule.visible() { return false }
     if state.notifications.active { schedule.invalidate(notification_tick(mut state.notifications,scene,now)) }

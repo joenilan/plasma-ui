@@ -15,24 +15,7 @@ pub struct BreadcrumbSpec {
 
 // Keep the full name on the accessible target. Only shorten its decorative face.
 priv fn crumb_text<Msg>(mut v: ui.View<Msg>, label: str, width: f32, color: u32, p: Palette) {
-    let style = type_style(mut v,p.tokens.type_scale.body,ui.FACE_MEDIUM,color)
-    let font = ui.Font.sized(p.tokens.type_scale.body,ui.FACE_MEDIUM)
-    let bytes: [u8] = label
-    let end = label.len
-    if v.measure_text(label,font) > width {
-        let room = width-v.measure_text("…",font)
-        end = 0
-        while end < label.len {
-            let next = label.next_grapheme(end)
-            if v.measure_bytes(bytes[0..next],font) > room { break }
-            end = next
-        }
-    }
-    v.text("label","",style)
-    v.decl.bytes.push_bytes(bytes[0..end])
-    if end < label.len { std.buf.push_str(mut v.decl.bytes.items,"…") }
-    let i = v.decl.len()-1
-    v.decl.text_len[i] = v.decl.bytes.len().to_u32()-v.decl.text_at[i]
+    let _ = short_text(mut v,"label",label,width,p.tokens.type_scale.body,ui.FACE_MEDIUM,color)
 }
 
 /// Draw a root-first path. The last name is always static and selected.

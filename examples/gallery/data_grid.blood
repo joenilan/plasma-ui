@@ -1,0 +1,129 @@
+namespace gallery
+
+const GRID_TRACKS: [str;40] = [
+    "Voice","Live","Desk","08", "Upright piano","Mute","Hall","02", "Guitar","Live","Hall","06",
+    "Bass","Mute","Desk","04", "Drums","Live","Hall","01", "Synth","Live","Desk","05",
+    "Strings","Mute","Hall","03", "Brass","Live","Desk","07", "Flute","Mute","Desk","09", "Organ","Live","Hall","10"
+]
+
+priv fn grid_tracks(mut grid: plasma.DataGrid, query: str, state: u64, room: u64) {
+    let q = std.text.lower(query)
+    let positions: Vec<u64> = []
+    if grid.sort is .Some(s) { positions = s.order(4,GRID_TRACKS) }
+    else { for i in 0..10u64 { positions.push(i) } }
+    let rows: Vec<plasma.DataGridRow> = []
+    for i in positions {
+        let at = i*4
+        if q.len > 0 && !std.text.contains(std.text.lower(GRID_TRACKS[at]),q) { continue }
+        if state != 0 && GRID_TRACKS[at+1] != (if state == 1 { "Live" } else { "Mute" }) { continue }
+        if room != 0 && GRID_TRACKS[at+2] != (if room == 1 { "Desk" } else { "Hall" }) { continue }
+        let cells: Vec<str> = []
+        for j in at..(at+4) { cells.push(GRID_TRACKS[j].clone()) }
+        rows.push(plasma.DataGridRow { id: i+100,cells: move cells })
+    }
+    let _ = grid.replace(move rows)
+}
+
+priv fn grid_sample() -> plasma.DataGrid {
+    let grid = plasma.DataGrid.new([
+        plasma.DataGridColumn { id: 0,title: "Track",width: 132.0,max: 168.0 },
+        plasma.DataGridColumn { id: 1,title: "State",align: .Center,width: 112.0 },
+        plasma.DataGridColumn { id: 2,title: "Room",align: .Center,width: 112.0 },
+        plasma.DataGridColumn { id: 3,title: "Bus",align: .End,width: 112.0 }
+    ],6)
+    grid.label = "Tracks"
+    grid_tracks(mut grid,"",0,0)
+    move grid
+}
+
+pub enum DataGridDemoEvent { Grid(plasma.DataGridEvent), Query(str), State, Room, Bus, Clear, Copy }
+
+pub struct DataGridDemo {
+    grid: plasma.DataGrid = grid_sample()
+    query: str = ""
+    state: u64 = 0
+    room: u64 = 0
+    hidden: bool = false
+    result: str = "10 tracks"
+    pending: bool = false
+    notice: str = ""
+    /// Text for the announcer. Orca already reads the rows and the sort order.
+    said: str = ""
+}
+
+pub fn DataGridDemo.handle<Msg>(mut d: DataGridDemo, move event: DataGridDemoEvent, parent: ui.Id, mut cmds: ui.Cmds<Msg>) {
+    let root = parent.child("tracks")
+    d.notice = ""
+    d.said = ""
+    match move event {
+        .Grid(e) => {
+            d.grid.handle(e)
+            if e is .Press | .Across { cmds.focus(root.child("grid").child("body")) }
+            if e is .Sort { grid_tracks(mut d.grid,d.query,d.state,d.room) }
+            return
+        }
+        .Query(q) => d.query = move q
+        .Clear => {
+            d.query = ""
+            d.state = 0
+            d.room = 0
+            cmds.focus(root.child("search").child("query"))
+        }
+        .State => d.state = (d.state+1)%3
+        .Room => d.room = (d.room+1)%3
+        .Bus => {
+            d.hidden = !d.hidden
+            d.grid.handle(.Hide(3,d.hidden))
+            return
+        }
+        .Copy => { d.pending = true; return }
+    }
+    grid_tracks(mut d.grid,d.query,d.state,d.room)
+    d.result = if d.grid.count() == 1 { "1 track" } else { "${d.grid.count()} tracks" }
+    d.said = d.result.clone()
+}
+
+pub fn DataGridDemo.settle(mut d: DataGridDemo, write: |str| -> bool) -> bool {
+    if !d.pending { return false }
+    d.pending = false
+    d.notice = if write(d.grid.tsv()) { "Copied" } else { "Copy failed" }
+    d.said = d.notice.clone()
+    true
+}
+
+pub fn DataGridDemo.draw<Msg: std.Storable>(d: DataGridDemo, mut v: ui.View<Msg>, width: f32, p: plasma.Palette,
+    send: fn(move DataGridDemoEvent) -> Msg) {
+    let root = v.open_col("tracks",ui.Box { w: .Fixed(width),gap: 8.0,pad: ui.Insets.all(6.0) })
+    let row = ui.Box { gap: 6.0,align: .Center }
+    let search = v.open_row("search",row)
+    let field = plasma.field_style(mut v,p)
+    v.field("query","Filter tracks",d.query,ui.FieldSpec { w: .Fill,h: .Fixed(p.metrics().control),style: field },
+        { move q => send(.Query(move q)) })
+    v.describe(0u8,"")
+    plasma.Button { disabled: d.query.len == 0 && d.state == 0 && d.room == 0 }.render(mut v,"clear","Clear",p,send(.Clear))
+    v.end(move search)
+    let filters = v.open_row("filters",row)
+    let small = plasma.Button { size: .Small }
+    small.render_for(mut v,"state",match d.state { 1 => "Live",2 => "Mute",_ => "State" },"filter",p,send(.State))
+    small.render_for(mut v,"room",match d.room { 1 => "Desk",2 => "Hall",_ => "Room" },"filter",p,send(.Room))
+    small.render(mut v,"bus",if d.hidden { "Show bus" } else { "Hide bus" },p,send(.Bus))
+    v.end(move filters)
+    let actions = v.open_row("actions",row)
+    plasma.checkbox_with(mut v,"all","All",plasma.CheckboxSpec { state: d.grid.summary(),disabled: d.grid.count() == 0 },
+        p,send(.Grid(.All)))
+    plasma.typography(mut v,"count",d.result,.Caption,p)
+    v.describe_live_polite()
+    v.spacer("gap",.Fill,.Fixed(1.0))
+    plasma.Button { disabled: d.grid.summary() is .Unchecked }.render(mut v,"copy","Copy",p,send(.Copy))
+    v.end(move actions)
+    d.grid.render(mut v,"grid",width-12.0,p,{ e => send(.Grid(e)) })
+    let nav = v.open_row("nav",row)
+    let rtl = v.rtl()
+    let off = d.grid.count() == 0
+    plasma.Button { disabled: off || d.grid.column == 0 }.icon(mut v,"prev","Previous column",if rtl { "›" } else { "‹" },p,send(.Grid(.Across(false))))
+    plasma.Button { disabled: off || d.grid.column == (if d.hidden { 2 } else { 3 }) }.icon(mut v,"next","Next column",if rtl { "‹" } else { "›" },p,send(.Grid(.Across(true))))
+    plasma.typography(mut v,"tip",if d.notice.len > 0 { d.notice } else { "Drag edges to resize" },.Caption,p)
+    v.describe_live_polite()
+    v.end(move nav)
+    v.end(move root)
+}

@@ -303,7 +303,7 @@ Combine tested layers and collections for select, combobox, command palette and 
 | Capability | Reference | Plasma | Evidence or next acceptance gap |
 |---|---|---|---|
 | Table | G B S | PARTIAL | [Controlled cells](api.md#table) support directional traversal and alignment. [Scene tests](../examples/gallery/table_tests.blood) exercise focus and announcements. Native table roles and virtual rows remain outside this control. |
-| Data Table | G S | PARTIAL | [Controlled sort and row selection](api.md#data-table) include a fixed header, [stable order tests](../examples/gallery/table_tests.blood) and a scrolling body. Native table roles, filtering, horizontal scrolling, column resizing and virtualization remain open. |
+| Data Table | G S | PARTIAL | [Data Grid](components/data-grid.md) draws only the rows in view, with a fixed header, sorting, filtering by the application, resizable and hidden columns, sideways scrolling, row selection and copying. [Tests](../examples/gallery/data_grid_tests.blood), windows, Orca and costs passed. Only table roles remain. Blood 0.0.25 has none, so the local Linux bridge would have to supply them. |
 | Tree | G B | HAVE | [Expansion, range selection, type to find and loading branches](tree.md) · [Checks](workspace-checks.md) |
 
 #### 6.4 Desktop workspaces
