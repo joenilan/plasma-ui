@@ -118,12 +118,23 @@ fn scroll_view<Msg>(mut scene: ui.Scene<Msg>, viewport: ui.Id, target: ui.Id, pa
     true
 }
 
+// A tall control that already covers half the view stays where the user left
+// it. Moving it would push the controls beside it out of view.
+priv fn fills_view<Msg>(scene: ui.Scene<Msg>, view: u64, field: u64) -> bool {
+    let frame = scene.slab.laid.target[view]
+    let r = scene.slab.laid.target[field]
+    let h = ui.engine.scroll_viewport_h(scene.slab.v.decl,view,frame)
+    let top = r.y-frame.y-0.5*ui.nonneg_f32(frame.h-h)-scene.eph.scroll_at(scene.slab.v.decl.id[view],scene.now_ns).x
+    std.num.min<f32>(top+r.h,h)-std.num.max<f32>(top,0.0) >= 0.5*h
+}
+
 /// Bring the focused control into view inside a native scroll view, with margin
 /// points beyond it. Blood neither scrolls to a control it focuses nor lets Tab
 /// or a screen reader focus one that is fully out of view, so use a margin that
 /// shows part of the next control. Call when Scene.focused changes
 /// after a layout, not on every paint, so a wheel can still leave the control.
-/// A control inside a nested scroll view is left to that view. Returns whether
+/// A control inside a nested scroll view is left to that view, and one that
+/// already covers half of this view stays where it is. Returns whether
 /// the view moved.
 pub fn reveal_focus<Msg>(mut scene: ui.Scene<Msg>, viewport: ui.Id, margin: f32 = 48.0) -> bool {
     let id = scene.focused()
@@ -133,7 +144,9 @@ pub fn reveal_focus<Msg>(mut scene: ui.Scene<Msg>, viewport: ui.Id, margin: f32 
     let at = scene.slab.v.decl.parent[node.to_u64()]
     while at != ui.NO_NODE {
         let i = at.to_u64()
-        if scene.slab.v.decl.id[i] == viewport { return scroll_view(mut scene,viewport,id,0.0,margin) }
+        if scene.slab.v.decl.id[i] == viewport {
+            return !fills_view(scene,i,node.to_u64()) && scroll_view(mut scene,viewport,id,0.0,margin)
+        }
         if scene.slab.v.decl.kind[i] is .Scroll | .List { at: _ } { return false }
         at = scene.slab.v.decl.parent[i]
     }

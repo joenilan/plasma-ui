@@ -39,6 +39,9 @@ cd "$work/consumer"
 if [[ ${2:-} == --native ]]; then
     mkdir -p "$work/source/examples"
     cp -R gallery "$work/source/examples/"
+    if git -C "$root" cat-file -e "$rev:examples/launcher" 2>/dev/null; then
+        git -C "$root" archive "$rev" examples/launcher | tar -x -C "$work/source"
+    fi
 fi
 sed -i "s|Dep { name: \"plasma\" }|Dep { name: \"plasma\", source: .Git { url: \"$work/plasma.git\", $selector, path: \"plasma\" } }|" gallery/package.blood
 # Blood requires an external package and its subpackages to share a Git
@@ -78,6 +81,7 @@ if [[ ${2:-} == --native ]]; then
     plasma_stage_gallery "$src" "$work/native"
     export BLOOD_CC="${BLOOD_CC:-$root/scripts/wgpu-cc}"
     cd "$work/native"
-    blood --db "$PWD/.blood" build gallery.main --release -o "$work/demo"
+    entry=gallery; if [[ -d launcher ]]; then entry=launcher; fi
+    blood --db "$PWD/.blood" build "$entry.main" --release -o "$work/demo"
     "$root/scripts/native/idle/run" --gallery "$work/demo" --seconds 3
 fi

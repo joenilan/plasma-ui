@@ -53,11 +53,12 @@ This is a short record of changes that affect Blood applications. The [activity 
 - [`TextView`](docs/components/text-view.md) shows Markdown or HTML that people can select and copy.
 - [`CommandPages`](docs/components/command-pages.md) searches commands with late results and nested pages. `CommandPalette.announcement` lets a screen reader follow the highlighted command.
 - [`DataGrid`](docs/components/data-grid.md) shows thousands of rows, with sorting, resizable and hidden columns, row selection and copying.
-- [`TitleBar`](docs/components/title-bar.md) draws a title and window buttons. Blood 0.0.25 cannot move or resize the window from them yet.
+- [`TitleBar`](docs/components/title-bar.md) draws a title and window buttons. Blood 0.0.26 cannot move or resize the window from them yet.
 
 ### Fixed
 
 - With the Linux bridge, tables report their size, rows, cells and column headers, and Orca speaks every move between similar rows.
+- Focusing a tall text no longer scrolls the buttons above it out of view.
 - Textarea drew blank once scrolled past its 64th line.
 - A number pasted with a trailing line break or space is now accepted.
 - Typing over a selected search in the command palette or Combobox now replaces all of it.
@@ -65,7 +66,8 @@ This is a short record of changes that affect Blood applications. The [activity 
 ### Compatibility
 
 - The package reports 0.2.0. The [starter](docs/getting-started.md) follows a branch. Keep the resolved revision in your lockfile when comparing builds.
-- Blood 0.0.25 is the workspace toolchain. See the [0.0.25 checks](docs/getting-started.md#blood-0025) for the tested scope and the [Windows notes](docs/getting-started.md#what-is-proven-on-windows) for platform limits.
-- The `plasma` package also compiles on Blood 0.0.26, for applications that use that version. The gallery and the Linux packages stay on 0.0.25.
+- Blood 0.0.26 is the workspace toolchain, for the library, gallery, examples and Linux packages. See the [checks and changes](docs/getting-started.md#blood-0026) and the [Windows notes](docs/getting-started.md#what-is-proven-on-windows).
+- The `plasma` package still compiles on Blood 0.0.25. Input Overlay uses it there.
+- The gallery's entry is now `launcher.main`. `./run.sh` is unchanged.
 
 This entry covers changes on `main` since [2bd92e4](https://github.com/zomlit/plasma-ui/commit/2bd92e4). Unreleased entries do not establish a release date or a compatibility guarantee.

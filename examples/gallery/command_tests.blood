@@ -138,7 +138,8 @@ test "the shortcut opens the palette, and a held enter does not run its first co
             .Draw => { gallery.draw(s,mut w.draft); pump = drive.after_draw(mut w) }
             .On { msg } => {
                 let sink = ui.dispatch_prepare(mut w)
-                ui.dispatch_commit(mut w,gallery.on(mut s,move msg,move sink))
+                ui.dispatch_enqueue(mut w,gallery.on(mut s,move msg,move sink))
+                ui.start_refresh_draft(mut w)
                 pump = .Draw
             }
         }

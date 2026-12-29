@@ -1,6 +1,6 @@
 # Plasma parity and roadmap
 
-**Definition of done · Plasma 0.2.0 on Blood 0.0.25 · 2026-12-27**
+**Definition of done · Plasma 0.2.0 on Blood 0.0.26 · 2026-12-29**
 
 **Measured inventory, assessed against source.** 143 HAVE / 9 PARTIAL / 1 MISSING of 153 distinct capabilities. These counts measure scope. Work per capability varies. Existing usable behavior is recorded even where an entire reference family is incomplete.
 

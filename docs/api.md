@@ -1,6 +1,6 @@
 # Plasma 0.2.0 API
 
-This guide targets [Plasma 0.2.0 on Blood 0.0.25](consumer.md#verified-git-dependency). Input Overlay uses an [earlier local snapshot](consumer.md#next-pin-for-input-overlay) of 0.2.0. Check the file hashes before relying on this workspace's newer APIs. Its last Git pin was 0.1.0.
+This guide targets [Plasma 0.2.0](consumer.md#verified-git-dependency) on [Blood 0.0.26](getting-started.md#blood-0026). Input Overlay uses an [earlier local snapshot](consumer.md#next-pin-for-input-overlay) of 0.2.0. Check the file hashes before relying on this workspace's newer APIs. Its last Git pin was 0.1.0.
 
 | Library area | Source files |
 | --- | --- |
@@ -14,7 +14,7 @@ The package has no entry point, declares `caps: []` and exports no native callba
 
 ## Optional Wayland host
 
-The [activation adapter](activation.md) adds `Window.can_activate_wayland()` and `Window.request_wayland_activation(mut bytes)` to a staged Blood 0.0.25 Linux host. Applications can forward a one-use launcher token to an existing or newly mapped window. The standard Plasma package and gallery use the unmodified SDK.
+The [activation adapter](activation.md) adds `Window.can_activate_wayland()` and `Window.request_wayland_activation(mut bytes)` to a staged Blood 0.0.26 Linux host. Applications can forward a one-use launcher token to an existing or newly mapped window. The standard Plasma package and gallery use the unmodified SDK.
 
 ## Theme and size
 
@@ -1418,7 +1418,7 @@ Call `cursor.apply(event, column_count, cell_count, visible_rows)` on each event
 
 ### Keep focus in view
 
-Blood 0.0.25 does not scroll to a control that gains focus, and Tab skips a control that is fully out of sight. Call `reveal_focus(scene, viewport)` when `Scene.focused` changes. It scrolls the focused control into view and leaves part of the next one showing. A press with the pointer does not scroll.
+Blood does not scroll to a control that gains focus, and Tab skips a control that is fully out of sight. Call `reveal_focus(scene, viewport)` when `Scene.focused` changes. It scrolls the focused control into view and leaves part of the next one showing. A press with the pointer does not scroll. Neither does a tall control that already covers half the view.
 
 ## Desktop building blocks
 

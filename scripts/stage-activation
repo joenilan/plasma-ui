@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install the opt-in 0.0.25 UI host in a new temporary workspace member."""
+"""Install the opt-in 0.0.26 UI host in a new temporary workspace member."""
 from pathlib import Path
 import argparse
 import hashlib
@@ -11,10 +11,10 @@ import tempfile
 HERE = Path(__file__).resolve().parents[1] / 'linux' / 'activation'
 # The host handle table and registry callbacks are SDK internals.
 PINS = {
-    'window/wayland.blood': '88dc79bd3174c98472c5de462dfd8b068b1d9cd34046eb5804f1bc54f623e0ca',
-    'linux/wayland_linux.c': '8d43b08dfffd670832e155e8c851f6985764c13f8d2009cf8d51afbb4be79da0',
+    'wayland.blood': '6ac1bb52b5098a418e6721207fc9a89f2ec0f1e6d0d4e26044b7cc523579f518',
+    'linux/wayland_linux.c': 'a32de49a727a29cdb13b825b04e4b0fb96b51483f874a0afb1d45143d4458217',
     'linux/wayland_stubs.c': '23570d7dcde03a0b40771ea8678d373d46ca61429809ca61bdfe56103b7cce7b',
-    'linux/shell_linux.c': '1e3af3e09a83e5046e0a63c17b677fb8efd4db2ec0b0012939e94e29c71cee99',
+    'linux/shell_linux.c': '4417a86397ba5f1737727c17e3528b9d34d2484020ebc3b42c0713da576e7e2c',
 }
 
 
@@ -41,7 +41,7 @@ def insert(path, marker, extra):
 def prepare(ui):
     for name, expected in PINS.items():
         if hashlib.sha256((ui / name).read_bytes()).hexdigest() != expected:
-            raise SystemExit(f'Review the Blood 0.0.25 activation adapter before changing {name}')
+            raise SystemExit(f'Review the Blood 0.0.26 activation adapter before changing {name}')
     linux = ui / 'linux'
     xml = protocol()
     for mode, suffix in [('client-header', 'h'), ('private-code', 'inc')]:
@@ -52,14 +52,14 @@ def prepare(ui):
     insert(host, '// Matches ui.LayerRequest.',
            '#include "plasma-xdg.h"\n#include "plasma-xdg.inc"\n#undef WL_PRIVATE\n\n')
     insert(host, '    LayerRequest request;', '    uint32_t activation_name;\n')
-    insert(host, '    if (s->is_panel && !state->manager',
+    insert(host, '    if (s->is_panel && !s->wl_surf && !state->manager',
            '    if (ver >= 1 && strcmp(iface, xdg_activation_v1_interface.name) == 0) {\n'
            '        state->activation_name = name;\n        return;\n    }\n')
     insert(host, '    LinuxShell *s = ((WaylandRegistry *)d)->shell;',
            '    WaylandRegistry *state = d;\n'
            '    if (state->activation_name == name) state->activation_name = 0;\n')
     insert(host, '#else\ntypedef int ui_linux_wayland_stub_t;', '#include "plasma-activation.inc"\n')
-    insert(ui / 'window' / 'wayland.blood', '    priv fn stage(',
+    insert(ui / 'wayland.blood', '    priv fn stage(',
            '    priv fn can_activate(handle: u64) -> u64 = "blood_linux_can_activate"\n'
            '    priv fn activate(handle: u64, token: [u8]) -> u64 = "blood_linux_activate"\n')
     insert(linux / 'wayland_stubs.c', 'void blood_linux_stage_layer(',

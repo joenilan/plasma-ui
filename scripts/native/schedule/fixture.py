@@ -1,10 +1,17 @@
 """Add identical timed actions to private copies of the two gallery hosts."""
+import re
 import sys
 from pathlib import Path
 
 p = Path(sys.argv[1])
 src = p.read_text()
 old = 'let schedule = plasma.WindowSchedule.new()' not in src
+# From Blood 0.0.26 the loop is in run() and the launcher provides its services.
+launcher = Path(sys.argv[2]) if len(sys.argv) > 2 else None
+if launcher and launcher.exists():
+    launcher.write_text(launcher.read_text().replace('provide { ', 'provide { std.sys.Host, '))
+    src = src.replace('pub fn run() -> u8 needs { ', 'pub fn run() -> u8 needs { std.sys.Stdio, ')
+    src = src.replace('\n    loop {\n', '\n        loop {\n')
 assert src.count('        loop {\n') == 1
 src = src.replace('provide { plasma.typeset.Host,', 'provide { std.sys.Host, plasma.typeset.Host,')
 src = src.replace('        loop {\n', '''        state.update(.Page(OVERLAY))
@@ -35,9 +42,7 @@ src = src.replace('        loop {\n', '''        state.update(.Page(OVERLAY))
 '''.replace('DIRTY', 'scene.invalidate()' if old else 'schedule.invalidate()')
    .replace('HIDE', '' if old else 'schedule.set_visible(false)')
    .replace('SHOW', '' if old else 'schedule.set_visible(true)'))
-marker = '            if !window.poll_inputs_with(wait,'
-assert src.count(marker) == 1
-src = src.replace(marker, '''            let limit = ui.Wakeup.At { deadline_ns: until }
-            wait = limit.wait_ms(std.perf.now_ns(),wait)
-''' + marker)
+marker = re.compile(r'^( +)let wait = (.+)$', re.M)
+assert len(marker.findall(src)) == 1
+src = marker.sub(r'\1let limit = ui.Wakeup.At { deadline_ns: until }\n\1let wait = limit.wait_ms(std.perf.now_ns(),\2)', src)
 p.write_text(src)

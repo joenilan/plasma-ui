@@ -154,7 +154,8 @@ test "title bar accepts system menu presses and double clicks in window coordina
                     .Draw => { title_bar_draw(s,mut w.draft); pump = drive.after_draw(mut w) }
                     .On { msg } => {
                         let sink = ui.dispatch_prepare(mut w)
-                        ui.dispatch_commit(mut w,title_bar_on(mut s,move msg,move sink))
+                        ui.dispatch_enqueue(mut w,title_bar_on(mut s,move msg,move sink))
+                        ui.start_refresh_draft(mut w)
                         pump = .Draw
                     }
                 }

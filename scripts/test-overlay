@@ -29,8 +29,10 @@ cd "$work"
 # Resolve in the copied consumer workspace with the current library in its
 # expected member slot. Only the Linux frame overrides come from its UI tree.
 version=$(sed -nE 's/^[[:space:]]*toolchain: "([^"]+)".*/\1/p' workspace.blood)
-if [[ $version != "$BLOOD_TOOLCHAIN" || $(blood --version) != "blood $version "* ]]; then
-    echo "Expected Blood $BLOOD_TOOLCHAIN in both workspaces and the compiler." >&2
+# The library supports the consumer's pinned release as well as our own.
+export BLOOD_TOOLCHAIN=$version
+if [[ $(blood --version) != "blood $version "* ]]; then
+    echo "Install Blood $version, which the consumer pins." >&2
     exit 1
 fi
 # The working-tree package may name dependencies the consumer lock lacks.

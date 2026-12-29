@@ -47,10 +47,10 @@ For screen-reader access in this working tree, use `./run.sh --accessible`. This
 
 For live desktop appearance changes, build with the libsystemd development headers and run with the XDG Settings portal. If either is unavailable, System falls back to dark. Explicit choices and local previews work independently. The gallery stores choices under `$XDG_CONFIG_HOME/plasma-ui-gallery/appearance`, defaulting to `$HOME/.config/plasma-ui-gallery/appearance`. The Plasma library has no storage or desktop dependency of its own.
 
-- Install [Blood 0.0.25](https://github.com/anomalyco/blood/releases/tag/v0.0.25), Bash, Git, Clang 19 or newer, a Vulkan driver, wgpu-native v29 and the [Linux UI development libraries](https://github.com/anomalyco/blood/blob/v0.0.25/pkg/ui/README.md#add-it-to-a-project).
+- Install [Blood 0.0.26](https://github.com/anomalyco/blood/releases/tag/v0.0.26), Bash, Git, Clang 19 or newer, a Vulkan driver, wgpu-native v29 and the [Linux UI development libraries](https://github.com/anomalyco/blood/blob/v0.0.26/pkg/ui/README.md#add-it-to-a-project).
 - The local gallery uses PangoCairo development headers and `pkg-config` for its Typography example. Check `pkg-config --cflags --libs pangocairo`. Install fonts covering Hebrew and emoji to reproduce the samples. Consumers using only the core `plasma` package keep their existing dependencies.
 - Install `wayland-scanner` for [input methods](ime.md#linux-build) on Wayland. Without it the gallery builds with a warning.
-- Put `blood` on your PATH or in `$HOME/.blood/bin`. Set `BLOOD_SOURCE` to the absolute path of a trusted [Blood v0.0.25 checkout](https://github.com/anomalyco/blood/tree/v0.0.25). The pinned commit is `427981f4d5a53da52eaa1f70b75170bd23c2de46`. The [launcher](../scripts/blood-env) also looks in `build/blood-0.0.25`, `build/blood` and `$HOME/git/blood-lab/blood-0.0.25`.
+- Put `blood` on your PATH or in `$HOME/.blood/bin`. Set `BLOOD_SOURCE` to the absolute path of a trusted [Blood v0.0.26 checkout](https://github.com/anomalyco/blood/tree/v0.0.26). The pinned commit is `5e39bf1df33b6f948a10ad29dc8060682bf0233d`. The [launcher](../scripts/blood-env) also looks in `build/blood-0.0.26`, `build/blood` and `$HOME/git/blood-lab/blood-0.0.26`.
 - For the bundled Clang wrapper, place the wgpu-native header at `build/wgpu-native/include/webgpu/webgpu.h` and the library at `build/wgpu-native/lib/libwgpu_native.so`. The wrapper also checks `$HOME/git/blood-lab/tools/wgpu-native`. A system install or your own `BLOOD_CC` wrapper also works if it provides the same renderer.
 
 For a fresh setup with the compiler and native libraries already installed, clone Plasma and the matching Blood sources together.
@@ -58,11 +58,11 @@ For a fresh setup with the compiler and native libraries already installed, clon
 ```sh
 git clone https://github.com/zomlit/plasma-ui.git
 cd plasma-ui
-git clone --depth 1 --branch v0.0.25 https://github.com/anomalyco/blood.git build/blood-0.0.25
+git clone --depth 1 --branch v0.0.26 https://github.com/anomalyco/blood.git build/blood-0.0.26
 ./run.sh
 ```
 
-The launcher selects the compiler for its child processes and downloads nothing. It stages the matching Linux UI sources in a temporary workspace because Blood restricts native headers outside external packages. See the [native build notes](consumer.md#current-blood-0025-workspace).
+The launcher selects the compiler for its child processes and downloads nothing. It stages the matching Linux UI sources in a temporary workspace because Blood restricts native headers outside external packages. See the [native build notes](consumer.md#current-blood-0026-workspace).
 
 ## Use Plasma in a Blood package
 
@@ -76,7 +76,7 @@ Dep { name: "plasma", source: .Git {
 Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
 ```
 
-On Linux, opening a window also needs wgpu-native where Blood accepts it. [Get started](getting-started.md) has a complete app, that setup and Blood 0.0.25 results. [Component coverage](coverage.md) lists what Plasma lacks and what Blood already provides.
+On Linux, opening a window also needs wgpu-native where Blood accepts it. [Get started](getting-started.md) has a complete app, that setup and Blood 0.0.26 results. [Component coverage](coverage.md) lists what Plasma lacks and what Blood already provides.
 
 Run `blood pkg lock`, inspect `blood pkg info plasma` and run `blood check`. Keep `package.lock` with the application. Use `blood pkg fetch` on a fresh checkout. Inside this workspace the [gallery manifest](../examples/gallery/package.blood) uses `Dep { name: "plasma" }` instead.
 

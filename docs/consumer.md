@@ -48,7 +48,7 @@ The [compatibility script](../scripts/test-overlay) copies the consumer’s work
 
 The separate native build uses the locked ABI, color, GPU, motion and UI packages, including the UI subpackages. It takes only `shell_linux.c`, `shell_linux.h`, `wayland_linux.c` and `x11_linux.c` from the overlay’s `pkg/ui/linux`. The overlay supplies its local HTML, HTTP, schedule, TLS and verify packages. No old tracked UI or ABI package is copied wholesale.
 
-**Measured on 2026-12-27 with Blood 0.0.25.** The working-tree compatibility check passed 67 of 67 tests and the private Xvfb demo. The consumer's own verified five-file snapshot separately passed 67 of 67 tests, both checks and both lints. Its own build and private offline demo passed. With the same app sources and snapshot, one Linux release build per compiler produced byte-identical 1,849,856-byte executables on 0.0.24 and 0.0.25. Each recorded three wakes and zero presentations in one five-second private Xvfb idle sample. With a fresh cache the consumer fetched from the local 0.0.25 clone, verified all ten dependencies offline and left its lockfile unchanged. See the [migration checks](#current-blood-0025-workspace).
+**Measured on 2026-12-27 with Blood 0.0.25.** The working-tree compatibility check passed 67 of 67 tests and the private Xvfb demo. The consumer's own verified five-file snapshot separately passed 67 of 67 tests, both checks and both lints. Its own build and private offline demo passed. With the same app sources and snapshot, one Linux release build per compiler produced byte-identical 1,849,856-byte executables on 0.0.24 and 0.0.25. Each recorded three wakes and zero presentations in one five-second private Xvfb idle sample. With a fresh cache the consumer fetched from the local 0.0.25 clone, verified all ten dependencies offline and left its lockfile unchanged. See the [migration checks](#blood-0025-workspace).
 
 **Measured after both workspaces migrated to Blood 0.0.24.** Frozen verification passed for all ten packages at `41b020de0f8213cccfbd1d538d937ca0eb4b9c1a`. All 67 app tests passed. The Linux host built and the private Xvfb demo passed. Before and after comparisons matched for the consumer’s Git index, sources, manifests, lockfile, Plasma snapshot and verified binaries. This exercises the working-tree Plasma library. The [Git dependency test](#verified-git-dependency) runs separately.
 
@@ -62,7 +62,7 @@ The separate native build uses the locked ABI, color, GPU, motion and UI package
 
 ### Next pin for Input Overlay
 
-**Target Plasma 0.2.0 on Blood 0.0.25.** The overlay adopted an earlier snapshot of this Plasma version as a local workspace member. Upgrading Plasma’s toolchain does not refresh that snapshot. Its last Git pin was 0.1.0 at `1771878ac298af335713c837e619cc9ba0d2c393`. The [tested 0.2.0 revision](#verified-git-dependency) is available for a separate consumer migration. The overlay's lock covers external packages. Its checksums separately identify Plasma.
+**Target Plasma 0.2.0.** The overlay stays on Blood 0.0.25, and this workspace uses 0.0.26. The library compiles on both. The overlay adopted an earlier snapshot of this Plasma version as a local workspace member. Upgrading Plasma’s toolchain does not refresh that snapshot. Its last Git pin was 0.1.0 at `1771878ac298af335713c837e619cc9ba0d2c393`. The [tested 0.2.0 revision](#verified-git-dependency) is available for a separate consumer migration. The overlay's lock covers external packages. Its checksums separately identify Plasma.
 
 1. Run `./scripts/test-package 83417068f1538f90747603e361b09aa798187ba3 --native` in Plasma. Check the resolved version, commit and subtree hash.
 2. With the overlay lead, change the dependency in `app/package.blood` to a Git source with the approved full revision and `path: "plasma"`. Remove the local workspace member. Replace the launcher's snapshot bootstrap with a frozen fetch and verification of the Git source. Keep the version check and direct UI grant.
@@ -87,7 +87,13 @@ The installed `blood guide packages` documents Git tag, branch and revision sele
 
 ## Native link boundary
 
-### Current Blood 0.0.25 workspace
+### Current Blood 0.0.26 workspace
+
+The [launcher script](../scripts/blood-env) reads the compiler version from [workspace.blood](../workspace.blood) and requires the SDK checkout to match `5e39bf1df33b6f948a10ad29dc8060682bf0233d`. See the [checks and source changes](getting-started.md#blood-0026).
+
+The gallery is now a library with a `gallery.run()` function. [`examples/launcher`](../examples/launcher/main.blood) provides its host services, because 0.0.26 refuses them from a package that others depend on. The drag and accessible examples still start themselves. The [overlay check](../scripts/test-overlay) uses the consumer's own pinned compiler.
+
+### Blood 0.0.25 workspace
 
 The [launcher](../scripts/blood-env) reads the compiler version from [workspace.blood](../workspace.blood). The Linux activation probe and gallery staging use that version too. The SDK checkout must match the pinned revision. The workspace upgrade leaves the existing Input Overlay Plasma snapshot intact.
 

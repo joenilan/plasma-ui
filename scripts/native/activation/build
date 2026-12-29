@@ -26,7 +26,7 @@ BLOOD
 host="$stage/pkg/ui/linux"
 clang -std=c23 -Wall -Wextra -Wshadow -Werror -fsyntax-only "$host/shell_linux.c" "$host/wayland_stubs.c"
 cat scripts/native/activation/issuer.inc >>"$host/plasma-activation.inc"
-cat >>"$stage/pkg/ui/window/wayland.blood" <<'BLOOD'
+cat >>"$stage/pkg/ui/wayland.blood" <<'BLOOD'
 pub extern service ActivationProbe {
     fn issue(handle: u64, mut bytes: [u8]) -> u64 = "blood_linux_probe_issue"
 }

@@ -14,5 +14,4 @@ Package {
         Dep { name: "plasma" }
         Dep { name: "plasma.typeset", allow_ffi: true }
     ]
-    entry: "gallery.main"
 }

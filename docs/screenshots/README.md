@@ -66,7 +66,7 @@ The [gallery exercise](../surfaces.md) opens **Button → Surfaces** in private 
 
 ## Blood 0.0.25
 
-The [migration check](../consumer.md#current-blood-0025-workspace) captured the release gallery on private Xvfb at 820 × 486, 96 dpi and 1× scale. The status bar shows the selected toolchain.
+The [migration check](../consumer.md#blood-0025-workspace) captured the release gallery on private Xvfb at 820 × 486, 96 dpi and 1× scale. The status bar shows the selected toolchain.
 
 | Dark | Light |
 | --- | --- |

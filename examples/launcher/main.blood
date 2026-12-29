@@ -1,0 +1,7 @@
+/// Opens the gallery. From Blood 0.0.26, main can only provide host services in
+/// a package that nothing depends on, and the accessible example uses gallery.
+namespace launcher
+
+pub fn main() -> u8 {
+    provide { plasma.typeset.Host, gallery.AppearanceHost, ui.WindowHost } { gallery.run() }
+}

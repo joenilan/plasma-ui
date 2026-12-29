@@ -7,7 +7,7 @@ export BLOOD_CC="$PWD/scripts/wgpu-cc"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 plasma_stage_gallery "$(plasma_sdk)" "$tmp"
-sed -i '/^pub fn main()/,$d' "$tmp/gallery/main.blood"
+plasma_drop_launcher "$tmp"
 rm "$tmp/gallery/"*_tests.blood
 cat > "$tmp/gallery/probe.blood" <<'BLOOD'
 namespace gallery

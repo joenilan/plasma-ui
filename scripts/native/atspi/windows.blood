@@ -1,6 +1,5 @@
 namespace accessible
 
-@derive(Copy)
 struct Host {
     schedule: plasma.WindowSchedule
     timer: gallery.DemoClock = gallery.DemoClock {}

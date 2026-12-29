@@ -9,9 +9,9 @@ out="$PWD/build/native"
 mkdir -p "$out"
 stage=$(mktemp -d)
 trap 'rm -r -- "$stage"' EXIT
-example=gallery
-if [[ $1 == drag ]]; then example=drag; fi
-case $1 in accessible|windows|updates|text-fixture) example=accessible;; esac
+example=gallery entry=launcher
+if [[ $1 == drag ]]; then example=drag entry=drag; fi
+case $1 in accessible|windows|updates|text-fixture) example=accessible entry=accessible;; esac
 plasma_stage_gallery "$src" "$stage" "$example"
 case "$1" in
     plain) ;;
@@ -25,7 +25,8 @@ case "$1" in
     session|focus|management|slot|portal|layer|stack|placement|popup|popover|dialog|alert|toasts|actions|choices|media|labels|content|loading|inputs|number|otp|password|reader|history|ime|clipboard|share|more|keyboard|semantics|slider|theme|density|direction|picker|localization|typebench|transitions|resize)
         # These headless probes replace the program root. The window tests
         # target the original entry and are linted and run by the normal suite.
-        sed -i '/^pub fn main()/,$d' "$stage/gallery/main.blood"
+        entry=gallery
+        plasma_drop_launcher "$stage"
         rm "$stage/gallery/"*_tests.blood
         cp "scripts/native/$1.blood" "$stage/gallery/probe.blood"
         (cd "$stage"; blood --db "$PWD/.blood" lint gallery)
@@ -43,4 +44,4 @@ case "$1" in
     trace|alloc) python3 scripts/native/inject.py "$stage" "$1";;
     *) exit 2;;
 esac
-(cd "$stage"; blood --db "$PWD/.blood" build "$example.main" --release -o "$out/$1")
+(cd "$stage"; blood --db "$PWD/.blood" build "$entry.main" --release -o "$out/$1")

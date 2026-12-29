@@ -185,6 +185,10 @@ test "gallery notes select by pointer and keyboard and copy once" {
                 let w = ui.Scene.new<Msg>(width,470.0)
                 open_reader(mut w,mut s)
                 assert w.focused() == reader_id()
+                // The text is taller than a narrow page. Its buttons must stay in view.
+                assert w.focus_visible()
+                settle_reveal(mut s,mut w)
+                assert w.scroll_of(body_id(5)) == 0.0
                 assert w.a11y.speak(reader_id()) == "group, Release notes"
                 let run = reader_id().child("read").child("run")
                 assert w.a11y.speak(run.index(0).child("text")) == "Mixer 2.4, heading"

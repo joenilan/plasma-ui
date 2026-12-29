@@ -75,7 +75,7 @@ The switch starts off. The picture shows it on. Try Tab and Space, or click Auto
 | [Navigation](docs/keyboard.md) | Keyboard navigation, Focus management, Focus Trap, Breadcrumb, Pagination, Stepper, Accordion, Collapsible, Scroll Area, Toolbar, Menubar, Navigation Menu, Nav Stack, Sidebar, Resizable, Status Bar, Dropdown Menu, Dropdown Button, [Command](docs/components/command-pages.md), [Dock](docs/components/dock.md) | Tabs, Menu, Context Menu, [Title Bar](docs/components/title-bar.md), [Drag and drop](docs/components/item-transfer.md) | — |
 | [Forms](docs/semantics.md) | Button, Toggle, Switch, Checkbox, Radio, Input, Textarea, Number Input, Input OTP, Password Toggle Field, Copy button, Rating, Color Picker, [Settings](docs/settings-page.md), [Questionnaire](docs/questionnaire.md), [Select](docs/components/select.md), [Combobox](docs/components/combobox.md), [Date Picker](docs/date-picker.md), [Time Field](docs/time-field.md) | Slider, Calendar | — |
 | [Overlays](docs/stack.md) | Popup, Popover, Dialog, Alert Dialog, Tooltip, Hover Card, Sheet, Drawer, Toast | — | — |
-| [Content](docs/api.md) | Card, Badge, Tag, Avatar, Image, Progress, Skeleton, Typography, Text Selection, History, Tree, File Tree, List, Virtual List, Code Block, Diff, Message, Bubble, Marker, Message Scroller, Attachment, [Carousel](docs/carousel.md), [Grid Layout](docs/grid-layout.md), [Chart](docs/components/chart.md), [Plot](docs/components/plot.md), [Editor](docs/components/editor.md), [Text View](docs/components/text-view.md) | Table, [Data Table](docs/components/data-grid.md) | — |
+| [Content](docs/api.md) | Card, Badge, Tag, Avatar, Image, Progress, Skeleton, Typography, Text Selection, History, Tree, File Tree, List, Virtual List, Code Block, Diff, Message, Bubble, Marker, Message Scroller, Attachment, [Carousel](docs/carousel.md), [Grid Layout](docs/grid-layout.md), [Chart](docs/components/chart.md), [Plot](docs/components/plot.md), [Editor](docs/components/editor.md), [Text View](docs/components/text-view.md), Table, [Data Table](docs/components/data-grid.md) | — | — |
 | [Agent work](docs/agent-steps.md) | Task, Plan, Tool, Confirmation, Queue, Reasoning, Chain of Thought, Stack Trace, Test Results, Terminal, Subagent, Trace, Prompt Input, Suggestion, Context, Model Selector, Sources, Inline Citation, Checkpoint, [Chat](docs/chat.md) | — | — |
 
 [All capabilities and remaining work](docs/PARITY.md) · [Gallery in light](docs/screenshots/density/after-appearance-light.png) · [Gallery in dark](docs/screenshots/density/after-appearance-dark.png)
@@ -91,7 +91,7 @@ The switch starts off. The picture shows it on. Try Tab and Space, or click Auto
 
 ## Install
 
-Plasma 0.2.0 is experimental. Add these dependencies to `package.blood` for Blood 0.0.25.
+Plasma 0.2.0 is experimental. Add these dependencies to `package.blood` for Blood 0.0.26.
 
 ```blood
 Dep { name: "plasma", source: .Git {

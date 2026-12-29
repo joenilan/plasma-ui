@@ -7,7 +7,7 @@ if ! command -v blood >/dev/null && [[ -x $HOME/.blood/bin/blood ]]; then
 fi
 
 plasma_sdk() {
-    local rev=427981f4d5a53da52eaa1f70b75170bd23c2de46 candidate
+    local rev=5e39bf1df33b6f948a10ad29dc8060682bf0233d candidate
     local sources=("$PWD/build/blood-$BLOOD_TOOLCHAIN" "$PWD/build/blood" "$HOME/git/blood-lab/blood-$BLOOD_TOOLCHAIN")
     if [[ -n ${BLOOD_SOURCE:-} ]]; then sources=("$BLOOD_SOURCE"); fi
     if ! command -v blood >/dev/null || [[ $(blood --version) != "blood $BLOOD_TOOLCHAIN "* ]]; then
@@ -27,7 +27,7 @@ plasma_sdk() {
 # Absolute, since callers change directory before staging.
 PLASMA_IME_XML=$(realpath "$(dirname "${BASH_SOURCE[0]}")/../linux/ime/text-input-unstable-v3.xml")
 
-# Blood 0.0.25 ships the Wayland input-method code without its generated
+# Blood 0.0.26 ships the Wayland input-method code without its generated
 # bindings, so the stock host never enables an input method. Add them to a stage.
 plasma_stage_ime() {
     local out="$1/pkg/ui/linux/third_party/text-input-unstable-v3" xml=$PLASMA_IME_XML
@@ -38,6 +38,13 @@ plasma_stage_ime() {
     fi
     wayland-scanner client-header "$xml" "$out-client-protocol.h"
     wayland-scanner private-code "$xml" "$out-protocol.c"
+}
+
+# A probe brings its own main, which must be the only package using gallery.
+plasma_drop_launcher() {
+    if [[ ! -d $1/launcher ]]; then return; fi
+    rm -r -- "$1/launcher"
+    sed -i 's/"launcher",//' "$1/workspace.blood"
 }
 
 # The external Linux UI cannot include this machine's local wgpu-native SDK.
@@ -52,6 +59,9 @@ plasma_stage_gallery() {
     if [[ $example == accessible ]]; then
         cp -R linux/atspi examples/gallery "$stage/"
         members='"gallery", "atspi",'
+    elif [[ $example == gallery && -d examples/launcher ]]; then
+        cp -R examples/launcher "$stage/"
+        members='"launcher",'
     fi
     if [[ -f $stage/gallery/package.blood ]] && grep -q 'name: "plasma.typeset"' "$stage/gallery/package.blood"; then
         cp -R linux/typeset "$stage/"

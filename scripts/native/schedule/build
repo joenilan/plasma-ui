@@ -15,5 +15,5 @@ case ${1:-after} in
     after) plasma_stage_gallery "$sdk" "$stage" ;;
     *) exit 2 ;;
 esac
-python3 scripts/native/schedule/fixture.py "$stage/gallery/main.blood"
-(cd "$stage"; blood --db "$PWD/.blood" build gallery.main --release -o "$out/schedule-${1:-after}")
+python3 scripts/native/schedule/fixture.py "$stage/gallery/main.blood" "$stage/launcher/main.blood"
+(cd "$stage"; if [[ -d launcher ]]; then entry=launcher; else entry=gallery; fi; blood --db "$PWD/.blood" build "$entry.main" --release -o "$out/schedule-${1:-after}")

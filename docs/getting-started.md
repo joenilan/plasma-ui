@@ -8,7 +8,7 @@ Use this guide to add Plasma to a new Blood app and open a window that shows it 
 | --- | --- |
 | Access | [github.com/zomlit/plasma-ui](https://github.com/zomlit/plasma-ui) is public. Cloning or depending on it needs no invitation or token. |
 | Version | Plasma 0.2.0, following the `main` branch. Update when you choose with `blood pkg update plasma`. |
-| Toolchain | Blood 0.0.25. See [compatibility with 0.0.24](#blood-0025). |
+| Toolchain | Blood 0.0.26. The `plasma` package also compiles on 0.0.25. See the [checks](#blood-0026). |
 | License | [MIT](../LICENSE). You can use, change, share and sell it, including inside a product. Keep the copyright and permission notice in every copy or substantial portion. It comes with no warranty. Blood, wgpu-native and other dependencies have their own licenses. |
 | Platforms | Linux x86-64 is tested. The app in this guide was [run on one Windows x86-64 machine](#what-is-proven-on-windows). The gallery is Linux only. |
 | Stability | Experimental, with [no compatibility promise](#versions-and-stability). |
@@ -17,7 +17,7 @@ Use this guide to add Plasma to a new Blood app and open a window that shows it 
 
 ## Prepare Linux
 
-Install Blood 0.0.25, Clang 19 or newer, a Vulkan driver and the [Linux UI development libraries](https://github.com/anomalyco/blood/blob/v0.0.25/pkg/ui/README.md#add-it-to-a-project).
+Install Blood 0.0.26, Clang 19 or newer, a Vulkan driver and the [Linux UI development libraries](https://github.com/anomalyco/blood/blob/v0.0.26/pkg/ui/README.md#add-it-to-a-project).
 
 You also need wgpu-native v29, and **where you install it matters**. Put the headers at `/usr/local/include/webgpu/` and `libwgpu_native.so` in `/usr/local/lib`. Blood rejects headers from a private folder when `ui` is an external package. If `/usr/local/lib` is not on your loader path, run the app with `LD_LIBRARY_PATH=/usr/local/lib`.
 
@@ -43,9 +43,9 @@ You need 64-bit Windows 10 or 11 on an x86-64 processor with AVX2. Run every com
 2. Open a new PowerShell 7 window. Download Blood's installer, read it, then run it.
 
    ```powershell
-   Invoke-WebRequest https://raw.githubusercontent.com/anomalyco/blood/v0.0.25/tools/install/install.ps1 -OutFile install.ps1
+   Invoke-WebRequest https://raw.githubusercontent.com/anomalyco/blood/v0.0.26/tools/install/install.ps1 -OutFile install.ps1
    notepad install.ps1
-   pwsh -File install.ps1 -Version 0.0.25
+   pwsh -File install.ps1 -Version 0.0.26
    ```
 
    It installs to `%LOCALAPPDATA%\Programs\Blood`, replacing any version already there, and adds Blood to your user PATH. It ends with a list of tools it found. `clang.exe`, `lld-link.exe`, `Windows SDK` and `MSVC Tools` should all say `[ok]`. A warning about `LLVM-C.dll` is harmless.
@@ -59,7 +59,7 @@ You need 64-bit Windows 10 or 11 on an x86-64 processor with AVX2. Run every com
    blood --version
    ```
 
-   The last line should start with `blood 0.0.25`.
+   The last line should start with `blood 0.0.26`.
 
 4. Check Blood by itself before adding Plasma.
 
@@ -82,7 +82,7 @@ Make a folder with these three files. On Windows, use a short path such as `$HOM
 
 ```blood
 Workspace {
-    toolchain: "0.0.25"
+    toolchain: "0.0.26"
     members: ["demo"]
 }
 ```
@@ -187,7 +187,7 @@ The first run lets an agent check rendering without a desktop. Only the second r
 | --- | --- |
 | `could not open 'msvcrt.lib'` or `Windows SDK or MSVC CRT libraries were not found` | Load the Visual Studio environment from [step 3](#prepare-windows) in this window, then build again. |
 | `refused external package` with `clang failed without a verifiable depfile` | Check the Clang version. If it is below 18, install a newer LLVM. If Blood picks the wrong copy, set `$env:BLOOD_CC = "C:\Program Files\LLVM\bin\clang.exe"`. |
-| `toolchain 0.0.25 is not installed` | Another Blood version is running. Repeat [step 2](#prepare-windows). |
+| `toolchain 0.0.26 is not installed` | Another Blood version is running. Repeat [step 2](#prepare-windows). |
 | `native link failed` with `errno 13` | Close the running `demo-app.exe`, then [build again](https://github.com/anomalyco/blood/issues/4298). |
 | `I/O errno 2` during the build | Move the project to a shorter path. |
 | `undefined symbol: __udivti3` | This is a [Blood bug](https://github.com/anomalyco/blood/issues/9582). Add `--opt=2` to the build command. The guide app did not trigger it, either on the Windows machine below or when compiled for Windows from Linux. |
@@ -238,7 +238,7 @@ This section is for Linux only.
 This copies Blood's UI sources into a temporary workspace, where Blood accepts a private wgpu-native folder. Put matching `blood` and `plasma-ui` checkouts beside `demo`, and check out the Plasma revision you want. Place wgpu-native in `plasma-ui/build/wgpu-native`, with `include/webgpu/` and `lib/` inside it.
 
 ```sh
-git clone --depth 1 --branch v0.0.25 https://github.com/anomalyco/blood.git
+git clone --depth 1 --branch v0.0.26 https://github.com/anomalyco/blood.git
 git clone https://github.com/zomlit/plasma-ui.git
 mkdir -p stage/pkg
 cp -R blood/pkg/{abi,color,gpu,motion,ui,verify} stage/pkg/
@@ -256,7 +256,7 @@ Package {
 EOF
 cat > stage/workspace.blood <<'EOF'
 Workspace {
-    toolchain: "0.0.25"
+    toolchain: "0.0.26"
     members: [
         "plasma", "demo", "pkg/abi", "pkg/color", "pkg/gpu", "pkg/motion",
         "pkg/verify", "pkg/ui", "pkg/ui/authority", "pkg/ui/doc", "pkg/ui/handoff",
@@ -270,6 +270,30 @@ export BLOOD_CC="$PWD/plasma-ui/scripts/wgpu-cc"
 ```
 
 To see every Plasma control instead, on Linux, [run the gallery](../README.md#build-and-run-the-example). It handles this staging itself.
+
+## Blood 0.0.26
+
+**Measured on 2026-12-29** on one Linux x86-64 machine, using the official 0.0.26 release after checking its SHA-256.
+
+| Check | Result |
+| --- | --- |
+| `blood check` and lints for the library, gallery, examples and Linux packages | Pass, 0 findings |
+| Gallery tests | 640 of 640 |
+| Private windows, Orca and accessibility bus | Pass |
+| Wayland activation in private KWin sessions | Pass |
+| Input Overlay with this library, on its own Blood 0.0.25 | Pass |
+| Gallery release size | 3,562,000 → 3,578,400 bytes |
+
+**Changes your application may need.** Blood's own guide is installed at `share/migrations/UPGRADE.md`.
+
+- `ui.dispatch_commit` is gone. Call `ui.dispatch_enqueue`, then `ui.start_refresh_draft`.
+- A type that derives `Copy` can no longer hold a field that is not `Copy`.
+- A generic function that keeps a callback's message needs `<Msg: std.Storable>`.
+- A package that another package depends on cannot provide host services from its `main`. The gallery now starts from a small [launcher](../examples/launcher/main.blood).
+
+Blood 0.0.26 has the same screen reader roles as 0.0.25. File drops are still inactive, and there are still no public calls to move, minimize or maximize a window. Other limits in these guides were recorded on 0.0.25 and have not each been rechecked. Windows has not been tested on 0.0.26.
+
+On Linux, run `blood toolchain install 0.0.26` to add it beside your current version, then update the [SDK checkout](../README.md#linux-prerequisites). The gallery uses the workspace version even when the default compiler differs.
 
 ## Blood 0.0.25
 
@@ -285,7 +309,7 @@ To see every Plasma control instead, on Linux, [run the gallery](../README.md#bu
 
 Blood's `pkg/` sources, including `ui`, are identical in the two releases. The 0.0.25 API report lists no added, changed or removed APIs, and its notes list no breaking changes. No Plasma-specific problem appeared in these checks.
 
-The [workspace](../workspace.blood) now selects 0.0.25. On Linux, use `blood toolchain install 0.0.25` to add it alongside an existing Blood installation. Update the [SDK checkout](../README.md#linux-prerequisites) too. The gallery uses the workspace version even when the default compiler differs. See the [Linux migration checks](consumer.md#current-blood-0025-workspace). The Windows results above cover 0.0.24 only.
+See the [Linux migration checks](consumer.md#blood-0025-workspace). The Windows results above cover 0.0.24 only.
 
 ## Versions and stability
 

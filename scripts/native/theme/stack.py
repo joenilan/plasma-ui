@@ -1,5 +1,6 @@
 """Real XTest events, with a private AT-SPI connection per revision and theme."""
 from gi.repository import Atspi
+from contracts import node
 
 
 def interactions(h, root, folder, name, baseline, click, focus, sample):

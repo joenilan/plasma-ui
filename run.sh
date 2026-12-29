@@ -45,7 +45,7 @@ fi
 # wrapper also discovers PangoCairo headers for the typeset package.
 export BLOOD_CC="${BLOOD_CC:-$PWD/scripts/wgpu-cc}"
 if [[ -x $out && $force == 0 && ${1:-} != --test && ${1:-} != --build && $out -nt run.sh && $out -nt scripts/blood-env && $out -nt package.lock && $out -nt scripts/wgpu-cc &&
-      -z $(find examples/gallery plasma linux/typeset workspace.blood \( -name '*.blood' -o -name '*.c' \) -newer "$out" -print -quit) ]]; then
+      -z $(find examples/gallery examples/launcher plasma linux/typeset workspace.blood \( -name '*.blood' -o -name '*.c' \) -newer "$out" -print -quit) ]]; then
     launch "$@"
 fi
 src=$(plasma_sdk)
@@ -56,7 +56,7 @@ if [[ ${1:-} == --test ]]; then
     (cd "$staging" && blood --db "$PWD/.blood" test gallery)
 else
     echo "Building Plasma UI with $(blood --version) ..." >&2
-    (cd "$staging" && blood --db "$PWD/.blood" build gallery.main -o "$out")
+    (cd "$staging" && blood --db "$PWD/.blood" build launcher.main -o "$out")
     rm -r -- "$staging"
     trap - EXIT
     if [[ ${1:-} != --build ]]; then launch "$@"; fi

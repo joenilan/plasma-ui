@@ -1,4 +1,4 @@
-# Wayland activation for Blood 0.0.25
+# Wayland activation for Blood 0.0.26
 
 This opt-in Linux adapter lets an application send one launcher token to the Wayland surface that owns the requested window. It works with a new window, a restored window or an existing background window. It leaves Plasma's package, the normal gallery, the installed compiler and the original Blood checkout unchanged. It adds no shortcut listener, portal session or polling timer.
 
@@ -14,7 +14,7 @@ cp -R "$sdk"/pkg/{abi,color,gpu,motion,svg,verify,xml} "$stage/pkg/"
 "$plasma/scripts/stage-activation" "$sdk" "$stage"
 ```
 
-The inputs are the Blood checkout and temporary workspace root. The helper checks four SDK file hashes against 0.0.25 at `427981f4d5a53da52eaa1f70b75170bd23c2de46` and refuses to overwrite an existing UI directory. It requires Python 3, wayland-scanner and the installed xdg-activation-v1.xml from wayland-protocols or Qt 6. Set `PLASMA_ACTIVATION_XML` for another trusted location. The generated bindings exist only in the staged copy. The [native implementation](../linux/activation/activation.inc) uses Blood's existing generation-checked window handle and the destination's own registry and surface. It binds the protocol on demand, submits a request and releases the protocol object. There is no extra round trip in the receiving path.
+The inputs are the Blood checkout and temporary workspace root. The helper checks four SDK file hashes against 0.0.26 at `5e39bf1df33b6f948a10ad29dc8060682bf0233d` and refuses to overwrite an existing UI directory. It requires Python 3, wayland-scanner and the installed xdg-activation-v1.xml from wayland-protocols or Qt 6. Set `PLASMA_ACTIVATION_XML` for another trusted location. The generated bindings exist only in the staged copy. The [native implementation](../linux/activation/activation.inc) uses Blood's existing generation-checked window handle and the destination's own registry and surface. It binds the protocol on demand, submits a request and releases the protocol object. There is no extra round trip in the receiving path.
 
 ## Using the API
 
@@ -55,4 +55,6 @@ flock --close "$lock" scripts/native/activation/build
 flock --close "$lock" scripts/native/activation/check
 ```
 
-**Measured on 2026-12-27.** Staging passed the overwrite and source mismatch checks. Clang accepted the staged host with warnings as errors. Blood check, clean fixture lint, one release buffer-validation test and the release build passed. In three private 960 × 720 KWin sessions, a previously unfocused window received keyboard focus and its sibling lost it, then a fresh request reversed the transfer. All six existing-window requests used zero Blood heap allocations. Each session also opened an exclusive edge-anchored panel, observed focus on it and saw focus return after closing. An exclusive panel can receive focus by policy, so this case proves compatibility only. Hidden refusal, restore with a fresh token, closed handles, non-key HUDs and buffer clearing passed. Each settled interval of at least two seconds had zero additional Window.present calls and zero Blood heap allocations across both windows. This measures calls at the host boundary. Native library allocations and GPU timing were outside the probe. Three private Xvfb runs returned Unavailable as expected.
+**Measured on 2026-12-29 with Blood 0.0.26.** The staging, build and private KWin checks below passed again.
+
+**Measured on 2026-12-27 with Blood 0.0.25.** Staging passed the overwrite and source mismatch checks. Clang accepted the staged host with warnings as errors. Blood check, clean fixture lint, one release buffer-validation test and the release build passed. In three private 960 × 720 KWin sessions, a previously unfocused window received keyboard focus and its sibling lost it, then a fresh request reversed the transfer. All six existing-window requests used zero Blood heap allocations. Each session also opened an exclusive edge-anchored panel, observed focus on it and saw focus return after closing. An exclusive panel can receive focus by policy, so this case proves compatibility only. Hidden refusal, restore with a fresh token, closed handles, non-key HUDs and buffer clearing passed. Each settled interval of at least two seconds had zero additional Window.present calls and zero Blood heap allocations across both windows. This measures calls at the host boundary. Native library allocations and GPU timing were outside the probe. Three private Xvfb runs returned Unavailable as expected.

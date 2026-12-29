@@ -58,8 +58,11 @@ gpu.write_text(source)
 if sys.argv[2] == 'alloc':
     run = ui / 'window/core.blood'
     source = run.read_text()
-    entry = ui.parents[1] / 'gallery/main.blood'
-    entry.write_text(entry.read_text().replace('provide { ui.WindowHost }', 'provide { std.sys.Host, ui.WindowHost }'))
+    for name, old in [('launcher', 'provide { '), ('gallery', 'pub fn run() -> u8 needs { ')]:
+        entry = ui.parents[1] / name / 'main.blood'
+        code = entry.read_text()
+        assert code.count(old) == 1
+        entry.write_text(code.replace(old, old + ('std.sys.Host, ' if name == 'launcher' else 'std.sys.Stdio, ')))
     start = source.index('needs { ui.WindowHost }', source.index('pub fn Window.poll_inputs_with'))
     source = source[:start] + source[start:].replace('needs { ui.WindowHost }', 'needs { ui.WindowHost, std.sys.Stdio }', 1)
     # The gallery now routes events with poll_inputs_with. Count the view,

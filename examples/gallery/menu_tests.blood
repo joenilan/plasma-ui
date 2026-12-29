@@ -70,7 +70,8 @@ priv fn right_press(mut w: ui.Scene<gallery.Msg>, mut s: gallery.State, x: f32, 
                 .Draw => { gallery.draw(s,mut w.draft); pump = drive.after_draw(mut w) }
                 .On { msg } => {
                     let sink = ui.dispatch_prepare(mut w)
-                    ui.dispatch_commit(mut w,gallery.on(mut s,move msg,move sink))
+                    ui.dispatch_enqueue(mut w,gallery.on(mut s,move msg,move sink))
+                    ui.start_refresh_draft(mut w)
                     pump = .Draw
                 }
             }
@@ -465,7 +466,8 @@ test "a right click in the corner opens the context menu inside the window" {
                         .Draw => { corner_view(s,mut w.draft); pump = drive.after_draw(mut w) }
                         .On { msg } => {
                             let sink = ui.dispatch_prepare(mut w)
-                            ui.dispatch_commit(mut w,mirrored_on(mut s,move msg,move sink))
+                            ui.dispatch_enqueue(mut w,mirrored_on(mut s,move msg,move sink))
+                            ui.start_refresh_draft(mut w)
                             pump = .Draw
                         }
                     }
