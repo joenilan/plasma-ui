@@ -1396,7 +1396,7 @@ plasma.confirmation(mut v, "review", plasma.Confirmation {
 
 Use `plasma.table` for small, read-only grids. See the [Status gallery sample](../examples/gallery/table.blood). Give each `TableColumn` a title and optional `.Start`, `.Center` or `.End` alignment. The flat slice contains row-major values. Empty columns draw nothing and an incomplete final row has no phantom targets.
 
-Pass the current cell index, then store the index from each `.Cell(index)` and keep focus on the table ID. The table has one Tab stop. Arrow keys move to adjacent cells. Home and End stay in the row. The table group announces its header, value and row position. Other cells expose text. Blood does not supply native table roles.
+Pass the current cell index, then store the index from each `.Cell(index)` and keep focus on the table ID. The table has one Tab stop. Arrow keys move to adjacent cells. Home and End stay in the row. The table group announces its header, value and row position. Other cells expose text. Blood does not supply native table roles. The [optional Linux bridge](semantics.md#tables) does.
 
 ## Data Table
 
@@ -1406,7 +1406,7 @@ Pass `plasma.data_table` a rectangular slice in display order, a `TableSort`, th
 
 Call `cursor.apply(event, column_count, cell_count, visible_rows)` on each event. Request focus on the table ID for keyboard and click events. Keep a stable source key on `.Cell` and map it back to a display row after `.Sort`. Reset the cursor when replacing the dataset. See the [Status example](../examples/gallery/table.blood).
 
-`Labels` supplies the empty message and sort vocabulary. The table announces the current header and sort order as a polite update. The toolkit exposes a group and text in place of native table, column header and sort roles. Only visible rows enter the accessibility tree.
+`Labels` supplies the empty message and sort vocabulary. The table announces the current header and sort order as a polite update. Blood exposes a group and text. The [optional Linux bridge](semantics.md#tables) turns them into a table with rows, cells and column headers. Sort order stays in the announcement. Only visible rows enter the accessibility tree.
 
 `TableSort.choose` toggles the current column or starts another in ascending order. `order` returns a stable lexicographic permutation for small complete datasets. Cache it when the input changes. Use a domain comparator for numeric values and dates. The [Status example](../examples/gallery/table.blood) uses zero-padded counts. For an empty slice, the caller supplies the message.
 

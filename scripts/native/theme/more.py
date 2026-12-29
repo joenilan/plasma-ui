@@ -1221,9 +1221,26 @@ def say_command_pages(p, say):
     say('close', 'Escape')
 
 
+def grid_roles(p, rows, columns, row, cell):
+    # Counts cover the whole table. Only drawn rows have cells.
+    table = next(n for n in p.h.tree(p.root) if n.get_role() == Atspi.Role.TABLE)
+    grid = table.get_table_iface()
+    assert (grid.get_n_rows(), grid.get_n_columns()) == (rows, columns), (grid.get_n_rows(), grid.get_n_columns())
+    found = grid.get_accessible_at(row, 0)
+    assert found.get_role() == Atspi.Role.TABLE_CELL and found.get_name() == cell, found.get_name()
+    assert tuple(Atspi.TableCell.get_position(found.get_table_cell()))[-2:] == (row, 0)
+    assert found.get_parent().get_role() == Atspi.Role.TABLE_ROW
+    heads = Atspi.TableCell.get_column_header_cells(found.get_table_cell())
+    assert [n.get_role() for n in heads] == [Atspi.Role.TABLE_COLUMN_HEADER]
+    assert heads[0].get_name() == grid.get_column_description(0)
+    return grid
+
+
 def data_table(p, capture):
-    label, item = Atspi.Role.LABEL, Atspi.Role.LIST_ITEM
+    label, item = Atspi.Role.LABEL, Atspi.Role.TABLE_ROW
     capture('ready')
+    grid = grid_roles(p, 10, 4, 0, 'Voice')
+    assert grid.get_column_description(0) == 'Track' and grid.get_accessible_at(9, 0) is None
     # A narrow column shortens its cells. Return restores the width.
     assert Atspi.Component.grab_focus(p.at('Resize Track', Atspi.Role.SLIDER))
     p.focused('Resize Track', Atspi.Role.SLIDER)
@@ -1258,7 +1275,12 @@ def say_data_table(p, say):
     words = say('next', 'Down')
     assert words.count('upright piano') == 1 and 'row 2 of 10' in words
     assert 'state, mute' in say('across', 'Right')
-    assert 'selected' in say('select', 'space')
+    # Orca ignores a description much like the last one, so these are announced.
+    words = say('back', 'Up')
+    assert words.count('row 1 of 10') == 1, words
+    words = say('again', 'Down')
+    assert words.count('row 2 of 10') == 1, words
+    assert say('select', 'space').count('selected') == 1
     assert Atspi.Component.grab_focus(p.at('Sort by Track'))
     say('header')
     assert 'ascending' in say('sort', 'Return')

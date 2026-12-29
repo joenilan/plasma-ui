@@ -290,11 +290,20 @@ priv fn grid_edge(move e: ui.InputEvent, rtl: bool, active: bool) -> Option<Resi
     }
 }
 
-priv fn grid_header<Msg>(mut v: ui.View<Msg>, c: DataGridColumn, width: f32, sort: Option<TableSort>,
+// Hidden columns do not count for assistive technology.
+priv fn DataGrid.shown(g: DataGrid, end: u64) -> u64 {
+    let n = 0u64
+    for i in 0..end { if !g.columns[i].hidden { n += 1 } }
+    n
+}
+
+priv fn grid_header<Msg>(mut v: ui.View<Msg>, c: DataGridColumn, column: u64, table: ui.Id, width: f32, sort: Option<TableSort>,
     active: bool, disabled: bool, p: Palette, send: |DataGridEvent| -> Msg) {
     let id = c.id
     let rtl = v.rtl()
     let group = v.open_row_ix(id,ui.Box { w: .Fixed(width),h: .Fill })
+    v.describe(0u8,c.title)
+    mark_header(mut v,column,table)
     let action = ui.Style { bg: .Some(ink(p.control)),hover_bg: .Some(ink(p.hover)),color: .Some(ui.Color.clear()),
         font: ui.Font.sized(0.0,0u8),pad: ui.Insets.zero(),radius: p.tokens.corners.row }
     let face = v.open_stack("title",ui.Box { w: .Fill,h: .Fill,align: .Center,justify: .Center })
@@ -371,13 +380,14 @@ pub fn DataGrid.render<Msg: std.Storable>(g: DataGrid, mut v: ui.View<Msg>, key:
     let rtl = v.rtl()
     let h = p.metrics().control
     let win = g.window(width)
+    let owner = v.scope_id().child("body")
     let head = v.open_row("head",ui.Box { h: .Fixed(h) })
     let left = width
     for i in 0..g.columns.len() {
         let w = g.span(win,i,left)
         if w < 0.0 { break }
         if w == 0.0 { continue }
-        grid_header(mut v,g.columns[i],w,g.sort,g.drag == .Some(i),g.disabled,p,send)
+        grid_header(mut v,g.columns[i],g.shown(i),owner,w,g.sort,g.drag == .Some(i),g.disabled,p,send)
         left -= w
     }
     v.end(move head)
@@ -391,6 +401,7 @@ pub fn DataGrid.render<Msg: std.Storable>(g: DataGrid, mut v: ui.View<Msg>, key:
     let at = ui.ListAt { first: g.first,end,anchor: g.first,count: n,..ui.ListAt.none() }
     let surface = v.style(ui.Style { focus_for: v.scope_id().child("body"),bg: .Some(ink(p.surface)) })
     let body = v.open_list("body",ui.Box { h: .Fixed(h*(end-g.first).to_f32()),style: surface },at)
+    mark_grid(mut v,MARK_TABLE,n,g.shown(g.columns.len()))
     // Line values up with the header text beside its resize edge.
     let pad = ui.Insets { left: 6.0,right: GRID_EDGE+6.0 }
     let color = if g.disabled { p.disabled_ink() } else { p.text }
@@ -398,6 +409,7 @@ pub fn DataGrid.render<Msg: std.Storable>(g: DataGrid, mut v: ui.View<Msg>, key:
         let record = g.rows[r]
         let on = g.selected(record.id)
         let row = v.open_row_ix(record.id,ui.Box { w: .Fill,h: .Fixed(h) })
+        mark_grid(mut v,MARK_TABLE_ROW,r)
         v.describe(if on { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE },record.cells[0])
         left = width
         for i in 0..g.columns.len() {
@@ -412,6 +424,8 @@ pub fn DataGrid.render<Msg: std.Storable>(g: DataGrid, mut v: ui.View<Msg>, key:
                 hover_bg: .Some(if on { p.selected_fill() } else { ink(p.hover) }),clip_children: true })
             let box = v.open_row_ix(c.id,ui.Box { w: .Fixed(w),h: .Fill,style: cell,pad,
                 align: .Center,justify: match c.align { .Start => .Start,.End => .End,.Center => .Center } })
+            // Its full value stays in the description when the text is shortened.
+            mark_grid(mut v,MARK_TABLE_CELL,r,g.shown(i),1)
             let value = record.cells[i]
             if short_text(mut v,"value",value,w-GRID_EDGE-12.0,p.tokens.type_scale.body,ui.FACE_MEDIUM,color) { v.describe(0u8,value) }
             v.end(move box)
@@ -420,8 +434,8 @@ pub fn DataGrid.render<Msg: std.Storable>(g: DataGrid, mut v: ui.View<Msg>, key:
     }
     v.end(move body)
     v.describe_pane_title(g.label)
-    let flags = if g.selected(g.rows[g.row].id) { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }
-    v.describe(if g.disabled { flags | ui.DISABLED } else { flags },g.speech)
+    // Each row has its own selected state. Repeating it here is spoken twice.
+    v.describe(if g.disabled { ui.SELECTABLE | ui.DISABLED } else { ui.SELECTABLE },g.speech)
     let first = g.first
     let last = n.saturating_sub(g.page)
     if !g.disabled { v.on_input(|move e| grid_input(move e,first,last,h,rtl,send)) }

@@ -49,6 +49,27 @@ pub fn TableCursor.apply(mut c: TableCursor, event: TableEvent, columns: u64, co
     }
 }
 
+// Blood 0.0.25 has no table roles. The optional Linux bridge reads these
+// marks. Other hosts ignore them and keep the list, rows and spoken position.
+pub const MARK_TABLE: u8 = 237u8
+pub const MARK_TABLE_HEADER: u8 = 236u8
+pub const MARK_TABLE_ROW: u8 = 235u8
+pub const MARK_TABLE_CELL: u8 = 234u8
+
+// Call right after opening the container that plays the part.
+priv fn mark_grid<Msg>(mut v: ui.View<Msg>, extra: u8, a: u64, b: u64 = 0, c: u64 = 0) {
+    let node = v.node_count()-1
+    ui.engine.insert_mark_sorted(mut v.decl,ui.engine.Mark {
+        node: node.to_u32(),extra,flags: 0u8,value_at: 0u32,value_len: 0u32,
+        aux0: a.to_u32(),aux1: b.to_u32(),aux2: c.to_u32()
+    })
+}
+
+// A header sits outside the scrolling rows, so it carries the ID of its table.
+priv fn mark_header<Msg>(mut v: ui.View<Msg>, column: u64, table: ui.Id) {
+    mark_grid(mut v,MARK_TABLE_HEADER,column,table.bits & 0xffffffff,table.bits >> 32)
+}
+
 priv fn table_input<Msg>(mut v: ui.View<Msg>, columns: [TableColumn], cells: [str], p: Palette,
     pos: TableCursor, visible: u64, sortable: bool, selected: Option<u64>, heading: str, send: |TableEvent| -> Msg) {
     let n = columns.len()
@@ -112,12 +133,16 @@ pub fn table<Msg>(mut v: ui.View<Msg>, key: str, columns: [TableColumn], cells: 
     let head = type_style(mut v,p.tokens.type_scale.caption,ui.FACE_SEMIBOLD,p.muted)
     let header = v.style(ui.Style { bg: .Some(ink(p.control)),radius: p.tokens.corners.row })
     let padding = ui.Insets.xy(m.action_pad,0.0)
+    let count = cells.len()
     v.col(key,ui.Box { gap: p.tokens.space.seam }) { mut v =>
+        mark_grid(mut v,MARK_TABLE,count/n + (if count%n == 0 { 0u64 } else { 1u64 }),n)
+        let owner = v.scope_id()
         v.row("head",ui.Box { h: .Fixed(m.control),style: header }) { mut v =>
             for j in 0..n {
                 let box = ui.Box { w: .Fill,h: .Fill,align: .Center,pad: padding,
                     justify: match columns[j].align { .Start => .Start, .End => .End, .Center => .Center } }
                 v.row_ix(j,box) { mut v =>
+                    mark_header(mut v,j,owner)
                     v.text("title",columns[j].title,head)
                     v.describe_heading()
                 }
@@ -146,10 +171,12 @@ priv fn table_rows<Msg>(mut v: ui.View<Msg>, columns: [TableColumn], cells: [str
     let chosen = v.style(ui.Style { bg: .Some(p.selected_fill()),hover_bg: .Some(p.selected_fill()),..cell })
     for i in cursor.first..std.num.min<u64>(rows,cursor.first+limit) {
         v.row_ix(i,ui.Box { h: .Fixed(m.control) }) { mut v =>
+            mark_grid(mut v,MARK_TABLE_ROW,i)
             for j in 0..n {
                 let at = i*n+j
                 if at >= count { v.spacer("blank${j}",.Fill,.Fill); continue }
                 v.stack_ix(j,ui.Box { w: .Fill,h: .Fill }) { mut v =>
+                    mark_grid(mut v,MARK_TABLE_CELL,i,j)
                     let here = !cursor.header && cursor.at == at
                     let style = if selected == .Some(i) { chosen } else { target }
                     let flags = if selected == .Some(i) { ui.SELECTED | ui.SELECTABLE } else if sortable { ui.SELECTABLE } else { 0u8 }
@@ -210,13 +237,17 @@ pub fn data_table<Msg>(mut v: ui.View<Msg>, key: str, columns: [TableColumn], ce
     } else { cursor }
     // Filtering or a new visible count can leave the stored scroll position past the end.
     pos.apply(if pos.header { TableEvent.Header(pos.at) } else { TableEvent.Cell(pos.at) },n,cells.len(),visible)
+    let count = cells.len()
     v.col(key,ui.Box { gap: p.tokens.space.seam }) { mut v =>
+        mark_grid(mut v,MARK_TABLE,count/n + (if count%n == 0 { 0u64 } else { 1u64 }),n)
+        let owner = v.scope_id()
         v.row("head",ui.Box { h: .Fixed(m.control) }) { mut v =>
             for i in 0..n {
                 let active = i == sort.column
                 let order = if !active { "" } else if sort.descending { words.descending } else { words.ascending }
                 let here = pos.header && pos.at == i
                 v.stack_ix(i,ui.Box { w: .Fill,h: .Fill }) { mut v =>
+                    mark_header(mut v,i,owner)
                     v.row("face",ui.Box { w: .Fill,h: .Fill,align: .Center,pad: ui.Insets.xy(m.action_pad,0.0),
                         style: if here { focus } else { style },
                         justify: match columns[i].align { .Start => .Start, .End => .End, .Center => .Center } }) { mut v =>

@@ -126,6 +126,92 @@ static void slider_checks(Tree *a) {
     puts("ATK slider range, value change, focus, disabled state and retirement passed");
 }
 
+// Row 5 of 9000 is drawn, with the first and third of three columns in view.
+static void table_checks(Tree *a) {
+    const uint8_t text[] = "TrackBassBa\xe2\x80\xa6" "6";
+    const uint64_t body = 0x700000015ull;
+    UiA11yNode n[] = {
+        {.id=20, .role=PLASMA_TABLE_HEADER, .label_len=5, .pos_in_set=0, .set_size=0x15, .pad=7},
+        {.id=body, .role=PLASMA_TABLE, .pos_in_set=9000, .set_size=3},
+        {.id=22, .parent=body, .role=PLASMA_TABLE_ROW, .pos_in_set=5, .flags=UI_A11Y_FLAG_SELECTABLE | UI_A11Y_FLAG_SELECTED},
+        {.id=23, .parent=22, .role=PLASMA_TABLE_CELL, .pos_in_set=5, .set_size=0, .pad=1},
+        {.id=24, .parent=23, .role=UI_A11Y_ROLE_LABEL, .label_at=9, .label_len=5, .value_at=5, .value_len=4},
+        {.id=25, .parent=22, .role=PLASMA_TABLE_CELL, .pos_in_set=5, .set_size=2},
+        {.id=26, .parent=25, .role=UI_A11Y_ROLE_LABEL, .label_at=14, .label_len=1, .value_at=5, .value_len=4}};
+    assert(update_tree(a, n, 7, NULL, 0, text, sizeof(text)-1, body, true));
+    PlasmaNode *node = g_object_ref(g_hash_table_lookup(a->nodes, &n[1].id));
+    AtkTable *t = ATK_TABLE(node);
+    assert(atk_object_get_role(ATK_OBJECT(node)) == ATK_ROLE_TABLE);
+    assert(atk_state_set_contains_state(node->states, ATK_STATE_FOCUSABLE));
+    assert(atk_table_get_n_rows(t) == 9000 && atk_table_get_n_columns(t) == 3);
+    assert(!g_strcmp0(atk_table_get_column_description(t, 0), "Track") && !atk_table_get_column_header(t, 2));
+    AtkObject *cell = atk_table_ref_at(t, 5, 0), *last = atk_table_ref_at(t, 5, 2);
+    // A shortened text keeps its full wording. Any other description stays out.
+    assert(!g_strcmp0(atk_object_get_name(cell), "Bass") && !g_strcmp0(atk_object_get_name(last), "6"));
+    // Columns and rows that are not drawn, and calls out of range, have no cell.
+    assert(!atk_table_ref_at(t, 5, 1) && !atk_table_ref_at(t, 4, 0));
+    assert(table_index(t, 5, 2) == 17 && table_row_at(t, 17) == 5 && table_column_at(t, 17) == 2);
+    assert(table_index(t, 9000, 0) == -1 && table_row_at(t, 27000) == -1 && table_column_at(t, -1) == -1);
+    gint row = 0, column = 0, *rows = NULL;
+    assert(atk_table_cell_get_position(ATK_TABLE_CELL(last), &row, &column) && row == 5 && column == 2);
+    AtkObject *owner = atk_table_cell_get_table(ATK_TABLE_CELL(cell));
+    assert(owner == ATK_OBJECT(node));
+    GPtrArray *headers = atk_table_cell_get_column_header_cells(ATK_TABLE_CELL(cell));
+    assert(headers->len == 1 && !g_strcmp0(atk_object_get_name(headers->pdata[0]), "Track"));
+    g_ptr_array_unref(headers);
+    assert(atk_table_is_row_selected(t, 5) && !atk_table_is_row_selected(t, 6));
+    assert(atk_table_get_selected_rows(t, &rows) == 1 && rows[0] == 5);
+    g_free(rows);
+    // Sorting moves the same row. Only the marks change.
+    for (int i=2; i<6; i+=1) if (n[i].role != UI_A11Y_ROLE_LABEL) n[i].pos_in_set = 0;
+    assert(update_tree(a, n, 7, NULL, 0, text, sizeof(text)-1, 0, false));
+    assert(!atk_table_ref_at(t, 5, 0) && atk_table_cell_get_position(ATK_TABLE_CELL(cell), &row, &column) && !row);
+    // A retained table and cell answer nothing after removal.
+    uint64_t gone[] = {20, body, 22, 23, 24, 25, 26};
+    assert(update_tree(a, NULL, 0, gone, 7, NULL, 0, 0, true));
+    assert(!atk_table_ref_at(t, 0, 0) && !atk_table_get_column_header(t, 0));
+    assert(!atk_table_get_n_rows(t) && !atk_table_get_n_columns(t));
+    assert(!atk_table_cell_get_position(ATK_TABLE_CELL(cell), &row, &column));
+    g_object_unref(owner);
+    g_object_unref(cell);
+    g_object_unref(last);
+    g_object_unref(node);
+}
+
+static void on_message(AtkObject *obj, const char *text, int live, gpointer data) {
+    (void)obj; (void)live;
+    g_free(*(char **)data);
+    *(char **)data = g_strdup(text);
+}
+static void on_described(GObject *obj, GParamSpec *spec, gpointer data) { (void)obj; (void)spec; ++*(int *)data; }
+
+// Only a control that keeps focus announces its new description.
+static void description_checks(Tree *a) {
+    const uint8_t text[] = "Row 1Row 2";
+    UiA11yNode n = {.id=30, .role=UI_A11Y_ROLE_LIST, .value_len=5};
+    char *said = NULL;
+    int notes = 0;
+    gulong hear = g_signal_connect(a->frame, "notification", G_CALLBACK(on_message), &said);
+    set_active(a, true);
+    assert(update_tree(a, &n, 1, NULL, 0, text, 10, 0, true));
+    AtkObject *list = g_object_ref(g_hash_table_lookup(a->nodes, &n.id));
+    g_signal_connect(list, "notify::accessible-description", G_CALLBACK(on_described), &notes);
+    n.value_at = 5;
+    assert(update_tree(a, &n, 1, NULL, 0, text, 10, n.id, true));
+    assert(!said && notes == 1);
+    n.value_at = 0;
+    assert(update_tree(a, &n, 1, NULL, 0, text, 10, 0, false));
+    assert(!g_strcmp0(said, "Row 1") && notes == 1 && !g_strcmp0(atk_object_get_description(list), "Row 1"));
+    g_clear_pointer(&said, g_free);
+    assert(update_tree(a, &n, 1, NULL, 0, text, 10, 0, false));
+    n.value_len = 0;
+    assert(update_tree(a, &n, 1, NULL, 0, text, 10, 0, false));
+    assert(!said && notes == 2);
+    assert(update_tree(a, NULL, 0, &n.id, 1, NULL, 0, 0, true));
+    g_signal_handler_disconnect(a->frame, hear);
+    g_object_unref(list);
+}
+
 static void spin_checks(Tree *a) {
     const uint8_t text[] = "Gain-1,5";
     UiA11yNode n = {.id=14, .role=PLASMA_NUMBER, .label_len=4, .value_at=4,
@@ -260,6 +346,8 @@ int main(void) {
     slider_checks(&app);
     spin_checks(&app);
     masked_checks(&app);
+    table_checks(&app);
+    description_checks(&app);
     g_ptr_array_unref(app.order);
     g_hash_table_unref(app.nodes);
     g_object_unref(app.frame);

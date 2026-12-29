@@ -15,6 +15,14 @@
 - The host watches the session's `org.a11y.Bus` or an explicitly configured AT-SPI address. Without either bus environment variable the adapter stays inactive. Discovery is asynchronous. An unavailable registry suspends export. A failed connection retries with backoff from 250 ms to 30 seconds. These are configured bounds. A user interface still runs offline. Reconnection publishes current state without replaying obsolete notifications.
 - **Measured failure and fix.** The old diagnostic gallery stayed alive after the private bus died but disappeared from an independent reader. Reconnecting while retaining the old ATK root left invalid parent links. Recreating the root, frames and child objects and exporting a full snapshot restored traversal. This works on an idle scene, without requiring another input event.
 
+### Tables
+
+`table`, `data_table` and `DataGrid` reach Linux screen readers as a table with rows, cells and column headers. The table reports its full row and column count, including rows that are not drawn. Each cell reports its position and its header. Only drawn cells can be read. Hidden columns are not counted.
+
+Orca ignores a description that is nearly the same as the last one, so “row 1 of 10” followed by “row 2 of 10” could be silent. The bridge now sends the new description of a focused control as an announcement instead.
+
+**Measured on Linux on 2026-12-29 with Blood 0.0.25.** The [adapter tests](../scripts/native/atspi/entry_test.c) cover counts, positions, headers, scrolling and removal. A separate client read the same roles from the Status and Data Table pages. Orca passed on every page with a speech check. Other platforms still get a list or a group.
+
 ### External checks
 
 The [platform suite](../scripts/native/atspi/platform_checks.py) restricts service activation to a private session, starts test-owned services and closes the processes after each run. All results below use a release build. Desktop services and the user's settings were outside the test.

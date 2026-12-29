@@ -86,3 +86,62 @@ test "the packed field refreshes required state independently of visible text" {
         assert !sync_marks(scene.a11y,scene.slab.v.decl,mut saved)
     }
 }
+
+priv fn grid_mark(extra: u8, a: u32, b: u32, mut v: ui.View<u64>) {
+    let node = v.node_count().to_u32()-1
+    ui.engine.insert_mark_sorted(mut v.decl,ui.engine.Mark {
+        node,extra,flags: 0u8,value_at: 0u32,value_len: 0u32,aux0: a,aux1: b
+    })
+}
+
+priv fn draw_grid(first: u32, mut v: ui.View<u64>) {
+    v.col("page",ui.Box.fill()) { mut v =>
+        v.col("head",ui.Box.fixed(200.0,30.0)) { mut v =>
+            v.describe(0u8,"Track")
+            grid_mark(TABLE_HEADER,0,0,mut v)
+            v.button("sort","Sort by Track",1)
+        }
+        v.col("plain",ui.Box.fixed(200.0,20.0)) { mut v => v.text("note","Note",ui.StyleId.none()) }
+        v.col("body",ui.Box.fixed(200.0,60.0)) { mut v =>
+            grid_mark(TABLE,90,1,mut v)
+            v.row("row",ui.Box.fixed(200.0,30.0)) { mut v =>
+                grid_mark(TABLE_ROW,first,0,mut v)
+                v.stack("cell",ui.Box.fixed(100.0,30.0)) { mut v =>
+                    grid_mark(TABLE_CELL,first,0,mut v)
+                    v.text("value","Bass",ui.StyleId.none())
+                }
+            }
+        }
+    }
+}
+
+test "table marks set roles and refresh when only a row number changes" {
+    let scene = ui.Scene.new<u64>(300.0,160.0)
+    let shell = ui.FakeShell {}
+    let saved = Vec.new<SemanticMark>()
+    let nodes = Vec.new<ui.engine.A11yNode>()
+    let removed = Vec.new<u64>()
+    let bytes = Vec.new<u8>()
+    for first in [4u32,7] {
+        scene.invalidate()
+        let _ = scene.step_with(first,mut shell,ui.OutlineText {},draw_grid)
+        assert sync_marks(scene.a11y,scene.slab.v.decl,mut saved)
+        assert saved.len() == 4 && saved[2].first == first
+        assert !sync_marks(scene.a11y,scene.slab.v.decl,mut saved)
+        let _ = scene.a11y.pack_full(mut nodes,mut removed,mut bytes)
+        let cursor = 0u64
+        let mark = 0u64
+        let roles: Vec<u8> = []
+        for i in 0..nodes.len() {
+            identify_control(scene.slab.v.decl,mut nodes[i],mut cursor,mut mark)
+            let role = nodes[i].role
+            if table_mark(role) {
+                roles.push(role)
+                if role == TABLE_HEADER { assert nodes[i].label_len == 5 && nodes[i].value_len == 0 }
+                if role == TABLE { assert nodes[i].pos_in_set == 90 && nodes[i].set_size == 1 }
+                if role == TABLE_CELL { assert nodes[i].pos_in_set == first }
+            }
+        }
+        assert roles.len() == 4 && roles[0] == TABLE_HEADER && roles[1] == TABLE && roles[2] == TABLE_ROW && roles[3] == TABLE_CELL
+    }
+}

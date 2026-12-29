@@ -43,6 +43,29 @@ def exercise(h, root, theme, speech, proc, stats):
         assert not item.get_state_set().contains(state.FOCUSABLE), name
 
     click('Status')
+    # The small sorted table on this page reports its cells the same way.
+    node(h, root, 'Archive', Atspi.Role.TABLE_CELL)
+    table = next(n for n in h.tree(root) if n.get_role() == Atspi.Role.TABLE).get_table_iface()
+    assert (table.get_n_rows(), table.get_n_columns()) == (6, 3)
+    assert [table.get_accessible_at(1, i).get_name() for i in range(3)] == ['Backup', 'Ready', '208']
+    assert [table.get_column_description(i) for i in range(3)] == ['Job', 'State', 'Files']
+    if speech:
+        owner = next(n for n in h.tree(root) if n.get_role() == Atspi.Role.TABLE)
+        voice = Speech()
+        try:
+            assert Atspi.Component.grab_focus(owner)
+            for key, said in [(None, 'table with 6 rows 3 columns'), ('Down', 'job, archive, 1 / 6'),
+                              ('Right', 'state, ready, 1 / 6'), ('Down', 'state, ready, 2 / 6'), ('Up', 'state, ready, 1 / 6'),
+                              ('Up', 'sort by state'), ('Return', 'sort by state ascending'),
+                              ('Return', 'sort by state descending')]:
+                if key:
+                    h.control(key)
+                h.drain(1.2)
+                words = ' '.join(voice.read()).lower()
+                print('table', key, words, flush=True)
+                assert words.count(said) == 1, (said, words)
+        finally:
+            voice.log.close()
     for narrow in (False, True):
         if narrow:
             h.control('narrow')

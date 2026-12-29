@@ -55,12 +55,12 @@ Double-click an edge to restore its width. Escape cancels a drag. In a right-to-
 
 ## Limits
 
-Sideways scrolling moves by whole columns, and leaves space when the next one does not fit. Assistive technology gets a list with selected items, because Blood 0.0.25 has no table roles. Rows have one height.
+Sideways scrolling moves by whole columns, and leaves space when the next one does not fit. Rows have one height. Blood 0.0.25 has no table roles. The [optional Linux bridge](../semantics.md#tables) adds them. Elsewhere, assistive technology gets a list with selected items.
 
 ## Checks
 
 **Measured on Linux on 2026-12-29.** [Tests](../../examples/gallery/data_grid_tests.blood) cover pointer and keyboard use in both directions, and drawing the last of 10,000 rows with as many elements as ten. The page passed in private Xvfb windows in dark, light and high contrast, at both densities and at 820 × 486 and 480 × 470. See the [60 captures](../screenshots/README.md#data-table).
 
-Orca said “Track, Upright piano, row 2 of 10, not selected” on Down, “State, Mute” on Right, “ascending” after a sort and “6 tracks” after a filter. These are synthesis commands. Physical playback was not monitored.
+Orca said “Track, Upright piano, row 2 of 10, not selected” on Down, “State, Mute” on Right, “ascending” after a sort and “6 tracks” after a filter. With the Linux bridge it also said “table with 10 rows 4 columns” on entering the rows. Each move or selection was spoken once. These are synthesis commands. Physical playback was not monitored.
 
-A redraw took 92.971 µs, the median of three runs of 1,200 updates without a display, and allocated nothing. Over 3 idle seconds the window drew no frame and used 0.379 ms of process CPU time in dark, 0.405 in light and 0.367 in high contrast.
+A redraw took 92.878 µs, the median of three runs of 1,200 updates without a display, and allocated nothing. Over 3 idle seconds the window drew no frame and used 0.311 ms of process CPU time in dark and 0.391 in light.

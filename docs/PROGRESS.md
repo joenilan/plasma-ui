@@ -4,27 +4,26 @@
 
 <!-- summary -->
 
-**Measured on 2026-12-29** · **28 of 36 milestones complete** · **141 of 153 capabilities verified** · 11 partial · 1 missing
+**Measured on 2026-12-29** · **29 of 36 milestones complete** · **143 of 153 capabilities verified** · 9 partial · 1 missing
 
-**In progress** · [6.3 Tables and trees](PARITY.md#63-tables-and-trees) · 4 of 5 checks complete for Data Table
+**In progress** · [5.2 Collection interactions](PARITY.md#52-collection-interactions) · 1 of 4 checks complete for Tabs
 
-**Up next** · Tabs → Menu → Context Menu → Calendar
+**Up next** · Menu → Context Menu → Calendar → Platform integration
 
 **[On hold](#on-hold)** · Drag and drop, Title Bar, Slider, Text and font metrics
 
 <!-- /summary -->
 
-## Now · Data Table
+## Now · Tabs
 
-**Goal** · Filter, resize and scroll a table with thousands of rows, with the header and body aligned.
+**Goal** · A screen reader hears a tab list, each tab's position and the panel it opens.
 
-- [x] Agree how rows, columns, sorting and filters reach the table from the application. [Guide](components/data-grid.md).
-- [x] Test 10,000 rows, column resizing, horizontal scrolling, keys and right-to-left layout. [Tests](../examples/gallery/data_grid_tests.blood).
-- [x] Check it in private windows across themes and densities, with a screen reader. [Captures](screenshots/README.md#data-table).
-- [x] Measure redraw and idle costs and verify the Input Overlay consumer. [Results](components/data-grid.md#checks).
-- [ ] Give assistive technology table, row and cell roles through the [Linux bridge](semantics.md#linux-package-verification), or record why it cannot.
+- [x] Move, activate and mirror tabs with one Tab stop, in both orientations. [Guide](api.md#tabs).
+- [ ] Give the set a tab list role through the [Linux bridge](semantics.md#how-the-package-works) and link each tab to its panel.
+- [ ] Check it with Orca and in private windows across themes and densities.
+- [ ] Measure redraw and idle costs and verify the Input Overlay consumer.
 
-**What follows** · Speech. Tabs, Table and Calendar wait for native roles. Menu and Context Menu wait for a menu role, menus inside dialogs, the Menu key and long press.
+**What follows** · Calendar can reuse the table roles and needs more locales. Menu needs a menu role and menus inside dialogs. Context Menu needs the Menu key and long press. Speech has not started.
 
 ## On hold
 
@@ -63,6 +62,7 @@ Newest first. Each entry records the work verified at that point. Completing or 
 
 | Date | What changed | Evidence |
 | --- | --- | --- |
+| 2026-12-29 | Table and Data Table passed in the working tree, which completes milestone 6.3. The Linux bridge now gives them table, row, cell and header roles. The audit moved from 141 HAVE / 11 PARTIAL / 1 MISSING to 143 / 9 / 1 and from 28 to 29 of 36 milestones. Orca was silent on some moves between similar rows, because it ignores a description much like the last one. The bridge now announces it. All 640 gallery tests passed on Blood 0.0.25, and on 0.0.26 in a temporary copy. Every Orca check and Input Overlay passed. | [Table roles and checks](semantics.md#tables) |
 | 2026-12-29 | Data Grid passed its tests, windows, Orca and costs in the working tree. It adds filtering, column resizing, sideways scrolling and thousands of rows to Data Table. Data Table stays partial until it has table roles, so the audit is unchanged at 141 HAVE / 11 PARTIAL / 1 MISSING. All 640 gallery tests passed on Blood 0.0.25, and on 0.0.26 in a temporary copy. Input Overlay passed. | [Guide, checks and costs](components/data-grid.md), [captures](screenshots/README.md#data-table) |
 | 2026-12-29 | Merged Blood 0.0.26 support for the `plasma` package. Title Bar and two newer tests got the same changes first. All 634 gallery tests pass on 0.0.25. They also pass on 0.0.26 in a temporary copy that replaces four calls to `ui.dispatch_commit`, which 0.0.26 removed. The workspace and Linux packages stay on 0.0.25. The README now lists contributors. | [Pull request 43](https://github.com/zomlit/plasma-ui/pull/43), [contributors](../README.md#contributors) |
 | 2026-12-29 | Dock, Editor, Text View and Command passed together in the working tree, which completes milestones 6.1 and 7.2. Title Bar and typed moves between lists also passed. Both are on hold for window calls and file drops that Blood 0.0.25 lacks. The audit moved from 137 HAVE / 11 PARTIAL / 5 MISSING to 141 / 11 / 1 and from 26 to 28 of 36 milestones. Orca was silent as the highlight moved in either command search. Both now announce it. Typing over a selected search no longer leaves its last letters behind. All 634 gallery tests, 105 private windows, Orca and Input Overlay passed. | [Checks and costs](desktop-checks.md), [captures](screenshots/README.md#desktop-examples) |
@@ -256,7 +256,7 @@ Each link opens the exact acceptance criteria in the audit. Verified counts incl
 | [3. Visual and interaction building blocks](PARITY.md#3-visual-and-interaction-building-blocks) | 6/6 | 30/30 | 0 | 0 |
 | [4. Editing and forms](PARITY.md#4-editing-and-forms) | 3/4 | 16/17 | 1 | 0 |
 | [5. Collections and navigation](PARITY.md#5-collections-and-navigation) | 2/4 | 18/22 | 4 | 0 |
-| [6. Composite workflows and desktop layout](PARITY.md#6-composite-workflows-and-desktop-layout) | 1/4 | 13/18 | 5 | 0 |
+| [6. Composite workflows and desktop layout](PARITY.md#6-composite-workflows-and-desktop-layout) | 2/4 | 15/18 | 3 | 0 |
 | [7. Content, media and communication](PARITY.md#7-content-media-and-communication) | 2/3 | 13/14 | 0 | 1 |
 | [8. Specialized compositions](PARITY.md#8-specialized-compositions) | 4/4 | 20/20 | 0 | 0 |
 
@@ -284,12 +284,12 @@ Each link opens the exact acceptance criteria in the audit. Verified counts incl
 | [4.3 Editing, IME and clipboard](PARITY.md#43-editing-ime-and-clipboard) | Complete | 5/5 | — |
 | [4.4 Value pickers](PARITY.md#44-value-pickers) | On hold | 2/3 | — |
 | [5.1 Scrolling and virtual lists](PARITY.md#51-scrolling-and-virtual-lists) | Complete | 6/6 | — |
-| [5.2 Collection interactions](PARITY.md#52-collection-interactions) | Planned | 3/5 | Tabs |
+| [5.2 Collection interactions](PARITY.md#52-collection-interactions) | **In progress** | 3/5 | Tabs |
 | [5.3 Menus](PARITY.md#53-menus) | Planned | 3/5 | Menu |
 | [5.4 Navigation and wayfinding](PARITY.md#54-navigation-and-wayfinding) | Complete | 6/6 | — |
 | [6.1 Search and selection](PARITY.md#61-search-and-selection) | Complete | 4/4 | — |
 | [6.2 Date entry and settings](PARITY.md#62-date-entry-and-settings) | Planned | 4/5 | Calendar |
-| [6.3 Tables and trees](PARITY.md#63-tables-and-trees) | **In progress** | 1/3 | Data Table |
+| [6.3 Tables and trees](PARITY.md#63-tables-and-trees) | Complete | 3/3 | — |
 | [6.4 Desktop workspaces](PARITY.md#64-desktop-workspaces) | Planned | 4/6 | Platform integration |
 | [7.1 Charts and galleries](PARITY.md#71-charts-and-galleries) | Complete | 3/3 | — |
 | [7.2 Editors and code](PARITY.md#72-editors-and-code) | Complete | 4/4 | — |

@@ -105,6 +105,14 @@ priv const SPINNER_MARK: u8 = 242u8
 priv const HORIZONTAL_RULE: u8 = 240u8
 priv const VERTICAL_RULE: u8 = 241u8
 
+// These match plasma/table.blood.
+priv const TABLE: u8 = 237u8
+priv const TABLE_HEADER: u8 = 236u8
+priv const TABLE_ROW: u8 = 235u8
+priv const TABLE_CELL: u8 = 234u8
+
+priv fn table_mark(extra: u8) -> bool { extra >= TABLE_CELL && extra <= TABLE }
+
 priv fn progress_node(d: ui.engine.Decl, i: u64) -> bool {
     let parent = d.parent[i]
     parent != ui.NO_NODE && d.id[i] == d.id[parent.to_u64()].child("plasma-progress")
@@ -118,11 +126,14 @@ fn sync_marks(a: ui.engine.Access, d: ui.engine.Decl, mut saved: Vec<SemanticMar
     let refresh = false
     for m in d.marks.view_of() {
         let progress = m.extra == ui.engine.MARK_RANGE && progress_node(d,m.node.to_u64())
-        if !progress && m.extra != ui.engine.MARK_SLIDER &&
+        let table = table_mark(m.extra)
+        if !progress && !table && m.extra != ui.engine.MARK_SLIDER &&
             m.extra != LABEL_FOR && m.extra != FIELD_STATE && m.extra != NUMBER { continue }
         let id = d.id[m.node.to_u64()]
         let .Some(node) = a.node(id) else { continue }
-        if m.extra == LABEL_FOR {
+        if table {
+            if !(node.role is .Group | .List | .ListItem) { continue }
+        } else if m.extra == LABEL_FOR {
             if !(node.role is .Label) { continue }
         } else if m.extra == FIELD_STATE || m.extra == NUMBER {
             if !(node.role is .TextField) { continue }
@@ -154,7 +165,9 @@ priv fn identify_control(d: ui.engine.Decl, mut node: ui.engine.A11yNode, mut cu
     let image = node.role == ui.engine.Role.Image.raw()
     let label = node.role == ui.engine.Role.Label.raw()
     let field = node.role == ui.engine.Role.TextField.raw()
-    if !image && !label && !field && node.role != ui.engine.Role.Button.raw() { return }
+    let box = node.role == ui.engine.Role.Group.raw() || node.role == ui.engine.Role.List.raw() ||
+        node.role == ui.engine.Role.ListItem.raw()
+    if !image && !label && !field && !box && node.role != ui.engine.Role.Button.raw() { return }
     let id = ui.Id { bits: node.id }
     while cursor < d.len() && d.id[cursor] != id { cursor += 1 }
     if cursor >= d.len() { return }
@@ -172,7 +185,20 @@ priv fn identify_control(d: ui.engine.Decl, mut node: ui.engine.A11yNode, mut cu
             node.pad = m.aux2
             return
         }
-        if label || field { continue }
+        if box && table_mark(m.extra) {
+            node.role = m.extra
+            node.pos_in_set = m.aux0
+            node.set_size = m.aux1
+            node.pad = m.aux2
+            // A Data Grid header carries its title as a value.
+            if m.extra == TABLE_HEADER && node.label_len == 0 {
+                node.label_at = node.value_at
+                node.label_len = node.value_len
+                node.value_len = 0u32
+            }
+            return
+        }
+        if label || field || box { continue }
         if image && (m.extra == HORIZONTAL_RULE || m.extra == VERTICAL_RULE) {
             node.role = SEPARATOR_ROLE
             node.pad = if m.extra == VERTICAL_RULE { 1u32 } else { 0u32 }
@@ -189,7 +215,7 @@ priv fn identify_control(d: ui.engine.Decl, mut node: ui.engine.A11yNode, mut cu
         }
     }
     if progress { node.role = PENDING_ROLE }
-    if image || field || label { return }
+    if image || field || label || box { return }
     let parent = d.parent[i]
     if parent == ui.NO_NODE || cursor >= d.len() || d.parent[cursor] != parent { return }
     let scope = d.id[parent.to_u64()]

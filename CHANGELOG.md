@@ -57,6 +57,7 @@ This is a short record of changes that affect Blood applications. The [activity 
 
 ### Fixed
 
+- With the Linux bridge, tables report their size, rows, cells and column headers, and Orca speaks every move between similar rows.
 - Textarea drew blank once scrolled past its 64th line.
 - A number pasted with a trailing line break or space is now accepted.
 - Typing over a selected search in the command palette or Combobox now replaces all of it.

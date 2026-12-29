@@ -18,6 +18,9 @@ typedef struct {
     uint64_t described_by, label_for, labelled_by;
     float x, y, w, h, scale;
     bool screen_origin, alert, busy_label, busy;
+    uint32_t row, column;  // a table keeps its row and column counts here
+    uint64_t header_of;
+    bool full_text, unnamed;
     guint next_child;
     AtkRectangle last_rect;
 } PlasmaNode;
@@ -29,6 +32,7 @@ G_DEFINE_TYPE_WITH_CODE(PlasmaNode, plasma_node, ATK_TYPE_OBJECT,
 
 #include "entry.h"
 #include "slider.h"
+#include "table.h"
 
 // Only actionable nodes expose the Action interface. The callback queues a
 // real Blood input. It never calls the gallery update function directly.
@@ -169,6 +173,8 @@ static GType node_type(AtkRole role) {
     if (role == ATK_ROLE_SPIN_BUTTON) return plasma_spin_get_type();
     if (role == ATK_ROLE_SLIDER) return plasma_slider_get_type();
     if (role == ATK_ROLE_FRAME) return plasma_frame_get_type();
+    if (role == ATK_ROLE_TABLE) return plasma_table_get_type();
+    if (role == ATK_ROLE_TABLE_CELL) return plasma_cell_get_type();
     return role == ATK_ROLE_ENTRY || role == ATK_ROLE_PASSWORD_TEXT ? plasma_entry_get_type() :
            pressable(role) ? plasma_action_get_type() : plasma_node_get_type();
 }
@@ -223,9 +229,18 @@ static void state(PlasmaNode *node, AtkStateType key, bool active) {
 #define PLASMA_LABEL_FOR 243u
 #define PLASMA_NUMBER 239u
 #define PLASMA_TAB_ROLE 238u
+#define PLASMA_TABLE 237u
+#define PLASMA_TABLE_HEADER 236u
+#define PLASMA_TABLE_ROW 235u
+#define PLASMA_TABLE_CELL 234u
 static AtkRole role(uint8_t kind) {
     switch (kind) {
-        case UI_A11Y_ROLE_GRID: return ATK_ROLE_TABLE;
+        case PLASMA_TABLE: return ATK_ROLE_TABLE;
+        case PLASMA_TABLE_HEADER: return ATK_ROLE_TABLE_COLUMN_HEADER;
+        case PLASMA_TABLE_ROW: return ATK_ROLE_TABLE_ROW;
+        case PLASMA_TABLE_CELL: return ATK_ROLE_TABLE_CELL;
+        // A Blood grid has no row or column counts to answer table queries.
+        case UI_A11Y_ROLE_GRID: return ATK_ROLE_PANEL;
         case UI_A11Y_ROLE_SCROLL_VIEW: return ATK_ROLE_SCROLL_PANE;
         case UI_A11Y_ROLE_LIST: return ATK_ROLE_LIST;
         case UI_A11Y_ROLE_LIST_ITEM: return ATK_ROLE_LIST_ITEM;
@@ -321,6 +336,8 @@ static void set_active(Tree *a, bool active) {
 static void retire_node(Tree *a, PlasmaNode *node) {
     node->host = 0;
     node->live = NULL;
+    node->row = node->column = 0;
+    node->header_of = 0;
     if (ATK_IS_VALUE(node) && !ATK_IS_TEXT(node)) {
         PlasmaSlider *slider = (PlasmaSlider *)node;
         g_clear_pointer(&slider->formatted, g_free);
@@ -340,6 +357,33 @@ static void retire_node(Tree *a, PlasmaNode *node) {
     state(node, ATK_STATE_DEFUNCT, true);
     g_ptr_array_remove(a->order, node);
     g_hash_table_remove(a->nodes, &node->id);
+}
+
+static bool announce(Tree *a, const uint8_t *text, uint64_t len, bool polite) {
+    if (!a || !text || !len || len > G_MAXSSIZE ||
+        !g_utf8_validate((const char *)text, (gssize)len, NULL)) return false;
+    char *message = g_strndup((const char *)text, len);
+    // ATK 2.50+ maps notification to the accessibility bus with a priority.
+    g_signal_emit_by_name(a->frame, "notification", message,
+        polite ? ATK_LIVE_POLITE : ATK_LIVE_ASSERTIVE);
+    g_free(message);
+    return true;
+}
+
+// Orca drops a new description that closely resembles the last one, such as
+// the same value one row down. While a control keeps focus, announce it.
+static void describe(Tree *a, PlasmaNode *node, const char *text) {
+    AtkObject *obj = ATK_OBJECT(node);
+    if (!g_strcmp0(atk_object_get_description(obj), text)) return;
+    if (!*text || !a->active || node->id != a->focus ||
+        !atk_state_set_contains_state(node->states, ATK_STATE_FOCUSED)) {
+        atk_object_set_description(obj, text);
+        return;
+    }
+    // Setting it through ATK would also emit the change and speak it twice.
+    g_free(obj->description);
+    obj->description = g_strdup(text);
+    announce(a, (const uint8_t *)text, strlen(text), true);
 }
 
 static bool update_tree(Tree *a, const UiA11yNode *nodes, uint64_t count,
@@ -385,6 +429,13 @@ static bool update_tree(Tree *a, const UiA11yNode *nodes, uint64_t count,
         uint64_t related = ((uint64_t)n->set_size << 32) | n->pos_in_set;
         node->label_for = n->role == PLASMA_LABEL_FOR ? related : 0;
         node->described_by = field ? related : (a->notes ? a->notes[i] : 0);
+        const bool table = n->role >= PLASMA_TABLE_CELL && n->role <= PLASMA_TABLE;
+        const bool header = n->role == PLASMA_TABLE_HEADER;
+        node->row = table && !header ? MIN(n->pos_in_set, (uint32_t)G_MAXINT) : 0;
+        node->column = header ? n->pos_in_set : table ? MIN(n->set_size, (uint32_t)G_MAXINT) : 0;
+        node->header_of = header ? ((uint64_t)n->pad << 32) | n->set_size : 0;
+        node->full_text = n->role == PLASMA_TABLE_CELL && n->pad == 1u;
+        node->unnamed = (header || n->role == PLASMA_TABLE_CELL) && !n->label_len;
         node->x = n->x; node->y = n->y; node->w = n->w; node->h = n->h;
         node->host = a->host;
         AtkObject *obj = ATK_OBJECT(node);
@@ -394,7 +445,7 @@ static bool update_tree(Tree *a, const UiA11yNode *nodes, uint64_t count,
         if (before != after) atk_object_set_role(obj, after);
         char *label = slice(text, len, n->label_at, n->label_len);
         char *value = slice(text, len, n->value_at, n->value_len);
-        if (g_strcmp0(node->name, label)) {
+        if (!node->unnamed && g_strcmp0(node->name, label)) {
             g_free(node->name);
             node->name = g_steal_pointer(&label);
             // An initial name change racing focus makes Orca read it twice.
@@ -408,8 +459,8 @@ static bool update_tree(Tree *a, const UiA11yNode *nodes, uint64_t count,
             value = NULL;
         } else if (ATK_IS_VALUE(node)) {
             slider_update((PlasmaSlider *)node, n, g_steal_pointer(&value));
-        } else if (g_strcmp0(atk_object_get_description(obj), mixed ? "" : value)) {
-            atk_object_set_description(obj, mixed ? "" : value);
+        } else {
+            describe(a, node, mixed ? "" : value);
         }
         // Match Blood's own indeterminate convention on the wire.
         state(node, ATK_STATE_INDETERMINATE, mixed || n->role == PLASMA_PENDING_ROLE);
@@ -426,7 +477,8 @@ static bool update_tree(Tree *a, const UiA11yNode *nodes, uint64_t count,
         state(node, ATK_STATE_SENSITIVE, enabled);
         // A chart is an image with a selected sample that the arrow keys change.
         const bool plot = n->role == UI_A11Y_ROLE_IMAGE && (n->flags & UI_A11Y_FLAG_SELECTABLE);
-        state(node, ATK_STATE_FOCUSABLE, enabled && (ATK_IS_ACTION(node) || ATK_IS_TEXT(node) || n->role == PLASMA_SLIDER_ROLE || plot));
+        state(node, ATK_STATE_FOCUSABLE, enabled && (ATK_IS_ACTION(node) || ATK_IS_TEXT(node) || n->role == PLASMA_SLIDER_ROLE || plot ||
+              (n->role == PLASMA_TABLE && node->row)));
         state(node, ATK_STATE_VISITED, n->role == PLASMA_LINK_ROLE && n->pad == 1u);
         state(node, ATK_STATE_HORIZONTAL, n->role == PLASMA_SEPARATOR_ROLE && n->pad == 0u);
         state(node, ATK_STATE_VERTICAL, n->role == PLASMA_SEPARATOR_ROLE && n->pad == 1u);
@@ -482,20 +534,10 @@ static bool update_tree(Tree *a, const UiA11yNode *nodes, uint64_t count,
     for (guint i=0; i<a->order->len; ++i) {
         PlasmaNode *node = a->order->pdata[i];
         publish_rect(node);
+        if (node->unnamed) name_cell(node);
         if (node->alert) state(node, ATK_STATE_BUSY, node->busy);
         state(node, ATK_STATE_FOCUSED, a->active && node->id == a->focus);
     }
-    return true;
-}
-
-static bool announce(Tree *a, const uint8_t *text, uint64_t len, bool polite) {
-    if (!a || !text || !len || len > G_MAXSSIZE ||
-        !g_utf8_validate((const char *)text, (gssize)len, NULL)) return false;
-    char *message = g_strndup((const char *)text, len);
-    // ATK 2.50+ maps notification to the accessibility bus with a priority.
-    g_signal_emit_by_name(a->frame, "notification", message,
-        polite ? ATK_LIVE_POLITE : ATK_LIVE_ASSERTIVE);
-    g_free(message);
     return true;
 }
 
