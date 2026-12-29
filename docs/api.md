@@ -1159,11 +1159,11 @@ The [Keyboard navigation example](../examples/gallery/keyboard.blood) keeps the 
 
 ## Localization
 
-Use `Locale.byte_size(bytes)` for an unsigned storage count. Below 1,000 bytes it preserves the exact count. Larger values use decimal kB through EB with two fractional digits, rounded half up. At 999,995 bytes the result is `1.00 MB` in English and `1,00 MB` in German and Polish. For binary units or exact file comparisons keep the original byte count. See [adding a locale](localization.md#adding-a-locale).
+Use `Locale.byte_size(bytes)` for an unsigned storage count. Below 1,000 bytes it preserves the exact count. Larger values use decimal kB through EB with two fractional digits, rounded half up. At 999,995 bytes the result is `1.00 MB` in English, `1,00 MB` in German and `1,00 Mo` in French. For binary units or exact file comparisons keep the original byte count. See [adding a locale](localization.md#adding-a-locale).
 
 The result of `Locale.byte_size` uses a plain space and contains no bidirectional isolation marks. In a right-to-left paragraph, `12.35 MB` can appear as `MB 12.35`. Give the value its own `.LeftToRight` container with `plasma.direction_style`, as in the [gallery](../examples/gallery/localization.blood).
 
-The [working tree](../plasma/localization.blood) supports US English, German for Germany and Polish for Poland. Keep the language in the host model. Control keys, callbacks, selection and editor state stay independent of the language. The free functions use English. For a custom search prompt, use the catalog as the receiver.
+The [working tree](../plasma/localization.blood) has nine regional profiles: US and UK English, German, Polish, French, Spanish, Italian, Dutch and Brazilian Portuguese. Keep the language in the host model. Control keys, callbacks, selection and editor state stay independent of the language. The free functions use English. For a custom search prompt, use the catalog as the receiver.
 
 ```blood
 let words = plasma.Labels { filter: "Search apps" }
@@ -1182,7 +1182,7 @@ let result = locale.quantity(22,apps)  // 22 aplikacje
 let amount = locale.number(-125,2)   // -1,25
 ```
 
-`Locale.from_tag` trims outer whitespace and ignores case. It accepts `en` or `en-US` for `.EnUS`, `de` or `de-DE` for `.DeDE`, and `pl` or `pl-PL` for `.PlPL`. Any other tag returns `.None`. Use `locale.tag()` for the regional tag, including with Blood's `describe_locale`. The caller supplies translated titles, names, validation details, actions and units. It also chooses the [reading direction](#reading-direction).
+`Locale.from_tag` trims outer whitespace and ignores case. It accepts a language alone or with its region: `en` or `en-US`, `de` or `de-DE`, `pl` or `pl-PL`, `fr` or `fr-FR`, `es` or `es-ES`, `it` or `it-IT`, `nl` or `nl-NL`, and `pt` or `pt-BR`. UK English needs `en-GB`. Any other tag returns `.None`. Use `locale.tag()` for the regional tag, including with Blood's `describe_locale`. The caller supplies translated titles, names, validation details, actions and units. It also chooses the [reading direction](#reading-direction).
 
 | Catalog methods with the same arguments as the free functions | Copy supplied by the catalog |
 | --- | --- |
@@ -1193,11 +1193,14 @@ let amount = locale.number(-125,2)   // -1,25
 
 | Formatter | Domain and behavior |
 | --- | --- |
-| `locale.cardinal(count)` | Unsigned integer. Returns `.One`, `.Few`, `.Many` or `.Other`. Polish distinguishes 2–4 from 12–14 and repeats that distinction for the last two digits. |
+| `locale.cardinal(count)` | Unsigned integer. Returns `.One`, `.Few`, `.Many` or `.Other`. Polish distinguishes 2–4 from 12–14 and repeats that distinction for the last two digits. French and Portuguese use `.One` for zero. French, Spanish, Italian and Portuguese use `.Many` for whole millions. |
 | `locale.quantity(count, forms)` | Grouped count, a space and a noun. Supply `one` and `other`. Omitted or empty `few` and `many` use `other`. |
-| `locale.integer(count)` | Full `u64`. Thousands use comma, period or a nonbreaking space respectively. Polish grouping begins at 10,000. |
-| `locale.number(value, places)` | Signed `i64` scaled by 10 to the power of `places`. Precision is 0 through 18, default 0. Retains zeros and uses a decimal point in English or a comma in German and Polish. |
-| `locale.date(day)` | A civil `std.time.Date` in years 1 through 9999. Returns `.Some` with MM/DD/YYYY in English or DD.MM.YYYY in German and Polish. Invalid days and out-of-range years return `.None`. |
+| `locale.integer(count)` | Full `u64`. Thousands use a comma in English, a nonbreaking space in Polish, a narrow one in French and a period elsewhere. Polish, Spanish and Italian grouping begins at 10,000. |
+| `locale.number(value, places)` | Signed `i64` scaled by 10 to the power of `places`. Precision is 0 through 18, default 0. Retains zeros and uses a decimal point in English or a comma elsewhere. |
+| `locale.date(day)` | A civil `std.time.Date` in years 1 through 9999. Returns `.Some` with MM/DD/YYYY in US English, DD.MM.YYYY in German and Polish, DD-MM-YYYY in Dutch and DD/MM/YYYY elsewhere. Invalid days and out-of-range years return `.None`. |
+| `locale.long_date(day)` | A `CalendarDay` in words, such as “February 29, 2024”, “29 février 2024” or “29 lutego 2024”. Invalid days return `.None`. |
+| `locale.month(number)`, `locale.weekday(number)` | A full month name with a capital, from 1 to 12, or a weekday name as it reads inside a sentence, with Sunday as 0. Other numbers return an empty string. |
+| `locale.first_weekday()` | The first column of a calendar, 0 for Sunday in US English and Brazilian Portuguese, 1 for Monday elsewhere. |
 
 See the [live gallery example](../examples/gallery/localization.blood), [format verification](localization.md#format-boundaries) and [desktop checks](localization.md#gallery-and-native-checks). The catalogs cover control copy. Translation of an application's content, language detection, currencies, fractional plurals and time-zone conversion remain outside this API.
 
@@ -1434,7 +1437,7 @@ Blood does not scroll to a control that gains focus, and Tab skips a control tha
 
 Use `plasma.calendar` with a `Calendar` whose cursor is a valid `CalendarDay` in years 1 through 9999. Pass each `CalendarEvent` to `apply`, then focus `calendar_day_id(owner, cursor, locale)` after rendering. A first pick sets the start. A second completes the inclusive range in either direction. The next pick starts again.
 
-Arrow keys move by day or week. Home and End follow the locale’s week boundaries, Sunday in US English and Monday in German and Polish. Page Up and Page Down clamp to the last available day in the next displayed month. Changing the cursor leaves the selection intact. See the [localization gallery](../examples/gallery/localization.blood).
+Arrow keys move by day or week. Home and End follow the locale’s week boundaries, Sunday first in US English and Brazilian Portuguese and Monday first elsewhere. Page Up and Page Down clamp to the last available day in the next displayed month. Changing the cursor leaves the selection intact. Each day is named by its full date. The [Linux bridge](semantics.md#calendars) presents the month as a table. See the [localization gallery](../examples/gallery/localization.blood).
 
 ## Date Picker
 

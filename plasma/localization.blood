@@ -2,18 +2,27 @@ namespace plasma
 
 /// Explicit regional profiles. Locale selection never changes a window's direction.
 @derive(Copy, Eq)
-pub enum Locale { EnUS, DeDE, PlPL }
+pub enum Locale { EnUS, DeDE, PlPL, EnGB, FrFR, EsES, ItIT, NlNL, PtBR }
 
 pub fn Locale.from_tag(tag: str) -> Option<Locale> {
     let key = std.text.lower(tag.trim())
     if key == "en" || key == "en-us" { return .Some(.EnUS) }
     if key == "de" || key == "de-de" { return .Some(.DeDE) }
     if key == "pl" || key == "pl-pl" { return .Some(.PlPL) }
+    if key == "en-gb" { return .Some(.EnGB) }
+    if key == "fr" || key == "fr-fr" { return .Some(.FrFR) }
+    if key == "es" || key == "es-es" { return .Some(.EsES) }
+    if key == "it" || key == "it-it" { return .Some(.ItIT) }
+    if key == "nl" || key == "nl-nl" { return .Some(.NlNL) }
+    if key == "pt" || key == "pt-br" { return .Some(.PtBR) }
     .None
 }
 
 pub fn Locale.tag(locale: Locale) -> str {
-    match locale { .EnUS => "en-US", .DeDE => "de-DE", .PlPL => "pl-PL" }
+    match locale {
+        .EnUS => "en-US", .DeDE => "de-DE", .PlPL => "pl-PL", .EnGB => "en-GB", .FrFR => "fr-FR",
+        .EsES => "es-ES", .ItIT => "it-IT", .NlNL => "nl-NL", .PtBR => "pt-BR"
+    }
 }
 
 /// Translate once in the host, then borrow the same catalog across controls.
@@ -45,7 +54,7 @@ pub struct Labels {
 
 pub fn Locale.labels(locale: Locale) -> Labels {
     match locale {
-        .EnUS => Labels {}
+        .EnUS | .EnGB => Labels { locale }
         .DeDE => Labels {
             locale, sort_by: "Sortieren nach", ascending: "Aufsteigend", descending: "Absteigend",
             filter: "Geräte filtern", empty: "Keine Treffer", none: "Keine verfügbar",
@@ -62,6 +71,46 @@ pub fn Locale.labels(locale: Locale) -> Labels {
             unchecked: "niezaznaczone", error_prefix: "Błąd: ", no_samples: "Brak próbek",
             peak: "Szczyt", submenu: "podmenu", undo: "Cofnij", redo: "Ponów", samples: Plurals { one: "próbka", few: "próbki", other: "próbek" }
         }
+        .FrFR => Labels {
+            locale, sort_by: "Trier par", ascending: "Croissant", descending: "Décroissant",
+            filter: "Filtrer les appareils", empty: "Aucun résultat", none: "Aucun disponible",
+            choose: "Choisir une option", unavailable: "Sélection indisponible", of: "sur",
+            previous: "Précédent", next: "Suivant", cancel: "Annuler", close: "Fermer",
+            unchecked: "non coché", error_prefix: "Erreur : ", no_samples: "Aucun échantillon",
+            peak: "Pic", submenu: "sous-menu", undo: "Annuler", redo: "Rétablir", samples: Plurals { one: "échantillon", other: "échantillons" }
+        }
+        .EsES => Labels {
+            locale, sort_by: "Ordenar por", ascending: "Ascendente", descending: "Descendente",
+            filter: "Filtrar dispositivos", empty: "Sin resultados", none: "Ninguno disponible",
+            choose: "Elige una opción", unavailable: "Selección no disponible", of: "de",
+            previous: "Anterior", next: "Siguiente", cancel: "Cancelar", close: "Cerrar",
+            unchecked: "sin marcar", error_prefix: "Error: ", no_samples: "Sin muestras",
+            peak: "Pico", submenu: "submenú", undo: "Deshacer", redo: "Rehacer", samples: Plurals { one: "muestra", other: "muestras" }
+        }
+        .ItIT => Labels {
+            locale, sort_by: "Ordina per", ascending: "Crescente", descending: "Decrescente",
+            filter: "Filtra dispositivi", empty: "Nessun risultato", none: "Nessuno disponibile",
+            choose: "Scegli un'opzione", unavailable: "Selezione non disponibile", of: "di",
+            previous: "Precedente", next: "Successivo", cancel: "Annulla", close: "Chiudi",
+            unchecked: "non selezionato", error_prefix: "Errore: ", no_samples: "Nessun campione",
+            peak: "Picco", submenu: "sottomenu", undo: "Annulla", redo: "Ripristina", samples: Plurals { one: "campione", other: "campioni" }
+        }
+        .NlNL => Labels {
+            locale, sort_by: "Sorteren op", ascending: "Oplopend", descending: "Aflopend",
+            filter: "Apparaten filteren", empty: "Geen resultaten", none: "Niets beschikbaar",
+            choose: "Kies een optie", unavailable: "Selectie niet beschikbaar", of: "van",
+            previous: "Vorige", next: "Volgende", cancel: "Annuleren", close: "Sluiten",
+            unchecked: "niet aangevinkt", error_prefix: "Fout: ", no_samples: "Geen metingen",
+            peak: "Piek", submenu: "submenu", undo: "Ongedaan maken", redo: "Opnieuw", samples: Plurals { one: "meting", other: "metingen" }
+        }
+        .PtBR => Labels {
+            locale, sort_by: "Ordenar por", ascending: "Crescente", descending: "Decrescente",
+            filter: "Filtrar dispositivos", empty: "Nenhum resultado", none: "Nenhum disponível",
+            choose: "Escolha uma opção", unavailable: "Seleção indisponível", of: "de",
+            previous: "Anterior", next: "Próximo", cancel: "Cancelar", close: "Fechar",
+            unchecked: "desmarcado", error_prefix: "Erro: ", no_samples: "Sem amostras",
+            peak: "Pico", submenu: "submenu", undo: "Desfazer", redo: "Refazer", samples: Plurals { one: "amostra", other: "amostras" }
+        }
     }
 }
 
@@ -77,7 +126,11 @@ pub struct Plurals {
 pub enum Cardinal { One, Few, Many, Other }
 
 pub fn Locale.cardinal(locale: Locale, count: u64) -> Cardinal {
-    if count == 1 { return .One }
+    // French and Brazilian Portuguese count zero as one.
+    if count == 1 || (count == 0 && locale is .FrFR | .PtBR) { return .One }
+    if locale is .FrFR | .EsES | .ItIT | .PtBR {
+        return if count > 0 && count%1000000 == 0 { .Many } else { .Other }
+    }
     if locale != .PlPL { return .Other }
     let units = count%10
     let pair = count%100
@@ -99,7 +152,7 @@ pub fn Locale.quantity(locale: Locale, count: u64, forms: Plurals) -> str {
 // Emit the leading group once, then exactly three digits per separator.
 // Even the largest u64 has a highest group divisor of 10^18.
 priv fn grouped(mut out: str, locale: Locale, n: u64) {
-    if n < 1000 || (locale == .PlPL && n < 10000) { out.push_u64(n); return }
+    if n < 1000 || (n < 10000 && locale is .PlPL | .EsES | .ItIT) { out.push_u64(n); return }
     let unit = 1000u64
     while n/unit >= 1000 { unit *= 1000 }
     out.push_u64(n/unit)
@@ -107,8 +160,9 @@ priv fn grouped(mut out: str, locale: Locale, n: u64) {
         unit /= 1000
         let part = (n/unit)%1000
         match locale {
-            .EnUS => out.push(",")
-            .DeDE => out.push(".")
+            .EnUS | .EnGB => out.push(",")
+            .DeDE | .EsES | .ItIT | .NlNL | .PtBR => out.push(".")
+            .FrFR => out.push(" ") // U+202F
             .PlPL => out.push(" ") // U+00A0
         }
         if part < 100 { out.push("0") }
@@ -136,7 +190,7 @@ pub fn Locale.number(locale: Locale, value: i64, places: DecimalPlaces = 0) -> s
     for _ in 0..places.to_u64() { scale *= 10 }
     grouped(mut out,locale,magnitude/scale)
     if places > 0 {
-        out.push(if locale == .EnUS { "." } else { "," })
+        out.push(if locale is .EnUS | .EnGB { "." } else { "," })
         let fraction = magnitude%scale
         while scale > 10 {
             scale /= 10
@@ -149,8 +203,9 @@ pub fn Locale.number(locale: Locale, value: i64, places: DecimalPlaces = 0) -> s
 
 /// Decimal storage units. Round half up to hundredths before choosing the final suffix.
 pub fn Locale.byte_size(locale: Locale, bytes: u64) -> str {
-    if bytes < 1000 { return "${locale.integer(bytes)} B" }
-    let units = ["kB","MB","GB","TB","PB","EB"]
+    let french = locale == .FrFR
+    if bytes < 1000 { return "${bytes} ${if french { "o" } else { "B" }}" }
+    let units = if french { ["ko","Mo","Go","To","Po","Eo"] } else { ["kB","MB","GB","TB","PB","EB"] }
     let index = 0u64
     let scale = 1000u64
     while bytes/scale >= 1000 && index+1 < units.len() {
@@ -169,6 +224,11 @@ pub fn Locale.byte_size(locale: Locale, bytes: u64) -> str {
 pub fn Locale.date(locale: Locale, d: std.time.Date) -> Option<str> {
     if d.year < 1 || d.year > 9999 || d.day > std.time.days_in_month(d.year,d.month) { return .None }
     let midnight = std.time.TimeOfDay { hour: 0, minute: 0, second: 0, nano: 0 }
-    let fmt = if locale == .EnUS { "%m/%d/%Y" } else { "%d.%m.%Y" }
+    let fmt = match locale {
+        .EnUS => "%m/%d/%Y"
+        .DeDE | .PlPL => "%d.%m.%Y"
+        .NlNL => "%d-%m-%Y"
+        _ => "%d/%m/%Y"
+    }
     .Some(std.time.format_civil(std.time.DateTime { date: d, time: midnight },fmt))
 }

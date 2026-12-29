@@ -40,9 +40,14 @@ pub struct TimeEntry {
 /// Label names the group and starts each segment's accessible name.
 pub fn TimeEntry.new(label: str, spec: TimeSpec = TimeSpec {}) -> TimeEntry {
     let words = match spec.locale {
-        .EnUS => ["hour","minute","second","day period","Clear"]
+        .EnUS | .EnGB => ["hour","minute","second","day period","Clear"]
         .DeDE => ["Stunde","Minute","Sekunde","Tageshälfte","Löschen"]
         .PlPL => ["godzina","minuta","sekunda","pora dnia","Wyczyść"]
+        .FrFR => ["heure","minute","seconde","matin ou après-midi","Effacer"]
+        .EsES => ["hora","minuto","segundo","a. m. o p. m.","Borrar"]
+        .ItIT => ["ora","minuto","secondo","mattina o pomeriggio","Cancella"]
+        .NlNL => ["uur","minuut","seconde","dagdeel","Wissen"]
+        .PtBR => ["hora","minuto","segundo","período do dia","Limpar"]
     }
     let t = TimeEntry { spec,title: label.clone(),names: ["${label}, ${words[0]}","${label}, ${words[1]}",
         "${label}, ${words[2]}","${label}, ${words[3]}","${words[4]}: ${label}"] }
@@ -127,15 +132,27 @@ priv fn TimeEntry.refresh(mut t: TimeEntry) {
     let locale = t.spec.locale
     t.note = match t.state {
         .Invalid => match locale {
-            .EnUS => "Enter a valid time.", .DeDE => "Gib eine gültige Uhrzeit ein.", .PlPL => "Wpisz prawidłową godzinę."
+            .EnUS | .EnGB => "Enter a valid time."
+            .DeDE => "Gib eine gültige Uhrzeit ein."
+            .PlPL => "Wpisz prawidłową godzinę."
+            .FrFR => "Saisissez une heure valide."
+            .EsES => "Introduce una hora válida."
+            .ItIT => "Inserisci un orario valido."
+            .NlNL => "Voer een geldige tijd in."
+            .PtBR => "Digite um horário válido."
         }
         .Outside => {
             let a = time_text(first,t.spec)
             let b = time_text(last,t.spec)
             match locale {
-                .EnUS => "Choose a time from ${a} to ${b}."
+                .EnUS | .EnGB => "Choose a time from ${a} to ${b}."
                 .DeDE => "Wähle eine Uhrzeit von ${a} bis ${b}."
                 .PlPL => "Wybierz godzinę od ${a} do ${b}."
+                .FrFR => "Choisissez une heure entre ${a} et ${b}."
+                .EsES => "Elige una hora entre ${a} y ${b}."
+                .ItIT => "Scegli un orario tra le ${a} e le ${b}."
+                .NlNL => "Kies een tijd van ${a} tot ${b}."
+                .PtBR => "Escolha um horário entre ${a} e ${b}."
             }
         }
         _ => ""

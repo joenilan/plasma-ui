@@ -12,6 +12,15 @@ pub struct LanguageDemo {
     app: u64 = 0
 }
 
+const LANGUAGES: [str;9] = ["English (US)","Deutsch","Polski","English (UK)","Français","Español","Italiano",
+    "Nederlands","Português (Brasil)"]
+
+fn LanguageDemo.locale(d: LanguageDemo) -> plasma.Locale {
+    match d.index {
+        1 => .DeDE, 2 => .PlPL, 3 => .EnGB, 4 => .FrFR, 5 => .EsES, 6 => .ItIT, 7 => .NlNL, 8 => .PtBR, _ => .EnUS
+    }
+}
+
 fn State.show_languages(mut s: State, active: bool) {
     if active == s.language.active { return }
     s.choosing = false
@@ -38,14 +47,21 @@ priv fn figure(mut v: ui.View<Msg>, id: str, title: str, value: str, caption: ui
 
 fn language_example(s: State, mut v: ui.View<Msg>, p: plasma.Palette) {
     let demo = s.language
-    let locale: plasma.Locale = match demo.index { 1 => plasma.Locale.DeDE, 2 => .PlPL, _ => .EnUS }
+    let locale = demo.locale()
     let words = locale.labels()
-    words.filter = match locale { .EnUS => "Search apps", .DeDE => "Apps suchen", .PlPL => "Szukaj aplikacji" }
-    let title = match locale { .EnUS => "Application", .DeDE => "Anwendung", .PlPL => "Aplikacja" }
+    words.filter = match locale {
+        .EnUS | .EnGB => "Search apps", .DeDE => "Apps suchen", .PlPL => "Szukaj aplikacji", .FrFR => "Chercher une app"
+        .EsES => "Buscar apps", .ItIT => "Cerca app", .NlNL => "Apps zoeken", .PtBR => "Buscar apps"
+    }
+    let title = match locale {
+        .EnUS | .EnGB => "Application", .DeDE => "Anwendung", .PlPL => "Aplikacja", .FrFR => "Application"
+        .EsES => "Aplicación", .ItIT => "Applicazione", .NlNL => "App", .PtBR => "Aplicativo"
+    }
     let forms = match locale {
-        .EnUS => plasma.Plurals { one: "app", other: "apps" }
+        .ItIT => plasma.Plurals { one: "app", other: "app" }
         .DeDE => plasma.Plurals { one: "App", other: "Apps" }
         .PlPL => plasma.Plurals { one: "aplikacja", few: "aplikacje", other: "aplikacji" }
+        _ => plasma.Plurals { one: "app", other: "apps" }
     }
     let count = if s.choosing { s.search.count(APPS.len()) } else { APPS.len() }
     let date = locale.date(std.time.Date { year: 2026, month: 12, day: 7 }) ?? ""
@@ -58,19 +74,32 @@ fn language_example(s: State, mut v: ui.View<Msg>, p: plasma.Palette) {
     let scope = plasma.direction_style(mut v,if demo.rtl { .RightToLeft } else { .LeftToRight })
     v.key(.Char { ch: 'l' },ui.Mods { cmd: true },.NextLanguage)
     v.row("tools",ui.Box { gap: m.gap, align: .Center }) { mut v =>
-        plasma.segments(mut v,"locale",["EN","DE","PL"],demo.index,p,{ i => .Language(i) })
         v.text("hint","Ctrl L",caption)
         v.space()
         plasma.toggle(mut v,"rtl","RTL",plasma.ToggleSpec { pressed: demo.rtl },p,.Mirror,"Right to left")
     }
+    let language = match locale {
+        .EnUS | .EnGB => "Language", .DeDE => "Sprache", .PlPL => "Język", .FrFR => "Langue"
+        .EsES | .PtBR => "Idioma", .ItIT => "Lingua", .NlNL => "Taal"
+    }
+    words.picker(mut v,"locale",language,LANGUAGES[demo.index%LANGUAGES.len()],demo.index,LANGUAGES.len(),p,{ i => .Language(i) })
     v.col("local",ui.Box { gap: m.gap, style: scope }) { mut v =>
         v.row("summary",ui.Box { gap: m.gap, pad: ui.Insets.xy(0.0,m.stack) }) { mut v =>
-            figure(mut v,"count",match locale { .EnUS => "Results", .DeDE => "Treffer", .PlPL => "Wyniki" },
+            figure(mut v,"count",match locale {
+                    .EnUS | .EnGB => "Results", .DeDE => "Treffer", .PlPL => "Wyniki", .FrFR => "Résultats"
+                    .EsES => "Resultados", .ItIT => "Risultati", .NlNL => "Resultaten", .PtBR => "Resultados"
+                },
                 locale.quantity(count,forms),caption,accent)
-            figure(mut v,"date",match locale { .EnUS => "Last scan", .DeDE => "Letzter Scan", .PlPL => "Skanowanie" },
+            figure(mut v,"date",match locale {
+                    .EnUS | .EnGB => "Last scan", .DeDE => "Letzter Scan", .PlPL => "Skanowanie", .FrFR => "Dernier scan"
+                    .EsES => "Último escaneo", .ItIT => "Ultima scansione", .NlNL => "Laatste scan", .PtBR => "Última busca"
+                },
                 date,caption,text)
             v.col("size",ui.Box { gap: 3.0, style: units }) { mut v =>
-                v.text("title",match locale { .EnUS => "Storage", .DeDE => "Speicher", .PlPL => "Rozmiar" },caption)
+                v.text("title",match locale {
+                    .EnUS | .EnGB => "Storage", .DeDE => "Speicher", .PlPL => "Rozmiar", .FrFR => "Stockage"
+                    .EsES => "Espacio", .ItIT => "Spazio", .NlNL => "Opslag", .PtBR => "Espaço"
+                },caption)
                 v.text("value",storage,text)
             }
         }

@@ -1,0 +1,46 @@
+namespace gallery
+
+fn calendar_step(mut w: ui.Scene<Msg>, mut s: State) {
+    let sh = ui.FakeShell {}
+    for _ in 0..4u64 {
+        let _ = w.step_with(s,mut sh,ui.OutlineText {},draw)
+        settle_more(mut s,mut w)
+    }
+}
+
+// Redraw an open Date Picker offscreen, for one date and then a range. This
+// excludes native input routing, readers and the GPU.
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        for pair in [false,true] {
+            let s = State {}
+            s.update(.Page(SLIDER))
+            s.more.active = true
+            s.more.page = .Dates
+            let w = ui.Scene.new<Msg>(820.0,486.0)
+            calendar_step(mut w,mut s)
+            let id = plasma.date_range_trigger(more_root().child("dates").child(if pair { "pair" } else { "single" }))
+            w.input_with(mut s,.Focus(id),draw,on)
+            w.input_with(mut s,.Key { key: .Enter },draw,on)
+            calendar_step(mut w,mut s)
+            if s.root.overlay_count() != 1 { return 2 }
+            let sh = ui.FakeShell {}
+            let count = 3000u64
+            let blocks = 0u64
+            let start = 0u64
+            for i in 0..(60+count) {
+                if i == 60 {
+                    blocks = std.perf.heap_allocs()
+                    start = std.perf.now_ns()
+                }
+                w.invalidate()
+                if w.step_with(s,mut sh,ui.OutlineText {},draw) is .Idle { return 3 }
+            }
+            let ns = (std.perf.now_ns()-start)/count
+            let calls = std.perf.heap_allocs()-blocks
+            std.sys.Stdio.eprintln("Calendar pair=${pair} updates=${count} allocs=${calls} ns/update=${ns}")
+            if calls != 0 { return 1 }
+        }
+    }
+    0
+}

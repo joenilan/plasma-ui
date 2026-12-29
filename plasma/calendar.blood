@@ -59,7 +59,8 @@ priv fn first_column(d: CalendarDay, locale: Locale) -> u64 {
     let y = d.year-1
     let days = 365*y+y/4-y/100+y/400
     for m in 1..d.month { days += month_days(d.year,m) }
-    (days + (if locale == .EnUS { 1u64 } else { 0u64 }))%7
+    // January 1 of year 1 was a Monday.
+    (days+1-locale.first_weekday())%7
 }
 
 @derive(Copy, Eq)
@@ -96,27 +97,21 @@ pub fn Calendar.selected(c: Calendar, d: CalendarDay) -> bool {
 
 pub fn calendar_day_id(owner: ui.Id, d: CalendarDay, locale: Locale) -> ui.Id {
     if !d.valid() { return owner }
-    owner.child("week${(first_column(d,locale)+d.day-1)/7}").child("day${d.day}").child("target")
+    owner.child("days").child("week${(first_column(d,locale)+d.day-1)/7}").child("day${d.day}").child("target")
 }
 
-priv fn month_label(locale: Locale, m: u64) -> str {
-    let en = ["January","February","March","April","May","June","July","August","September","October","November","December"]
-    let de = ["Januar","Februar","März","April","Mai","Juni","Juli","August","September","Oktober","November","Dezember"]
-    let pl = ["Styczeń","Luty","Marzec","Kwiecień","Maj","Czerwiec","Lipiec","Sierpień","Wrzesień","Październik","Listopad","Grudzień"]
-    match locale { .EnUS => en[m-1].clone(), .DeDE => de[m-1].clone(), .PlPL => pl[m-1].clone() }
-}
+// The optional Linux bridge reads a marked day button as a table cell.
+pub const MARK_DAY: u8 = 229u8
 
 pub fn calendar<Msg>(mut v: ui.View<Msg>, key: str, c: Calendar, locale: Locale, p: Palette, send: |CalendarEvent| -> Msg) {
     let d = c.cursor
     if !d.valid() { return }
     let skip = first_column(d,locale)
     let last = month_days(d.year,d.month)
-    let title = "${month_label(locale,d.month)} ${d.year}"
-    let labels = match locale {
-        .EnUS => ["Su","Mo","Tu","We","Th","Fr","Sa"]
-        .DeDE => ["Mo","Di","Mi","Do","Fr","Sa","So"]
-        .PlPL => ["Pn","Wt","Śr","Cz","Pt","So","Nd"]
-    }
+    let title = "${locale.month(d.month)} ${d.year}"
+    let first = locale.first_weekday()
+    let labels = weekday_marks(locale)
+    let names = weekday_names(locale)
     let height = p.metrics().control
     let head = type_style(mut v,p.tokens.type_scale.body,ui.FACE_SEMIBOLD,p.text)
     let label = type_style(mut v,p.tokens.type_scale.caption,ui.FACE_MEDIUM,p.muted)
@@ -124,47 +119,56 @@ pub fn calendar<Msg>(mut v: ui.View<Msg>, key: str, c: Calendar, locale: Locale,
         v.row("month",ui.Box { align: .Center }) { mut v =>
             let prev = d.month_step(false)
             let next = d.month_step(true)
-            button_with(mut v,"prev",if prev == d { "–" } else { month_label(locale,prev.month) },
+            button_with(mut v,"prev",if prev == d { "–" } else { locale.month(prev.month) },
                 ButtonSpec { disabled: prev == d },p,send(.Focus(prev)))
             v.space()
             v.text("title",title,head)
             v.describe_heading()
             v.space()
-            button_with(mut v,"next",if next == d { "–" } else { month_label(locale,next.month) },
+            button_with(mut v,"next",if next == d { "–" } else { locale.month(next.month) },
                 ButtonSpec { disabled: next == d },p,send(.Focus(next)))
         }
-        v.row("names",ui.Box { h: .Fixed(height) }) { mut v =>
-            for j in 0..7u64 {
-                v.row("col${j}",ui.Box { w: .Fill,justify: .Center,align: .Center }) { mut v =>
-                    v.text("name",labels[j],label)
+        v.col("days",ui.Box { gap: p.tokens.space.seam }) { mut v =>
+            mark_grid(mut v,MARK_TABLE,(skip+last+6)/7,7,1)
+            v.describe(0u8,title)
+            let owner = v.scope_id()
+            v.row("names",ui.Box { h: .Fixed(height) }) { mut v =>
+                for j in 0..7u64 {
+                    v.row("col${j}",ui.Box { w: .Fill,justify: .Center,align: .Center }) { mut v =>
+                        mark_header(mut v,j,owner)
+                        v.describe(0u8,names[(j+first)%7])
+                        v.text("name",labels[(j+first)%7],label)
+                    }
                 }
             }
-        }
-        for week in 0..((skip+last+6)/7) {
-            v.row("week${week}",ui.Box { h: .Fixed(height) }) { mut v =>
-                for col in 0..7u64 {
-                    let slot = week*7+col
-                    if slot < skip || slot >= skip+last { v.spacer("gap${col}",.Fill,.Fill); continue }
-                    let day = CalendarDay { day: slot-skip+1,..d }
-                    let active = c.selected(day)
-                    let style = v.style(ui.Style { bg: .Some(if active { p.selected_fill() } else { ink(p.surface) }),
-                        hover_bg: .Some(ink(p.hover)),border_w: p.tokens.interaction.stroke,border: .Some(ui.Color.clear()),
-                        pressed_border: .Some(ink(p.focus)),radius: p.tokens.corners.row,font: ui.Font.sized(0.0,0u8),
-                        color: .Some(ui.Color.clear()) })
-                    v.stack("day${day.day}",ui.Box { w: .Fill,h: .Fill }) { mut v =>
-                        v.button_box("target","${day.day} ${title}",.Fill,.Fill,style,send(.Pick(day)))
-                        v.describe(if active { ui.SELECTED | ui.SELECTABLE } else { ui.SELECTABLE },"")
-                        v.on_key(.Left,ui.Mods {},send(.Focus(by_days(day,1,v.rtl()))))
-                        v.on_key(.Right,ui.Mods {},send(.Focus(by_days(day,1,!v.rtl()))))
-                        v.on_key(.Up,ui.Mods {},send(.Focus(by_days(day,7,false))))
-                        v.on_key(.Down,ui.Mods {},send(.Focus(by_days(day,7,true))))
-                        v.on_key(.Home,ui.Mods {},send(.Focus(by_days(day,col,false))))
-                        v.on_key(.End,ui.Mods {},send(.Focus(by_days(day,6-col,true))))
-                        v.on_key(.PageUp,ui.Mods {},send(.Focus(day.month_step(false))))
-                        v.on_key(.PageDown,ui.Mods {},send(.Focus(day.month_step(true))))
-                        v.row("face",ui.Box { align: .Center,justify: .Center,h: .Fill }) { mut v =>
-                            v.decorative()
-                            v.text("number","${day.day}",if active { head } else { label })
+            for week in 0..((skip+last+6)/7) {
+                v.row("week${week}",ui.Box { h: .Fixed(height) }) { mut v =>
+                    mark_grid(mut v,MARK_TABLE_ROW,week)
+                    for col in 0..7u64 {
+                        let slot = week*7+col
+                        if slot < skip || slot >= skip+last { v.spacer("gap${col}",.Fill,.Fill); continue }
+                        let day = CalendarDay { day: slot-skip+1,..d }
+                        let active = c.selected(day)
+                        let style = v.style(ui.Style { bg: .Some(if active { p.selected_fill() } else { ink(p.surface) }),
+                            hover_bg: .Some(ink(p.hover)),border_w: p.tokens.interaction.stroke,border: .Some(ui.Color.clear()),
+                            pressed_border: .Some(ink(p.focus)),radius: p.tokens.corners.row,font: ui.Font.sized(0.0,0u8),
+                            color: .Some(ui.Color.clear()) })
+                        v.stack("day${day.day}",ui.Box { w: .Fill,h: .Fill }) { mut v =>
+                            v.button_box("target",locale.long_date(day) ?? "",.Fill,.Fill,style,send(.Pick(day)))
+                            mark_grid(mut v,MARK_DAY,week,col)
+                            v.describe(if active { ui.SELECTED | ui.SELECTABLE } else { ui.SELECTABLE },"")
+                            v.on_key(.Left,ui.Mods {},send(.Focus(by_days(day,1,v.rtl()))))
+                            v.on_key(.Right,ui.Mods {},send(.Focus(by_days(day,1,!v.rtl()))))
+                            v.on_key(.Up,ui.Mods {},send(.Focus(by_days(day,7,false))))
+                            v.on_key(.Down,ui.Mods {},send(.Focus(by_days(day,7,true))))
+                            v.on_key(.Home,ui.Mods {},send(.Focus(by_days(day,col,false))))
+                            v.on_key(.End,ui.Mods {},send(.Focus(by_days(day,6-col,true))))
+                            v.on_key(.PageUp,ui.Mods {},send(.Focus(day.month_step(false))))
+                            v.on_key(.PageDown,ui.Mods {},send(.Focus(day.month_step(true))))
+                            v.row("face",ui.Box { align: .Center,justify: .Center,h: .Fill }) { mut v =>
+                                v.decorative()
+                                v.text("number","${day.day}",if active { head } else { label })
+                            }
                         }
                     }
                 }

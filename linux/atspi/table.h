@@ -10,6 +10,14 @@ G_DEFINE_TYPE_WITH_CODE(PlasmaTable, plasma_table, plasma_node_get_type(),
                         G_IMPLEMENT_INTERFACE(ATK_TYPE_TABLE, table_iface))
 G_DEFINE_TYPE_WITH_CODE(PlasmaCell, plasma_cell, plasma_node_get_type(),
                         G_IMPLEMENT_INTERFACE(ATK_TYPE_TABLE_CELL, cell_iface))
+static void action_iface(AtkActionIface *iface);  // tree.h
+typedef struct { PlasmaCell parent; } PlasmaDay;
+typedef PlasmaCellClass PlasmaDayClass;
+G_DEFINE_TYPE_WITH_CODE(PlasmaDay, plasma_day, plasma_cell_get_type(),
+                        G_IMPLEMENT_INTERFACE(ATK_TYPE_ACTION, action_iface))
+static void plasma_day_init(PlasmaDay *node) { (void)node; }
+static void plasma_day_class_init(PlasmaDayClass *cls) { (void)cls; }
+
 static void plasma_table_init(PlasmaTable *node) { (void)node; }
 static void plasma_table_class_init(PlasmaTableClass *cls) { (void)cls; }
 static void plasma_cell_init(PlasmaCell *node) { (void)node; }
@@ -75,7 +83,9 @@ static gboolean table_row_selected(AtkTable *t, gint row) {
     return selected(table_find((PlasmaNode *)t, ATK_ROLE_TABLE_ROW, row, -1));
 }
 static gboolean table_selected(AtkTable *t, gint row, gint column) {
-    return table_index(t, row, column) >= 0 && table_row_selected(t, row);
+    if (table_index(t, row, column) < 0) return FALSE;
+    // A grid selects whole rows. A calendar selects days.
+    return table_row_selected(t, row) || selected(table_find((PlasmaNode *)t, ATK_ROLE_TABLE_CELL, row, column));
 }
 // Selected rows that are not drawn are absent from this list.
 static gint table_selected_rows(AtkTable *t, gint **out) {

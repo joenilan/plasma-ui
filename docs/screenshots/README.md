@@ -335,6 +335,7 @@ The [private reproduction](../text.md#reproduction) shows the stock Linux render
 | Polish, mirrored | [![Polish, mirrored, dark](localization/polish-rtl-dark.png)](localization/polish-rtl-dark.png) | [![Polish, mirrored, light](localization/polish-rtl-light.png)](localization/polish-rtl-light.png) |
 | Narrow, mirrored | [![Narrow, mirrored, dark](localization/narrow-rtl-dark.png)](localization/narrow-rtl-dark.png) | [![Narrow, mirrored, light](localization/narrow-rtl-light.png)](localization/narrow-rtl-light.png) |
 | Narrow, German | [![Narrow, German, dark](localization/narrow-ltr-dark.png)](localization/narrow-ltr-dark.png) | [![Narrow, German, light](localization/narrow-ltr-light.png)](localization/narrow-ltr-light.png) |
+| Narrow, French | [![Narrow, French, dark](localization/narrow-french-dark.png)](localization/narrow-french-dark.png) | [![Narrow, French, light](localization/narrow-french-light.png)](localization/narrow-french-light.png) |
 
 ## Direction
 

@@ -26,7 +26,8 @@ def verify(h, baseline=None):
 
             def names(*expected):
                 labels = [n.get_name() for n in h.tree(root)]
-                assert all(n in labels for n in expected),(expected,labels[-26:])
+                missing = [n for n in expected if n not in labels]
+                assert not missing,(missing,labels[60:120])
 
             def focus(label,role=Atspi.Role.PUSH_BUTTON):
                 found = [(n.get_name(),n.get_role()) for n in h.tree(root)
@@ -43,7 +44,7 @@ def verify(h, baseline=None):
                 names("Studio USB keyboard  /  event4")
             else:
                 click("Languages")
-                names("8 apps","12/07/2026","12,345.67 MB")
+                names("8 apps","12/07/2026","12.35 MB")
                 click("Studio Monitor")
                 focus("Search apps",Atspi.Role.ENTRY)
                 save("english")
@@ -52,11 +53,11 @@ def verify(h, baseline=None):
                 names("2 apps","Podcast Studio")
                 h.control("Ctrl+l")
                 focus("Apps suchen",Atspi.Role.ENTRY)
-                names("2 Apps","07.12.2026","12.345,67 MB","1–2 von 2")
+                names("2 Apps","07.12.2026","12,35 MB","1–2 von 2")
                 save("german")
                 h.control("Ctrl+l")
                 focus("Szukaj aplikacji",Atspi.Role.ENTRY)
-                names("2 aplikacje","12 345,67 MB","1–2 z 2")
+                names("2 aplikacje","12,35 MB","1–2 z 2")
                 h.control("Down")
                 focus("Studio Monitor")
                 h.control("Down")
@@ -78,16 +79,24 @@ def verify(h, baseline=None):
                 names("0 aplikacji","Brak wyników")
                 h.control("Escape")
                 focus("Podcast Studio")
-                click("PL")
-                h.control("Left")
-                focus("DE")
-                names("8 Apps","12.345,67 MB")
+                click("Wstecz")
+                focus("Zurück")
+                names("Deutsch")
+                names("8 Apps","12,35 MB")
                 click("Right to left")
                 click("Podcast Studio")
                 focus("Apps suchen",Atspi.Role.ENTRY)
                 save("narrow-ltr",True)
                 r = rect("Podcast Studio")
                 assert r.x>=0 and r.x+r.width<=480 and r.y+r.height<=448 and r.height>=24
+                h.control("Escape")
+                for _ in range(3):
+                    h.control("Ctrl+l")
+                names("Français","Décembre 2026")
+                names("8 apps","07/12/2026","12,35 Mo")
+                click("Podcast Studio")
+                focus("Chercher une app",Atspi.Role.ENTRY)
+                save("narrow-french",True)
                 h.drain(.6)
                 start = stats()
                 time.sleep(3)

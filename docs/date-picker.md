@@ -36,6 +36,6 @@ Read `start` and `end` with `date()`, and save only when `error()` is empty. The
 
 ## Limits
 
-Blood 0.0.25 has no calendar grid role, so days are buttons with full names such as “29 February 2024”. English, German and Polish are supported. In a narrow window the calendar can cover the fields above its button. `date_picker` stays available for one date with an inline calendar.
+Days have full names such as “February 29, 2024”. With the [Linux bridge](semantics.md#calendars) the month is a table with weekday headings. Other platforms get buttons, because Blood 0.0.26 has no calendar grid role. Every [regional profile](api.md#localization) is supported. In a narrow window the calendar can cover the fields above its button. `date_picker` stays available for one date with an inline calendar.
 
 [Tests](../examples/gallery/date_range_tests.blood) · [Window, speech and cost checks](picker-checks.md) · [Source](../plasma/date_range.blood)

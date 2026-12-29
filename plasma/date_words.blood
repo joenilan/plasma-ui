@@ -1,0 +1,167 @@
+namespace plasma
+
+// Month and weekday names match CLDR 48, as they read inside a sentence.
+// Titles raise the first letter. Weekdays start on Sunday in every table.
+priv const ENGLISH_MONTHS: [str;12] = ["January","February","March","April","May","June","July","August",
+    "September","October","November","December"]
+priv const ENGLISH_DAYS: [str;7] = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"]
+
+priv fn month_names(locale: Locale) -> [str;12] {
+    match locale {
+        .EnUS | .EnGB => ENGLISH_MONTHS
+        .DeDE => ["Januar","Februar","März","April","Mai","Juni","Juli","August","September","Oktober","November","Dezember"]
+        .PlPL => ["styczeń","luty","marzec","kwiecień","maj","czerwiec","lipiec","sierpień","wrzesień","październik","listopad","grudzień"]
+        .FrFR => ["janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre"]
+        .EsES => ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"]
+        .ItIT => ["gennaio","febbraio","marzo","aprile","maggio","giugno","luglio","agosto","settembre","ottobre","novembre","dicembre"]
+        .NlNL => ["januari","februari","maart","april","mei","juni","juli","augustus","september","oktober","november","december"]
+        .PtBR => ["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"]
+    }
+}
+
+fn weekday_names(locale: Locale) -> [str;7] {
+    match locale {
+        .EnUS | .EnGB => ENGLISH_DAYS
+        .DeDE => ["Sonntag","Montag","Dienstag","Mittwoch","Donnerstag","Freitag","Samstag"]
+        .PlPL => ["niedziela","poniedziałek","wtorek","środa","czwartek","piątek","sobota"]
+        .FrFR => ["dimanche","lundi","mardi","mercredi","jeudi","vendredi","samedi"]
+        .EsES => ["domingo","lunes","martes","miércoles","jueves","viernes","sábado"]
+        .ItIT => ["domenica","lunedì","martedì","mercoledì","giovedì","venerdì","sabato"]
+        .NlNL => ["zondag","maandag","dinsdag","woensdag","donderdag","vrijdag","zaterdag"]
+        .PtBR => ["domingo","segunda-feira","terça-feira","quarta-feira","quinta-feira","sexta-feira","sábado"]
+    }
+}
+
+// Two letters fit the narrowest column. Portuguese needs three to stay distinct.
+fn weekday_marks(locale: Locale) -> [str;7] {
+    match locale {
+        .EnUS | .EnGB => ["Su","Mo","Tu","We","Th","Fr","Sa"]
+        .DeDE => ["So","Mo","Di","Mi","Do","Fr","Sa"]
+        .PlPL => ["Nd","Pn","Wt","Śr","Cz","Pt","So"]
+        .FrFR => ["Di","Lu","Ma","Me","Je","Ve","Sa"]
+        .EsES => ["Do","Lu","Ma","Mi","Ju","Vi","Sá"]
+        .ItIT => ["Do","Lu","Ma","Me","Gi","Ve","Sa"]
+        .NlNL => ["Zo","Ma","Di","Wo","Do","Vr","Za"]
+        .PtBR => ["Dom","Seg","Ter","Qua","Qui","Sex","Sáb"]
+    }
+}
+
+/// The first column of a calendar. Sunday is 0 and Monday is 1.
+pub fn Locale.first_weekday(locale: Locale) -> u64 {
+    if locale is .EnUS | .PtBR { 0 } else { 1 }
+}
+
+/// A full month name with a capital, such as January. Months run from 1 to 12.
+pub fn Locale.month(locale: Locale, month: u64) -> str {
+    if month < 1 || month > 12 { return "" }
+    let name = month_names(locale)[month-1].clone()
+    let out = std.text.upper(name[0..1])
+    out.push(name[1..name.len])
+    move out
+}
+
+/// A full weekday name. Sunday is 0 and Saturday is 6.
+pub fn Locale.weekday(locale: Locale, day: u64) -> str {
+    if day > 6 { "" } else { weekday_names(locale)[day].clone() }
+}
+
+/// A date in words, such as February 29, 2024 or 29 février 2024.
+pub fn Locale.long_date(locale: Locale, d: CalendarDay) -> Option<str> {
+    if !d.valid() { return .None }
+    let name = month_names(locale)[d.month-1].clone()
+    .Some(match locale {
+        .EnUS => "${name} ${d.day}, ${d.year}"
+        .DeDE => "${d.day}. ${name} ${d.year}"
+        .EsES | .PtBR => "${d.day} de ${name} de ${d.year}"
+        .PlPL => {
+            // A day takes the genitive month.
+            let of = ["stycznia","lutego","marca","kwietnia","maja","czerwca","lipca","sierpnia","września",
+                "października","listopada","grudnia"]
+            "${d.day} ${of[d.month-1]} ${d.year}"
+        }
+        _ => "${d.day} ${name} ${d.year}"
+    })
+}
+
+// Wording for the date and time editors, borrowed for one redraw.
+struct DateWords {
+    parts: [str;3] = ["Day","Month","Year"]
+    first: [str;3] = ["Start day","Start month","Start year"]
+    last: [str;3] = ["End day","End month","End year"]
+    date: str = "Date"
+    start: str = "Start"
+    end: str = "End"
+    pick: str = "Pick date"
+    pick_range: str = "Pick range"
+    clear: str = "Clear date"
+    clear_range: str = "Clear range"
+    next: str = "Next month"
+    previous: str = "Previous month"
+    choose_end: str = "Choose end"
+    calendar: str = "Calendar"
+    invalid: str = "Invalid date"
+    enter: str = "Enter a valid date"
+    unavailable: str = "Date unavailable"
+    reversed: str = "End date is before start"
+    hour: str = "Hour"
+    minute: str = "Minute"
+}
+
+fn Locale.date_words(locale: Locale) -> DateWords {
+    match locale {
+        .EnUS | .EnGB => DateWords {}
+        .DeDE => DateWords {
+            parts: ["Tag","Monat","Jahr"], first: ["Starttag","Startmonat","Startjahr"], last: ["Endtag","Endmonat","Endjahr"],
+            date: "Datum", start: "Beginn", end: "Ende", pick: "Datum wählen", pick_range: "Zeitraum",
+            clear: "Datum löschen", clear_range: "Zeitraum löschen", next: "Nächster Monat", previous: "Voriger Monat",
+            choose_end: "Ende wählen", calendar: "Kalender", invalid: "Ungültiges Datum", enter: "Datum prüfen",
+            unavailable: "Datum nicht verfügbar", reversed: "Ende liegt vor Beginn", hour: "Stunde", minute: "Minute"
+        }
+        .PlPL => DateWords {
+            parts: ["Dzień","Miesiąc","Rok"], first: ["Dzień początku","Miesiąc początku","Rok początku"],
+            last: ["Dzień końca","Miesiąc końca","Rok końca"],
+            date: "Data", start: "Od", end: "Do", pick: "Wybierz datę", pick_range: "Wybierz okres",
+            clear: "Wyczyść datę", clear_range: "Wyczyść okres", next: "Następny miesiąc", previous: "Poprzedni miesiąc",
+            choose_end: "Wybierz koniec", calendar: "Kalendarz", invalid: "Nieprawidłowa data", enter: "Sprawdź datę",
+            unavailable: "Data niedostępna", reversed: "Koniec przed początkiem", hour: "Godzina", minute: "Minuta"
+        }
+        .FrFR => DateWords {
+            parts: ["Jour","Mois","Année"], first: ["Jour de début","Mois de début","Année de début"],
+            last: ["Jour de fin","Mois de fin","Année de fin"],
+            date: "Date", start: "Début", end: "Fin", pick: "Choisir la date", pick_range: "Période",
+            clear: "Effacer la date", clear_range: "Effacer la période", next: "Mois suivant", previous: "Mois précédent",
+            choose_end: "Choisir la fin", calendar: "Calendrier", invalid: "Date non valide", enter: "Saisissez une date valide",
+            unavailable: "Date indisponible", reversed: "La fin précède le début", hour: "Heure", minute: "Minute"
+        }
+        .EsES => DateWords {
+            parts: ["Día","Mes","Año"], first: ["Día de inicio","Mes de inicio","Año de inicio"],
+            last: ["Día de fin","Mes de fin","Año de fin"],
+            date: "Fecha", start: "Inicio", end: "Fin", pick: "Elegir fecha", pick_range: "Elegir período",
+            clear: "Borrar fecha", clear_range: "Borrar período", next: "Mes siguiente", previous: "Mes anterior",
+            choose_end: "Elegir el final", calendar: "Calendario", invalid: "Fecha no válida", enter: "Introduce una fecha válida",
+            unavailable: "Fecha no disponible", reversed: "El final es anterior al inicio", hour: "Hora", minute: "Minuto"
+        }
+        .ItIT => DateWords {
+            parts: ["Giorno","Mese","Anno"], first: ["Giorno iniziale","Mese iniziale","Anno iniziale"],
+            last: ["Giorno finale","Mese finale","Anno finale"],
+            date: "Data", start: "Inizio", end: "Fine", pick: "Scegli data", pick_range: "Scegli periodo",
+            clear: "Cancella data", clear_range: "Cancella periodo", next: "Mese successivo", previous: "Mese precedente",
+            choose_end: "Scegli la fine", calendar: "Calendario", invalid: "Data non valida", enter: "Inserisci una data valida",
+            unavailable: "Data non disponibile", reversed: "La fine precede l'inizio", hour: "Ora", minute: "Minuto"
+        }
+        .NlNL => DateWords {
+            parts: ["Dag","Maand","Jaar"], first: ["Begindag","Beginmaand","Beginjaar"], last: ["Einddag","Eindmaand","Eindjaar"],
+            date: "Datum", start: "Begin", end: "Einde", pick: "Datum kiezen", pick_range: "Periode kiezen",
+            clear: "Datum wissen", clear_range: "Periode wissen", next: "Volgende maand", previous: "Vorige maand",
+            choose_end: "Kies einde", calendar: "Kalender", invalid: "Ongeldige datum", enter: "Voer een geldige datum in",
+            unavailable: "Datum niet beschikbaar", reversed: "Einde ligt voor begin", hour: "Uur", minute: "Minuut"
+        }
+        .PtBR => DateWords {
+            parts: ["Dia","Mês","Ano"], first: ["Dia inicial","Mês inicial","Ano inicial"], last: ["Dia final","Mês final","Ano final"],
+            date: "Data", start: "Início", end: "Fim", pick: "Escolher data", pick_range: "Escolher período",
+            clear: "Limpar data", clear_range: "Limpar período", next: "Próximo mês", previous: "Mês anterior",
+            choose_end: "Escolha o fim", calendar: "Calendário", invalid: "Data inválida", enter: "Digite uma data válida",
+            unavailable: "Data indisponível", reversed: "O fim é anterior ao início", hour: "Hora", minute: "Minuto"
+        }
+    }
+}

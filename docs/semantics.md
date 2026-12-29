@@ -41,6 +41,14 @@ The [release probe](../scripts/native/tabs.blood) opened a different tab 3,000 t
 
  Other platforms still get buttons, switches and radios in a named group.
 
+### Calendars
+
+`calendar` and `DateRange` reach Linux screen readers as a table named after the month. Weekday headings are column headers with full names. Each day is a cell with its full date that can be pressed and selected, and an unavailable day is disabled. The table itself takes no focus, because the days do. Other platforms get buttons with the same names.
+
+**Measured on Linux on 2026-12-29 with Blood 0.0.26.** The [adapter tests](../scripts/native/atspi/entry_test.c) cover roles, positions, headings, selection, unavailable days and removal. The [Date Picker windows](../scripts/native/theme/more.py) passed in dark, light and high contrast at both densities and two sizes. Orca read “February 2024. Table with 5 rows 7 columns” on opening, then “Wednesday column header, February 28, 2024” after Left.
+
+**Measured on the same machine, headless release build, three alternating runs of 3,000 redraws each.** The [probe](../scripts/native/calendar.blood) redraws the Date Picker page with its calendar open. A redraw took 164,247–176,081 ns, against 157,188–173,325 ns before, with no allocations. Most of the two ranges overlap, so any difference is small. On the Languages page, which shows a calendar and now a language stepper, the median edit took 2–9% longer (four alternating runs, 165,937–197,794 ns against 154,828–188,790 ns) with the same five allocations. The release gallery is 3,615,264 bytes, against 3,574,304 before, a growth of 40 KiB that includes six languages.
+
 ### External checks
 
 The [platform suite](../scripts/native/atspi/platform_checks.py) restricts service activation to a private session, starts test-owned services and closes the processes after each run. All results below use a release build. Desktop services and the user's settings were outside the test.

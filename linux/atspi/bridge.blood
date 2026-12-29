@@ -119,6 +119,9 @@ priv const TAB_PANEL: u8 = 232u8
 priv const MENU: u8 = 231u8
 priv const MENU_ITEM: u8 = 230u8
 
+// This matches plasma/calendar.blood.
+priv const DAY: u8 = 229u8
+
 // Marks on a plain container: table parts, a tab list, a tab panel or a menu.
 priv fn box_mark(extra: u8) -> bool { extra >= MENU && extra <= TABLE }
 
@@ -137,7 +140,7 @@ fn sync_marks(a: ui.engine.Access, d: ui.engine.Decl, mut saved: Vec<SemanticMar
         let progress = m.extra == ui.engine.MARK_RANGE && progress_node(d,m.node.to_u64())
         let part = box_mark(m.extra)
         if !progress && !part && m.extra != ui.engine.MARK_SLIDER &&
-            m.extra != LABEL_FOR && m.extra != FIELD_STATE && m.extra != NUMBER { continue }
+            m.extra != LABEL_FOR && m.extra != FIELD_STATE && m.extra != NUMBER && m.extra != DAY { continue }
         let id = d.id[m.node.to_u64()]
         let .Some(node) = a.node(id) else { continue }
         if part {
@@ -201,8 +204,8 @@ priv fn identify_control(d: ui.engine.Decl, mut node: ui.engine.A11yNode, mut cu
             node.pos_in_set = m.aux0
             node.set_size = m.aux1
             node.pad = m.aux2
-            // A Data Grid header and a menu carry their titles as values.
-            if (m.extra == TABLE_HEADER || m.extra == MENU) && node.label_len == 0 {
+            // A Data Grid header, a calendar and a menu carry their titles as values.
+            if (m.extra == TABLE_HEADER || m.extra == TABLE || m.extra == MENU) && node.label_len == 0 {
                 node.label_at = node.value_at
                 node.label_len = node.value_len
                 node.value_len = 0u32
@@ -221,6 +224,12 @@ priv fn identify_control(d: ui.engine.Decl, mut node: ui.engine.A11yNode, mut cu
             return
         }
         if choice { continue }
+        if !image && m.extra == DAY {
+            node.role = DAY
+            node.pos_in_set = m.aux0
+            node.set_size = m.aux1
+            return
+        }
         if image && (m.extra == HORIZONTAL_RULE || m.extra == VERTICAL_RULE) {
             node.role = SEPARATOR_ROLE
             node.pad = if m.extra == VERTICAL_RULE { 1u32 } else { 0u32 }

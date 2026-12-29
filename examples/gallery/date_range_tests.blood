@@ -76,7 +76,7 @@ test "date popup focuses leap day, skips Sunday and returns to its opener" {
         assert w.focused() == leap
         assert w.a11y.node(id) is .Some(n) && (n.flags & ui.EXPANDED) != 0
         assert w.a11y.node(leap) is .Some(n) && n.role is .Button && (n.flags & ui.SELECTED) != 0
-        assert std.text.contains(w.a11y.speak(leap),"29 February 2024")
+        assert std.text.contains(w.a11y.speak(leap),"February 29, 2024")
         let sunday = a.demo.single.day_id(pop,feb(25))
         assert w.a11y.node(sunday) is .Some(n) && (n.flags & ui.DISABLED) != 0
         dates_input(mut w,mut a,.Focus(sunday))
@@ -200,10 +200,10 @@ test "date rules handle invalid bounds, weekdays and locale order" {
         let month = w.rect_of(row.child("m")) ?? ui.Rect.zero()
         assert (day.x > month.x) == (locale == .EnUS)
         dates_press(mut w,mut a,opener(false),true)
-        let first = gallery.date_popup(dates_parent(),false).panel().child("names").child("column").index(0).child("name")
-        let weekday = match locale { .EnUS => "Su", .DeDE => "Mo", .PlPL => "Pn" }
+        let first = gallery.date_popup(dates_parent(),false).panel().child("days").child("names").child("column").index(0).child("name")
+        let weekday = match locale { .DeDE => "Mo", .PlPL => "Pn", _ => "Su" }
         assert std.text.contains(w.a11y.speak(first),weekday)
-        let title = match locale { .EnUS => "February", .DeDE => "Februar", .PlPL => "Luty" }
+        let title = match locale { .DeDE => "29. Februar 2024", .PlPL => "29 lutego 2024", _ => "February 29, 2024" }
         assert std.text.contains(w.a11y.speak(w.focused()),title)
     }
 }
@@ -244,5 +244,23 @@ test "date editors and open preview allocate nothing on 100 warm redraws" {
         let before = std.perf.heap_allocs()
         for _ in 0..100 { w.invalidate(); dates_step(mut w,mut a) }
         assert std.perf.heap_allocs() == before
+    }
+}
+
+test "date editors fit 270 points in every language" {
+    for locale in [plasma.Locale.EnGB,.DeDE,.PlPL,.FrFR,.EsES,.ItIT,.NlNL,.PtBR] {
+        for pair in [false,true] {
+            let a = DatePage {}
+            a.demo.single = plasma.DateRange.new(feb(29),false,locale)
+            a.demo.pair = plasma.DateRange.new(feb(29),true,locale)
+            let w = ui.Scene.new<DatePageMsg>(270.0,400.0)
+            dates_step(mut w,mut a)
+            dates_press(mut w,mut a,opener(pair),true)
+            assert a.root.overlay_count() == 1
+            for i in 0..w.slab.v.decl.len() {
+                let r = w.rect_of(w.slab.v.decl.id[i]) ?? ui.Rect.new(-1.0,-1.0,0.0,0.0)
+                assert r.x >= 0.0 && r.right() <= 270.0 && r.y >= 0.0 && r.bottom() <= 400.0
+            }
+        }
     }
 }

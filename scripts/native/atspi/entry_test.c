@@ -178,6 +178,44 @@ static void table_checks(Tree *a) {
     g_object_unref(node);
 }
 
+// A calendar table with one week, a chosen day and an unavailable day.
+static void day_checks(Tree *a) {
+    const uint8_t text[] = "February 2024SundayFebruary 25, 2024February 26, 2024";
+    const uint64_t days = 0x700000050ull;
+    UiA11yNode n[] = {
+        {.id=days, .role=PLASMA_TABLE, .label_len=13, .pos_in_set=5, .set_size=7, .pad=1},
+        {.id=81, .parent=days, .role=PLASMA_TABLE_HEADER, .label_at=13, .label_len=6, .pos_in_set=0, .set_size=0x50, .pad=7},
+        {.id=82, .parent=days, .role=PLASMA_TABLE_ROW, .pos_in_set=4},
+        {.id=83, .parent=82, .role=PLASMA_DAY, .pos_in_set=4, .set_size=0, .label_at=19, .label_len=17,
+            .flags=UI_A11Y_FLAG_SELECTABLE | UI_A11Y_FLAG_SELECTED},
+        {.id=84, .parent=82, .role=PLASMA_DAY, .pos_in_set=4, .set_size=1, .label_at=36, .label_len=17,
+            .flags=UI_A11Y_FLAG_DISABLED}};
+    assert(update_tree(a, n, 5, NULL, 0, text, sizeof(text)-1, 83, true));
+    PlasmaNode *table = g_hash_table_lookup(a->nodes, &n[0].id);
+    AtkTable *t = ATK_TABLE(table);
+    assert(!strcmp(atk_object_get_name(ATK_OBJECT(table)), "February 2024"));
+    // Days take focus. Their table does not.
+    assert(!atk_state_set_contains_state(table->states, ATK_STATE_FOCUSABLE));
+    assert(atk_table_get_n_rows(t) == 5 && atk_table_get_n_columns(t) == 7);
+    AtkObject *day = atk_table_ref_at(t, 4, 0), *off = atk_table_ref_at(t, 4, 1);
+    assert(atk_object_get_role(day) == ATK_ROLE_TABLE_CELL && !strcmp(atk_object_get_name(day), "February 25, 2024"));
+    assert(atk_state_set_contains_state(((PlasmaNode *)day)->states, ATK_STATE_FOCUSABLE));
+    assert(ATK_IS_ACTION(day) && atk_action_get_n_actions(ATK_ACTION(day)) == 1);
+    assert(!atk_action_get_n_actions(ATK_ACTION(off)));
+    gint row = 0, column = 0;
+    assert(atk_table_cell_get_position(ATK_TABLE_CELL(off), &row, &column) && row == 4 && column == 1);
+    GPtrArray *headers = atk_table_cell_get_column_header_cells(ATK_TABLE_CELL(day));
+    assert(headers->len == 1 && !strcmp(atk_object_get_name(headers->pdata[0]), "Sunday"));
+    g_ptr_array_unref(headers);
+    // The chosen day is selected without selecting its week.
+    assert(atk_table_is_selected(t, 4, 0) && !atk_table_is_selected(t, 4, 1) && !atk_table_is_row_selected(t, 4));
+    uint64_t gone[] = {days, 81, 82, 83, 84};
+    assert(update_tree(a, NULL, 0, gone, 5, NULL, 0, 0, true));
+    assert(!atk_action_get_n_actions(ATK_ACTION(day)));
+    g_object_unref(day);
+    g_object_unref(off);
+}
+
 // A vertical list of two tabs, each in its own wrapper, beside the panel.
 static void tab_checks(Tree *a) {
     const uint8_t text[] = "OneTwo";
@@ -432,6 +470,7 @@ int main(void) {
     spin_checks(&app);
     masked_checks(&app);
     table_checks(&app);
+    day_checks(&app);
     tab_checks(&app);
     menu_checks(&app);
     description_checks(&app);

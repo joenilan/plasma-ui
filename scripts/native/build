@@ -22,7 +22,7 @@ case "$1" in
     drag)
         (cd "$stage"; blood --db "$PWD/.blood" lint drag; blood --db "$PWD/.blood" test drag --release --show-output)
         ;;
-    session|focus|management|tabs|menus|slot|portal|layer|stack|placement|popup|popover|dialog|alert|toasts|actions|choices|media|labels|content|loading|inputs|number|otp|password|reader|history|ime|clipboard|share|more|keyboard|semantics|slider|theme|density|direction|picker|localization|typebench|transitions|resize)
+    session|focus|management|tabs|menus|slot|portal|layer|stack|placement|popup|popover|dialog|alert|toasts|actions|choices|media|labels|content|loading|inputs|number|otp|password|reader|history|ime|clipboard|share|more|keyboard|semantics|slider|theme|density|direction|picker|calendar|localization|typebench|transitions|resize)
         # These headless probes replace the program root. The window tests
         # target the original entry and are linted and run by the normal suite.
         entry=gallery

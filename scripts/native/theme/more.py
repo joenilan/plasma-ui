@@ -865,35 +865,40 @@ def say_combobox(p, say):
 
 
 def date_picker(p, capture):
-    entry = Atspi.Role.ENTRY
+    entry, day = Atspi.Role.ENTRY, Atspi.Role.TABLE_CELL
     capture('set')
     p.click('Pick range')
-    p.focused('20 February 2024')
-    assert not p.has('25 February 2024', Atspi.StateType.ENABLED)
+    p.focused('February 20, 2024', day)
+    assert not p.has('February 25, 2024', Atspi.StateType.ENABLED, day)
+    table = p.at('February 2024', Atspi.Role.TABLE)
+    assert Atspi.Table.get_n_rows(table) == 5 and Atspi.Table.get_n_columns(table) == 7
+    cell = Atspi.Table.get_accessible_at(table, 3, 2)
+    assert cell.get_name() == 'February 20, 2024' and cell.get_n_actions() == 1
+    assert Atspi.Table.get_column_header(table, 2).get_name() == 'Tuesday'
     p.h.control('Right')
-    p.focused('21 February 2024')
+    p.focused('February 21, 2024', day)
     p.h.control('Return')
     for _ in range(2):
         p.h.control('Down')
-    p.focused('6 March 2024')
+    p.focused('March 6, 2024', day)
     capture('range')
     p.h.control('Escape')
     p.focused('Pick range')
     assert Atspi.Text.get_text(p.at('Start day', entry), 0, -1) == '20'
     p.h.control('Return')
-    p.focused('20 February 2024')
+    p.focused('February 20, 2024', day)
     p.click('Next month')
-    p.at('20 March 2024')
+    p.at('March 20, 2024', day)
     p.click('Previous month')
-    p.click('12 February 2024')
-    p.click('16 February 2024')
+    p.click('February 12, 2024', day)
+    p.click('February 16, 2024', day)
     p.focused('Pick range')
     assert Atspi.Text.get_text(p.at('Start day', entry), 0, -1) == '12'
     assert Atspi.Text.get_text(p.at('End day', entry), 0, -1) == '16'
     p.click('Last 7 days')
     p.h.until(lambda: Atspi.Text.get_text(p.at('Start day', entry), 0, -1) == '23', 'preset')
     p.click('Pick date')
-    p.focused('29 February 2024')
+    p.focused('February 29, 2024', day)
     capture('day')
     p.h.control('Escape')
     p.click('Clear date')
@@ -903,8 +908,9 @@ def date_picker(p, capture):
 def say_date_picker(p, say):
     assert Atspi.Component.grab_focus(p.at('Pick date'))
     assert 'pick date' in say('trigger')
-    assert '29 february 2024' in say('open', 'Return')
-    assert '28 february 2024' in say('day', 'Left')
+    heard = say('open', 'Return')
+    assert 'february 29, 2024' in heard and 'table' in heard, heard
+    assert 'february 28, 2024' in say('day', 'Left')
     say('close', 'Escape')
 
 

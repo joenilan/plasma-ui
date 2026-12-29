@@ -104,22 +104,19 @@ priv fn segment_input<Msg>(mut v: ui.View<Msg>, key: str, label: str, value: str
 pub fn date_picker<Msg>(mut v: ui.View<Msg>, key: str, f: DateFields, locale: Locale, p: Palette,
     send: |move DateEdit| -> Msg) {
     let us = locale == .EnUS
-    let de = locale == .DeDE
-    let day = if us { "Day" } else if de { "Tag" } else { "Dzień" }
-    let month = if us { "Month" } else if de { "Monat" } else { "Miesiąc" }
-    let year = if us { "Year" } else if de { "Jahr" } else { "Rok" }
+    let words = locale.date_words()
     v.col(key,ui.Box { gap: p.tokens.space.tight }) { mut v =>
         v.row("date",ui.Box { gap: p.tokens.space.seam }) { mut v =>
-            if us { segment_input(mut v,"m",month,f.month,.Month,p,send) }
-            segment_input(mut v,"d",day,f.day,.Day,p,send)
-            if !us { segment_input(mut v,"m",month,f.month,.Month,p,send) }
-            segment_input(mut v,"y",year,f.year,.Year,p,send)
-            button(mut v,"toggle",if us { "Calendar" } else if de { "Kalender" } else { "Kalendarz" },.Normal,p,send(.Toggle))
+            if us { segment_input(mut v,"m",words.parts[1],f.month,.Month,p,send) }
+            segment_input(mut v,"d",words.parts[0],f.day,.Day,p,send)
+            if !us { segment_input(mut v,"m",words.parts[1],f.month,.Month,p,send) }
+            segment_input(mut v,"y",words.parts[2],f.year,.Year,p,send)
+            button(mut v,"toggle",words.calendar,.Normal,p,send(.Toggle))
             if f.open { v.describe(ui.EXPANDED,"") }
         }
         if f.date() is .None {
             let warn = type_style(mut v,p.tokens.type_scale.caption,ui.FACE_MEDIUM,p.warning)
-            v.text("invalid",if us { "Invalid date" } else if de { "Ungültiges Datum" } else { "Nieprawidłowa data" },warn)
+            v.text("invalid",words.invalid,warn)
         }
         if f.open {
             v.key(.Escape,ui.Mods {},send(.Toggle))
@@ -130,13 +127,12 @@ pub fn date_picker<Msg>(mut v: ui.View<Msg>, key: str, f: DateFields, locale: Lo
 
 pub fn time_field<Msg>(mut v: ui.View<Msg>, key: str, f: DateFields, locale: Locale, p: Palette,
     send: |move DateEdit| -> Msg) {
-    let us = locale == .EnUS
-    let de = locale == .DeDE
+    let words = locale.date_words()
     let text = type_style(mut v,p.tokens.type_scale.body,ui.FACE_MEDIUM,p.text)
     v.row(key,ui.Box { gap: p.tokens.space.tight,align: .Center }) { mut v =>
-        segment_input(mut v,"h",if us { "Hour" } else if de { "Stunde" } else { "Godzina" },f.hour,.Hour,p,send)
+        segment_input(mut v,"h",words.hour,f.hour,.Hour,p,send)
         v.text("colon",":",text)
-        segment_input(mut v,"min",if us { "Minute" } else if de { "Minute" } else { "Minuta" },f.minute,.Minute,p,send)
+        segment_input(mut v,"min",words.minute,f.minute,.Minute,p,send)
         if f.minutes() is .None { v.text("invalid","00:00 – 23:59",text) }
     }
 }

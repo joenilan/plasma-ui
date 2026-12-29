@@ -53,9 +53,11 @@ static bool pressable(AtkRole role) {
         role == ATK_ROLE_MENU_ITEM || role == ATK_ROLE_CHECK_MENU_ITEM || role == ATK_ROLE_RADIO_MENU_ITEM;
 }
 
+// A calendar day is a table cell that can be pressed.
 static gint action_count(AtkAction *action) {
     PlasmaNode *n = (PlasmaNode *)action;
-    return n->host && n->id && pressable(atk_object_get_role(ATK_OBJECT(n))) &&
+    return n->host && n->id && (pressable(atk_object_get_role(ATK_OBJECT(n))) ||
+         G_TYPE_CHECK_INSTANCE_TYPE(n, plasma_day_get_type())) &&
         atk_state_set_contains_state(n->states, ATK_STATE_ENABLED) &&
         !atk_state_set_contains_state(n->states, ATK_STATE_DEFUNCT);
 }
@@ -248,6 +250,7 @@ static void state(PlasmaNode *node, AtkStateType key, bool active) {
 #define PLASMA_TAB_LIST 233u
 #define PLASMA_TAB_PANEL 232u
 #define PLASMA_MENU 231u
+#define PLASMA_DAY 229u
 #define PLASMA_MENU_ITEM 230u  // pad: 1 submenu, 2 check, 3 radio
 static AtkRole role(uint8_t kind) {
     switch (kind) {
@@ -259,6 +262,7 @@ static AtkRole role(uint8_t kind) {
         case PLASMA_TABLE: return ATK_ROLE_TABLE;
         case PLASMA_TABLE_HEADER: return ATK_ROLE_TABLE_COLUMN_HEADER;
         case PLASMA_TABLE_ROW: return ATK_ROLE_TABLE_ROW;
+        case PLASMA_DAY:
         case PLASMA_TABLE_CELL: return ATK_ROLE_TABLE_CELL;
         // A Blood grid has no row or column counts to answer table queries.
         case UI_A11Y_ROLE_GRID: return ATK_ROLE_PANEL;
@@ -445,7 +449,8 @@ static bool update_tree(Tree *a, const UiA11yNode *nodes, uint64_t count,
         PlasmaNode *node = g_hash_table_lookup(a->nodes, &n->id);
         guint slot = G_MAXUINT;
         // Unknown progress exposes no Value interface or fabricated range.
-        GType type = n->role == PLASMA_PROGRESS_ROLE ? plasma_slider_get_type() : node_type(node_role(n));
+        GType type = n->role == PLASMA_PROGRESS_ROLE ? plasma_slider_get_type() :
+            n->role == PLASMA_DAY ? plasma_day_get_type() : node_type(node_role(n));
         if (node && G_OBJECT_TYPE(node) != type) {
             g_ptr_array_find(a->order, node, &slot);
             retire_node(a, node);
@@ -467,7 +472,7 @@ static bool update_tree(Tree *a, const UiA11yNode *nodes, uint64_t count,
         node->label_for = n->role == PLASMA_LABEL_FOR ? related : 0;
         node->panel_of = n->role == PLASMA_TAB_PANEL ? related : 0;
         node->described_by = field ? related : (a->notes ? a->notes[i] : 0);
-        const bool table = n->role >= PLASMA_TABLE_CELL && n->role <= PLASMA_TABLE;
+        const bool table = n->role == PLASMA_DAY || (n->role >= PLASMA_TABLE_CELL && n->role <= PLASMA_TABLE);
         const bool header = n->role == PLASMA_TABLE_HEADER;
         node->row = table && !header ? MIN(n->pos_in_set, (uint32_t)G_MAXINT) : 0;
         node->column = header ? n->pos_in_set : table ? MIN(n->set_size, (uint32_t)G_MAXINT) : 0;
@@ -516,7 +521,7 @@ static bool update_tree(Tree *a, const UiA11yNode *nodes, uint64_t count,
         // A chart is an image with a selected sample that the arrow keys change.
         const bool plot = n->role == UI_A11Y_ROLE_IMAGE && (n->flags & UI_A11Y_FLAG_SELECTABLE);
         state(node, ATK_STATE_FOCUSABLE, enabled && (ATK_IS_ACTION(node) || ATK_IS_TEXT(node) || n->role == PLASMA_SLIDER_ROLE || plot ||
-              (n->role == PLASMA_TABLE && node->row)));
+              (n->role == PLASMA_TABLE && node->row && !n->pad)));
         state(node, ATK_STATE_VISITED, n->role == PLASMA_LINK_ROLE && n->pad == 1u);
         state(node, ATK_STATE_HORIZONTAL, (n->role == PLASMA_SEPARATOR_ROLE && n->pad == 0u) ||
               (n->role == PLASMA_TAB_LIST && n->pos_in_set == 0u));

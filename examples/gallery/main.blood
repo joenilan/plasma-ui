@@ -101,7 +101,7 @@ pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
         let focus = request is .Toggle | .Choose(_)
         s.fields.edit(request.clone())
         if focus {
-            let locale: plasma.Locale = match s.language.index { 1 => plasma.Locale.DeDE, 2 => .PlPL, _ => .EnUS }
+            let locale = s.language.locale()
             let id = sample_id(7).child("local").child("picker")
             if s.fields.open { cmds.focus(plasma.calendar_day_id(id.child("grid"),s.fields.grid.cursor,locale)) }
             else { cmds.focus(id.child("date").child("toggle")) }
@@ -111,7 +111,7 @@ pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
     if msg is .Calendar(e) {
         if s.page == 7 && s.language.active {
             s.dates.apply(e)
-            let locale: plasma.Locale = match s.language.index { 1 => plasma.Locale.DeDE, 2 => .PlPL, _ => .EnUS }
+            let locale = s.language.locale()
             cmds.focus(plasma.calendar_day_id(sample_id(7).child("local").child("dates"),s.dates.cursor,locale))
         }
         return move cmds
@@ -137,9 +137,6 @@ pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
     }
     if msg is .TextSize(i) && s.typography.open && i < 3 {
         cmds.focus(plasma.segment_id(sample_id(5).child("type").child("tools").child("size"),i))
-    }
-    if msg is .Language(i) && s.language.active && i < 3 {
-        cmds.focus(plasma.segment_id(sample_id(7).child("tools").child("locale"),i))
     }
     if msg is .Select(event) {
         let id = s.picker_id()

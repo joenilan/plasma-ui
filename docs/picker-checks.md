@@ -18,7 +18,7 @@ The first narrow run found a gallery fault. Tab and a screen reader could not re
 | --- | --- |
 | Select | “Speakers, Desk button. 1 of 6.” “Headphones, Desk button. 3 of 6.” |
 | Combobox | “Loading results” “Results, Drums, not selected, 3 of 4” “Drums selected” |
-| Date Picker | “29 February 2024 button.” |
+| Date Picker | “February 2024, table with 5 rows 7 columns” “Wednesday column header, February 28, 2024” (updated 2026-12-29) |
 | Time Field | “Reminder, hour entry.” “Reminder, second entry.” |
 | Chart | “Daily levels image Tue, Input 42 dB, Output 24 dB, 2 of 7” “Wed, Input 36 dB, Output 28 dB” |
 

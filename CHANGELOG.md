@@ -10,7 +10,8 @@ This is a short record of changes that affect Blood applications. The [activity 
 - [Menus](docs/api.md#menu) open from a button, a split button or a right click, on a page or inside a dialog. Linux screen readers get native menu roles.
 - [Command palette](docs/api.md#command-palette) that finds an action by any word of its name.
 - [Table and Data Table](docs/api.md#table) with keyboard cells, sorting and a scrolling window of rows.
-- [Calendar, Date Picker, Time Field and inline editing](docs/api.md#calendar).
+- [Calendar, Date Picker, Time Field and inline editing](docs/api.md#calendar). Linux screen readers get the calendar as a table of days.
+- [UK English, French, Spanish, Italian, Dutch and Brazilian Portuguese](docs/api.md#localization), beside US English, German and Polish.
 - [Input OTP](docs/otp.md) for one-time codes, with paste, slot movement and masking.
 - [Password Toggle Field](docs/password.md) that keeps the caret and undo history when shown or hidden, and keeps a hidden password off the clipboard.
 - [Text Selection](docs/text-selection.md) for read-only text, by pointer or keyboard, across paragraphs.
@@ -68,6 +69,7 @@ This is a short record of changes that affect Blood applications. The [activity 
 - The package reports 0.2.0. The [starter](docs/getting-started.md) follows a branch. Keep the resolved revision in your lockfile when comparing builds.
 - Blood 0.0.26 is the workspace toolchain, for the library, gallery, examples and Linux packages. See the [checks and changes](docs/getting-started.md#blood-0026) and the [Windows notes](docs/getting-started.md#what-is-proven-on-windows).
 - The `plasma` package still compiles on Blood 0.0.25. Input Overlay uses it there.
+- `plasma.Locale` has six more variants, so an exhaustive `match` on it needs them or a `_` arm. Calendar days are now named “February 29, 2024” in US English instead of “29 February 2024”.
 - The gallery's entry is now `launcher.main`. `./run.sh` is unchanged.
 
 This entry covers changes on `main` since [2bd92e4](https://github.com/zomlit/plasma-ui/commit/2bd92e4). Unreleased entries do not establish a release date or a compatibility guarantee.
