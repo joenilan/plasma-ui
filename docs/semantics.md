@@ -31,6 +31,16 @@ Orca ignores a description that is nearly the same as the last one, so “row 1 
 
 The [release probe](../scripts/native/tabs.blood) opened a different tab 3,000 times per run at 820 × 486 without a GPU, three runs before and after the change. A redraw took 54,283–55,655 ns before and 53,873–58,979 ns after, with no allocations. Handling the input allocates once per event, 72 bytes for four tabs, as it did before. The plain gallery stayed at 3,578,400 bytes. Other platforms get a named group with buttons.
 
+### Menus
+
+`Menu`, `Menubar` and overflow menus reach Linux screen readers as a menu, named after its button or parent entry, whose direct children are its entries and headings. Entries are menu items, check items or radio items. A submenu entry reports that it opens a popup and whether it is open. The scroll view and layout boxes around the entries are left out, and their offsets still count in each position. Rules stay decorative. The native role already says that an entry is unchecked or opens a submenu, so the bridge drops that word from the description.
+
+**Measured on Linux on 2026-12-29 with Blood 0.0.26.** The [adapter tests](../scripts/native/atspi/entry_test.c) cover roles, order, states, positions, a sparse change and removal. [Private windows](../scripts/native/theme/menus.py) passed in dark, light and high contrast at both densities and two sizes, with [captures](screenshots/README.md#menus). Each theme had one three-second idle interval, with no presentations. Orca read “Sort notes menu. Newest first, radio menu item, selected. 1 of 4.” in the menu that opens from a dialog, and Escape returned to the dialog and then to its button.
+
+**Measured on the same machine, headless release build, three alternating runs of 3,000 redraws each.** The Menus page took 86,936–94,272 ns per redraw, against 83,094–99,565 ns before, with three allocations both times. Those come from the gallery building its list of entries. A menu open in a dialog took 79,018–81,532 ns with two allocations. The release gallery is 3,574,304 bytes, against 3,578,400 before. The [cost probe](../scripts/native/menus.blood) repeats the redraw figures.
+
+ Other platforms still get buttons, switches and radios in a named group.
+
 ### External checks
 
 The [platform suite](../scripts/native/atspi/platform_checks.py) restricts service activation to a private session, starts test-owned services and closes the processes after each run. All results below use a release build. Desktop services and the user's settings were outside the test.

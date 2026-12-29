@@ -50,6 +50,12 @@ pub fn FocusScopes.current(s: FocusScopes) -> FocusScope {
     else { s.frames[s.frames.len()-1].owner }
 }
 
+fn FocusScopes.holds(s: FocusScopes, owner: FocusScope) -> bool {
+    if owner == (FocusScope { root: s.root, key: s.root, instance: 0 }) { return true }
+    for frame in s.frames { if frame.owner == owner { return true } }
+    false
+}
+
 priv fn live(t: FocusTarget) -> bool { !t.disabled && !t.id.is_none() }
 
 fn focus_position(targets: [FocusTarget], id: ui.Id) -> u64 {

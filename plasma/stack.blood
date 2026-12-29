@@ -1,7 +1,9 @@
 namespace plasma
 
-/// Nonmodal peers share the content plane. A dialog suspends that plane's
-/// panels and owns the whole window until its final descendant leaves.
+/// Nonmodal peers belong to the surface that opened them: the content plane or
+/// a dialog. A dialog suspends the peers beneath it until it leaves. Its own
+/// peers go with it. Only the current surface can add one, so the peers of
+/// the current surface are always the last ones here.
 @derive(Copy)
 struct OverlayFrame {
     layer: DismissableLayer
@@ -14,22 +16,34 @@ fn RootView.has_panel(r: RootView, id: ui.Id) -> bool {
     false
 }
 
-/// Visible peers, in paint order. Covered panels remain registered until
-/// their owner explicitly removes them or the window closes.
-pub fn RootView.overlay_count(r: RootView) -> u64 {
-    if r.depth() == 0 { r.panels.len() } else { 0 }
+fn RootView.has_layer(r: RootView, layer: DismissableLayer) -> bool {
+    for frame in r.panels { if frame.layer == layer { return true } }
+    false
 }
+
+// Index of the current surface's first peer.
+priv fn RootView.first_peer(r: RootView) -> u64 {
+    let i = r.panels.len()
+    let owner = r.current()
+    while i > 0 && r.panels[i-1].layer.owner == owner { i -= 1 }
+    i
+}
+
+/// Visible peers, in paint order. Covered panels remain registered until
+/// their owner explicitly removes them, their dialog leaves or the window closes.
+pub fn RootView.overlay_count(r: RootView) -> u64 { r.panels.len()-r.first_peer() }
 
 pub fn RootView.overlay_at(r: RootView, index: u64) -> Option<DismissableLayer> {
-    if index < r.overlay_count() { .Some(r.panels[index].layer) } else { .None }
+    if index < r.overlay_count() { .Some(r.panels[r.first_peer()+index].layer) } else { .None }
 }
 
-/// The sole recipient of a stack dismissal. A modal always outranks a peer.
+/// The sole recipient of a stack dismissal: the current surface's last peer,
+/// then the dialog itself.
 pub fn RootView.top_layer(r: RootView) -> Option<DismissableLayer> {
     if !r.attached() { return .None }
-    if r.depth() != 0 { return .Some(DismissableLayer.modal(r.current())) }
-    if r.panels.len() == 0 { return .None }
-    .Some(r.panels[r.panels.len()-1].layer)
+    let n = r.panels.len()
+    if n > 0 && r.panels[n-1].layer.owner == r.current() { return .Some(r.panels[n-1].layer) }
+    if r.depth() != 0 { .Some(DismissableLayer.modal(r.current())) } else { .None }
 }
 
 /// Eligibility for each implicit dismissal of a nonmodal peer.
@@ -46,7 +60,7 @@ pub struct OverlayPolicy {
 pub fn RootView.show_overlay<Msg>(mut r: RootView, mut cmds: ui.Cmds<Msg>, owner: FocusScope,
     entry: FocusEntry, parent: [FocusTarget], children: [FocusTarget],
     policy: OverlayPolicy = OverlayPolicy {}) -> Option<DismissableLayer> {
-    if !r.owns(owner) || r.depth() != 0 || entry.key.is_none() || entry.key == owner.id() ||
+    if !r.owns(owner) || entry.key.is_none() || entry.key == owner.id() ||
         r.has_panel(entry.key) { return .None }
     let slot = focus_position(parent,entry.opener)
     let first = initial_target(children,entry.initial)
@@ -75,11 +89,14 @@ pub fn RootView.forget_overlay(mut r: RootView, layer: DismissableLayer) -> bool
 
 /// Validate the exact request, including policy, against the current top.
 /// Pass the surviving focus order. A real focus departure keeps its target.
+/// An explicit Close also retires a dialog that has open peers.
 pub fn RootView.dismiss_layer<Msg>(mut r: RootView, mut cmds: ui.Cmds<Msg>, request: DismissRequest,
     parent: [FocusTarget]) -> bool {
+    if r.depth() != 0 && request.layer == DismissableLayer.modal(r.current()) {
+        return request.layer.accepts(r,request) && r.leave(mut cmds,request.layer.owner,parent)
+    }
     let .Some(layer) = r.top_layer() else { return false }
     if !layer.accepts(r,request) { return false }
-    if r.depth() != 0 { return r.leave(mut cmds,layer.owner,parent) }
     let i = r.panels.len()-1
     let frame = r.panels[i]
     r.panels.truncate(i)
@@ -92,6 +109,15 @@ pub fn RootView.dismiss_layer<Msg>(mut r: RootView, mut cmds: ui.Cmds<Msg>, requ
 pub fn RootView.replace_dialog<Msg>(mut r: RootView, mut cmds: ui.Cmds<Msg>, owner: FocusScope,
     key: ui.Id, children: [FocusTarget], initial: ui.Id = ui.Id.none()) -> bool {
     if !r.mounted || r.has_panel(key) || !r.focus.replace(mut cmds,owner,key,children,initial) { return false }
+    r.drop_orphans()
     r.live.clear()
     true
+}
+
+// A dialog that left takes its peers along. Those of a surface that is still
+// in the stack stay registered.
+fn RootView.drop_orphans(mut r: RootView) {
+    let n = r.panels.len()
+    while n > 0 && !r.focus.holds(r.panels[n-1].layer.owner) { n -= 1 }
+    r.panels.truncate(n)
 }

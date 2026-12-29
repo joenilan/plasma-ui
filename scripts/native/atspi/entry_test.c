@@ -228,6 +228,48 @@ static void on_message(AtkObject *obj, const char *text, int live, gpointer data
 }
 static void on_described(GObject *obj, GParamSpec *spec, gpointer data) { (void)obj; (void)spec; ++*(int *)data; }
 
+// Entries sit in a scroll view and a stack each. Neither is exposed.
+static void menu_checks(Tree *a) {
+    const uint8_t text[] = "EditUndoWrapNameMore";
+    UiA11yNode n[] = {
+        {.id=30, .role=PLASMA_MENU, .label_len=4, .x=10, .y=20, .w=80, .h=90},
+        {.id=31, .parent=30, .role=UI_A11Y_ROLE_SCROLL_VIEW, .x=4, .y=5, .w=72, .h=80},
+        {.id=32, .parent=31, .role=UI_A11Y_ROLE_GROUP, .y=0, .w=72, .h=20},
+        {.id=33, .parent=32, .role=PLASMA_MENU_ITEM, .label_at=4, .label_len=4, .w=72, .h=20},
+        {.id=34, .parent=31, .role=UI_A11Y_ROLE_GROUP, .y=20, .w=72, .h=9},
+        {.id=35, .parent=34, .role=PLASMA_SEPARATOR_ROLE, .w=72, .h=1},
+        {.id=36, .parent=31, .role=UI_A11Y_ROLE_GROUP, .y=30, .w=72, .h=20},
+        {.id=37, .parent=36, .role=PLASMA_MENU_ITEM, .pad=2, .label_at=8, .label_len=4, .w=72, .h=20, .flags=UI_A11Y_FLAG_CHECKED},
+        {.id=38, .parent=31, .role=UI_A11Y_ROLE_GROUP, .y=50, .w=72, .h=20},
+        {.id=39, .parent=38, .role=PLASMA_MENU_ITEM, .pad=3, .label_at=12, .label_len=4, .w=72, .h=20},
+        {.id=40, .parent=31, .role=UI_A11Y_ROLE_GROUP, .y=70, .w=72, .h=20},
+        {.id=41, .parent=40, .role=PLASMA_MENU_ITEM, .pad=1, .label_at=16, .label_len=4, .w=72, .h=20}};
+    const uint64_t items[] = {33, 35, 37, 39, 41};
+    const AtkRole roles[] = {ATK_ROLE_MENU_ITEM, ATK_ROLE_SEPARATOR, ATK_ROLE_CHECK_MENU_ITEM, ATK_ROLE_RADIO_MENU_ITEM, ATK_ROLE_MENU_ITEM};
+    assert(update_tree(a, n, 12, NULL, 0, text, sizeof(text)-1, 0, true));
+    AtkObject *menu = g_hash_table_lookup(a->nodes, &n[0].id);
+    assert(atk_object_get_role(menu) == ATK_ROLE_MENU && !strcmp(atk_object_get_name(menu), "Edit"));
+    assert(child_count(menu) == 5);
+    for (int i=0; i<5; ++i) {
+        AtkObject *item = g_hash_table_lookup(a->nodes, &items[i]);
+        assert(atk_object_get_role(item) == roles[i] && atk_object_get_parent(item) == menu && child_index(item) == i);
+        assert(roles[i] == ATK_ROLE_SEPARATOR || atk_action_get_n_actions(ATK_ACTION(item)) == 1);
+        assert(atk_state_set_contains_state(((PlasmaNode *)item)->states, ATK_STATE_HAS_POPUP) == (items[i] == 41));
+        assert(atk_state_set_contains_state(((PlasmaNode *)item)->states, ATK_STATE_CHECKED) == (items[i] == 37));
+    }
+    // Both wrappers still count in the position.
+    AtkRectangle box = rect(g_hash_table_lookup(a->nodes, &items[2]), ATK_XY_WINDOW);
+    AtkRectangle home = rect((PlasmaNode *)menu, ATK_XY_WINDOW);
+    assert(box.y-home.y == pixel_edge(35*a->frame->scale) && box.x-home.x == pixel_edge(4*a->frame->scale));
+    // A sparse change keeps the entries where they were.
+    n[7].flags = 0;
+    assert(update_tree(a, &n[7], 1, NULL, 0, text, sizeof(text)-1, 0, false));
+    assert(child_count(menu) == 5 && child_index(g_hash_table_lookup(a->nodes, &items[2])) == 2);
+    uint64_t gone[12];
+    for (int i=0; i<12; ++i) gone[i] = 30+i;
+    assert(update_tree(a, NULL, 0, gone, 12, NULL, 0, 0, true));
+}
+
 // Only a control that keeps focus announces its new description.
 static void description_checks(Tree *a) {
     const uint8_t text[] = "Row 1Row 2";
@@ -391,6 +433,7 @@ int main(void) {
     masked_checks(&app);
     table_checks(&app);
     tab_checks(&app);
+    menu_checks(&app);
     description_checks(&app);
     g_ptr_array_unref(app.order);
     g_hash_table_unref(app.nodes);

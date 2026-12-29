@@ -628,3 +628,93 @@ test "a split button mirrors, and disabling it disables both halves" {
         }
     }
 }
+
+priv const ORDER: u64 = 3
+
+priv fn open_options(mut w: ui.Scene<gallery.Msg>, mut s: gallery.State) {
+    menu_step(mut w,mut s)
+    menu_input(mut w,mut s,.Focus(gallery.note_opener()))
+    menu_key(mut w,mut s,.Enter)
+}
+
+test "a menu opens inside a dialog, and Escape closes the submenu, the menu and then the dialog" {
+    for theme in 0..3u64 {
+        let s = menus(theme,theme == 1)
+        let w = ui.Scene.new<gallery.Msg>(480.0,470.0)
+        let menu = gallery.gallery_menu(ORDER,0,1.0)
+        open_options(mut w,mut s)
+        assert s.root.depth() == 1 && w.focused() == gallery.menu_opener(ORDER)
+        menu_key(mut w,mut s,.Down)
+        assert focused_entry(w,s) == "Newest first" && s.root.overlay_count() == 1
+        let panel = w.rect_of(menu.panel()) ?? ui.Rect.zero()
+        assert panel.w > 0.0 && panel.x >= 0.0 && panel.right() <= 480.0 && panel.bottom() <= 470.0
+        menu_key(mut w,mut s,.End)
+        menu_key(mut w,mut s,.Right)
+        assert focused_entry(w,s) == "By folder"
+        menu_key(mut w,mut s,.Space)
+        assert s.menus.folders && focused_entry(w,s) == "By folder"
+        menu_key(mut w,mut s,.Escape)
+        assert focused_entry(w,s) == "Group" && w.rect_of(menu.panel(1)) is .None
+        menu_key(mut w,mut s,.Escape)
+        assert s.root.depth() == 1 && s.root.overlay_count() == 0 && w.focused() == gallery.menu_opener(ORDER)
+        menu_key(mut w,mut s,.Escape)
+        assert s.root.depth() == 0 && w.focused() == gallery.note_opener()
+    }
+}
+
+test "choosing in a dialog's menu keeps the dialog, and an outside press closes one layer" {
+    let s = menus()
+    let w = ui.Scene.new<gallery.Msg>(820.0,486.0)
+    open_options(mut w,mut s)
+    menu_key(mut w,mut s,.Down)
+    let r = entry_at(w,s,"By name")
+    assert r.w > 0.0
+    press_at(mut w,mut s,r.x+r.w*0.5,r.y+r.h*0.5)
+    assert s.menus.order == 2 && s.root.depth() == 1 && w.focused() == gallery.menu_opener(ORDER)
+    menu_key(mut w,mut s,.Down)
+    for left in [1u64,0] {
+        for kind in [ui.engine.EV_DOWN,ui.engine.EV_UP] {
+            assert gallery.filter_layer(mut s,mut w,ui.engine.HostEvent { kind,mods: 0,a: 5*16,b: 5*16,t_ns: 0 })
+        }
+        menu_step(mut w,mut s)
+        assert s.root.overlay_count() == 0 && s.root.depth() == left
+    }
+    assert w.focused() == gallery.note_opener()
+}
+
+test "a dialog that closes takes its menu along, and the menu opens again later" {
+    let s = menus()
+    let w = ui.Scene.new<gallery.Msg>(820.0,486.0)
+    open_options(mut w,mut s)
+    menu_key(mut w,mut s,.Down)
+    let dialog = plasma.DismissableLayer.modal(s.root.current())
+    // Escape and outside presses belong to the menu. Close is always available.
+    for reason in [plasma.DismissReason.Escape,.Outside] {
+        ui.dispatch_with(mut w,mut s,.Menus(.Leave(dialog.request(reason))),gallery.draw,gallery.on)
+        assert s.root.depth() == 1 && s.root.overlay_count() == 1
+    }
+    ui.dispatch_with(mut w,mut s,.Menus(.Leave(dialog.request(.Close))),gallery.draw,gallery.on)
+    menu_step(mut w,mut s)
+    assert s.root.depth() == 0 && s.root.top_layer() is .None && w.focused() == gallery.note_opener()
+    open_menu(mut w,mut s,EDIT)
+    assert focused_entry(w,s) == "Undo"
+}
+
+test "warm redraws of an open menu allocate only the example's own entries, in the page and in a dialog" {
+    for stage in 0..3u64 {
+        let s = menus()
+        let w = ui.Scene.new<gallery.Msg>(820.0,486.0)
+        if stage == 0 { open_menu(mut w,mut s,EDIT) } else { open_options(mut w,mut s) }
+        if stage == 2 { menu_key(mut w,mut s,.Down) }
+        let sh = ui.FakeShell {}
+        for _ in 0..12u64 { w.invalidate(); let _ = w.step_with(s,mut sh,ui.OutlineText {},gallery.draw) }
+        // The example builds its entries on every redraw. Everything else is free.
+        let before = std.perf.heap_allocs()
+        for _ in 0..100u64 { let made = gallery.menu_entries(s.menus,s.menus.open); assert made.len() > 0 }
+        let own = std.perf.heap_allocs()-before
+        let base = std.perf.heap_allocs()
+        for _ in 0..100u64 { w.invalidate(); let _ = w.step_with(s,mut sh,ui.OutlineText {},gallery.draw) }
+        let used = std.perf.heap_allocs()-base
+        assert used == own
+    }
+}

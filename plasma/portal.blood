@@ -22,7 +22,8 @@ pub fn Portal.id(portal: Portal, key: str) -> ui.Id { portal.host.child(key) }
 
 // Only the host may declare the destination, after the origin. The two
 // checks share a single pass over existing IDs. No per-frame registry.
-priv fn Portal.accepts<Msg>(portal: Portal, v: ui.View<Msg>, root: RootView, key: str, modal: bool, local: bool = false) -> bool {
+priv fn Portal.accepts<Msg>(portal: Portal, v: ui.View<Msg>, root: RootView, key: str, modal: bool, local: bool = false,
+    nested: bool = false) -> bool {
     if !root.owns(portal.owner) || portal.origin.is_none() || key.len == 0 { return false }
     if v.open.len() == 0 || (!local && v.open.len() != 1) || v.scope_id() != portal.host || portal.host == portal.origin { return false }
     let top = v.open[v.open.len()-1].to_u64()
@@ -30,7 +31,7 @@ priv fn Portal.accepts<Msg>(portal: Portal, v: ui.View<Msg>, root: RootView, key
     let id = portal.id(key)
     if modal {
         if root.depth() == 0 || portal.owner.id() != id { return false }
-    } else if root.depth() != 0 { return false }
+    } else if root.depth() != 0 && !nested { return false }
     let found = false
     for i in top+1..v.node_count() {
         if v.decl.id[i] == id { return false }
@@ -52,7 +53,7 @@ pub fn Portal.render<Msg>(portal: Portal, mut v: ui.View<Msg>, root: RootView,
 @inline
 fn Portal.position<Msg>(portal: Portal, mut v: ui.View<Msg>, root: RootView,
     key: str, layout: PortalLayout, local: bool, body: |mut ui.View<Msg>| -> ()) -> bool {
-    if !portal.accepts(v,root,key,false,local) { return false }
+    if !portal.accepts(v,root,key,false,local,local) { return false }
     // A resolved popup rectangle is already mirrored by Placement.
     let style = v.style(ui.Style { overlay: true, blocks_input: false,
         direction: if local { .LeftToRight } else { .Inherit } })
@@ -85,7 +86,8 @@ pub fn Portal.dismissable<Msg: std.Storable>(portal: Portal, mut v: ui.View<Msg>
     true
 }
 
-// Popover shares the window-root and origin checks with ordinary portals.
+// Popover shares the window-root and origin checks with ordinary portals. A
+// popup opened inside a dialog names that dialog as its owner.
 fn Portal.accepts_panel<Msg>(portal: Portal, v: ui.View<Msg>, root: RootView, key: str, modal: bool) -> bool {
-    portal.accepts(v,root,key,modal)
+    portal.accepts(v,root,key,modal,false,true)
 }

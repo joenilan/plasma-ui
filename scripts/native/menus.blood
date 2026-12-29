@@ -1,0 +1,53 @@
+namespace gallery
+
+fn menus_step(mut w: ui.Scene<Msg>, mut s: State) {
+    let sh = ui.FakeShell {}
+    for _ in 0..4u64 {
+        let _ = w.step_with(s,mut sh,ui.OutlineText {},draw)
+        settle_menus(mut s,mut w)
+    }
+}
+
+fn menus_press(mut w: ui.Scene<Msg>, mut s: State, id: ui.Id, key: ui.KeyIn) {
+    menus_step(mut w,mut s)
+    w.input_with(mut s,.Focus(id),draw,on)
+    w.input_with(mut s,.Key { key },draw,on)
+    menus_step(mut w,mut s)
+}
+
+// Redraw an open menu offscreen, first over the page and then over a dialog.
+// The gallery builds its entries on each redraw, which costs the only
+// allocations. This excludes native input routing, readers and the GPU.
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        for which in [EDIT,ORDER] {
+            let s = State { page: 1 }
+            s.menus.active = true
+            let w = ui.Scene.new<Msg>(820.0,486.0)
+            let sh = ui.FakeShell {}
+            if which == ORDER { menus_press(mut w,mut s,note_opener(),.Enter) }
+            menus_press(mut w,mut s,menu_opener(which),.Down)
+            if s.menus.state.current() is .None { return 2 }
+            let count = 3000u64
+            let blocks = 0u64
+            let start = 0u64
+            for i in 0..(60+count) {
+                if i == 60 {
+                    blocks = std.perf.heap_allocs()
+                    start = std.perf.now_ns()
+                }
+                w.invalidate()
+                if w.step_with(s,mut sh,ui.OutlineText {},draw) is .Idle { return 3 }
+            }
+            let ns = (std.perf.now_ns()-start)/count
+            let calls = std.perf.heap_allocs()-blocks
+            let base = std.perf.heap_allocs()
+            let made = menu_entries(s.menus,which)
+            let own = std.perf.heap_allocs()-base
+            let path = if which == EDIT { "page" } else { "dialog" }
+            std.sys.Stdio.eprintln("Menus path=${path} entries=${made.len()} updates=${count} allocs=${calls} ns/update=${ns}")
+            if calls != own*count { return 1 }
+        }
+    }
+    0
+}

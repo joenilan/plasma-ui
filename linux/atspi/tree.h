@@ -17,8 +17,8 @@ typedef struct {
     GHashTable *live;  // borrowed until retirement
     uint64_t described_by, label_for, labelled_by;
     uint64_t panel_of, panel;  // a tab panel names its tab, the tab finds its panel
-    bool folded;  // a tab's own wrapper, left out of the exposed tree
-    float dx, dy;  // where that wrapper sat
+    bool folded;  // a layout wrapper in a tab list or menu, left out of the exposed tree
+    float dx, dy;  // where the wrappers around this node sat
     float x, y, w, h, scale;
     bool screen_origin, alert, busy_label, busy;
     uint32_t row, column;  // a table keeps its row and column counts here
@@ -49,7 +49,8 @@ static void plasma_action_class_init(PlasmaActionClass *cls) { (void)cls; }
 
 static bool pressable(AtkRole role) {
     return role == ATK_ROLE_PUSH_BUTTON || role == ATK_ROLE_TOGGLE_BUTTON || role == ATK_ROLE_LINK ||
-        role == ATK_ROLE_CHECK_BOX || role == ATK_ROLE_RADIO_BUTTON || role == ATK_ROLE_PAGE_TAB;
+        role == ATK_ROLE_CHECK_BOX || role == ATK_ROLE_RADIO_BUTTON || role == ATK_ROLE_PAGE_TAB ||
+        role == ATK_ROLE_MENU_ITEM || role == ATK_ROLE_CHECK_MENU_ITEM || role == ATK_ROLE_RADIO_MENU_ITEM;
 }
 
 static gint action_count(AtkAction *action) {
@@ -246,11 +247,15 @@ static void state(PlasmaNode *node, AtkStateType key, bool active) {
 #define PLASMA_TABLE_CELL 234u
 #define PLASMA_TAB_LIST 233u
 #define PLASMA_TAB_PANEL 232u
+#define PLASMA_MENU 231u
+#define PLASMA_MENU_ITEM 230u  // pad: 1 submenu, 2 check, 3 radio
 static AtkRole role(uint8_t kind) {
     switch (kind) {
         case PLASMA_TAB_LIST: return ATK_ROLE_PAGE_TAB_LIST;
         // Orca reads a named panel as such, and a scroll pane as a scroll pane.
         case PLASMA_TAB_PANEL: return ATK_ROLE_PANEL;
+        case PLASMA_MENU: return ATK_ROLE_MENU;
+        case PLASMA_MENU_ITEM: return ATK_ROLE_MENU_ITEM;
         case PLASMA_TABLE: return ATK_ROLE_TABLE;
         case PLASMA_TABLE_HEADER: return ATK_ROLE_TABLE_COLUMN_HEADER;
         case PLASMA_TABLE_ROW: return ATK_ROLE_TABLE_ROW;
@@ -289,6 +294,8 @@ static AtkRole role(uint8_t kind) {
 
 // Masked fields keep the entry type, so a visibility change is made in place.
 static AtkRole node_role(const UiA11yNode *n) {
+    if (n->role == PLASMA_MENU_ITEM && n->pad >= 2u)
+        return n->pad == 2u ? ATK_ROLE_CHECK_MENU_ITEM : ATK_ROLE_RADIO_MENU_ITEM;
     return n->role == PLASMA_FIELD_STATE && (n->pad & 8u) ? ATK_ROLE_PASSWORD_TEXT : role(n->role);
 }
 
@@ -409,6 +416,13 @@ static PlasmaNode *tab_list_of(Tree *a, PlasmaNode *wrap) {
     return list && atk_object_get_role(ATK_OBJECT(list)) == ATK_ROLE_PAGE_TAB_LIST ? list : NULL;
 }
 
+// The nearest ancestor that readers see, or NULL for the window itself.
+static PlasmaNode *home_of(Tree *a, PlasmaNode *node) {
+    PlasmaNode *up = g_hash_table_lookup(a->nodes, &node->parent_id);
+    while (up && up->folded) up = g_hash_table_lookup(a->nodes, &up->parent_id);
+    return up;
+}
+
 static bool update_tree(Tree *a, const UiA11yNode *nodes, uint64_t count,
     const uint64_t *removed, uint64_t nremoved, const uint8_t *text, uint64_t len,
     uint64_t focus, bool focus_changed) {
@@ -509,8 +523,12 @@ static bool update_tree(Tree *a, const UiA11yNode *nodes, uint64_t count,
         state(node, ATK_STATE_VERTICAL, (n->role == PLASMA_SEPARATOR_ROLE && n->pad == 1u) ||
               (n->role == PLASMA_TAB_LIST && n->pos_in_set == 1u));
         const bool pressed = n->role == PLASMA_TOGGLE_ROLE;
+        // A new entry's first state is read with it. A change would repeat it.
+        if (n->role == PLASMA_MENU_ITEM && (n->flags & UI_A11Y_FLAG_CHECKED) && !atk_object_get_parent(obj))
+            atk_state_set_add_state(node->states, ATK_STATE_CHECKED);
         state(node, ATK_STATE_CHECKED, !pressed && (n->flags & UI_A11Y_FLAG_CHECKED));
         state(node, ATK_STATE_PRESSED, pressed && (n->flags & UI_A11Y_FLAG_CHECKED));
+        state(node, ATK_STATE_HAS_POPUP, n->role == PLASMA_MENU_ITEM && n->pad == 1u);
         state(node, ATK_STATE_EXPANDED, n->flags & UI_A11Y_FLAG_EXPANDED);
         state(node, ATK_STATE_SELECTABLE, n->flags & UI_A11Y_FLAG_SELECTABLE);
         state(node, ATK_STATE_SELECTED, n->flags & UI_A11Y_FLAG_SELECTED);
@@ -548,9 +566,18 @@ static bool update_tree(Tree *a, const UiA11yNode *nodes, uint64_t count,
         node->busy = false;
         node->folded = false;
         node->dx = node->dy = 0;
+        // A menu lays its entries out in a scroll view and a stack each.
+        // Readers count the entries themselves. Parents come first here.
+        const AtkRole kind = atk_object_get_role(ATK_OBJECT(node));
+        PlasmaNode *up = g_hash_table_lookup(a->nodes, &node->parent_id);
+        if (up && up != node) {
+            if (up->folded) { node->dx = up->dx+up->x; node->dy = up->dy+up->y; }
+            PlasmaNode *home = kind == ATK_ROLE_PANEL || kind == ATK_ROLE_SCROLL_PANE ? home_of(a, node) : NULL;
+            node->folded = home && atk_object_get_role(ATK_OBJECT(home)) == ATK_ROLE_MENU;
+        }
         // Each tab sits in a wrapper with its underline. Readers count the
-        // tabs as direct children of the list. Parents come first here.
-        if (atk_object_get_role(ATK_OBJECT(node)) != ATK_ROLE_PAGE_TAB) continue;
+        // tabs as direct children of the list.
+        if (kind != ATK_ROLE_PAGE_TAB) continue;
         PlasmaNode *wrap = g_hash_table_lookup(a->nodes, &node->parent_id);
         if (wrap && tab_list_of(a, wrap)) {
             wrap->folded = true;
@@ -559,8 +586,7 @@ static bool update_tree(Tree *a, const UiA11yNode *nodes, uint64_t count,
     }
     for (guint i=0; i<a->order->len; ++i) {
         PlasmaNode *node = a->order->pdata[i];
-        PlasmaNode *parent = g_hash_table_lookup(a->nodes, &node->parent_id);
-        if (parent && parent->folded) parent = tab_list_of(a, parent);
+        PlasmaNode *parent = home_of(a, node);
         if (!parent || parent == node) parent = a->frame;
         if (node->panel_of) {
             PlasmaNode *tab = g_hash_table_lookup(a->nodes, &node->panel_of);

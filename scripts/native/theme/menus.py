@@ -5,7 +5,16 @@ from contracts import observe
 from more import Page
 from toggle import Speech
 
-BUTTON, TOGGLE = Atspi.Role.PUSH_BUTTON, Atspi.Role.TOGGLE_BUTTON
+TOGGLE, MENU = Atspi.Role.TOGGLE_BUTTON, Atspi.Role.MENU
+ITEM, CHECK, RADIO = Atspi.Role.MENU_ITEM, Atspi.Role.CHECK_MENU_ITEM, Atspi.Role.RADIO_MENU_ITEM
+
+
+def outline(p, name, *entries):
+    """The menu holds its entries and headings directly."""
+    menu = p.at(name, MENU)
+    found = [menu.get_child_at_index(i) for i in range(menu.get_child_count())]
+    found = [(n.get_name(), n.get_role()) for n in found]
+    assert found == list(entries), found
 
 
 def verify(h, mode):
@@ -47,7 +56,7 @@ def speak(h, p):
         words = say('check', 'Down')
         assert 'wrap lines' in words and 'checked' in words, words
         words = say('submenu', 'Down')
-        assert 'insert' in words and 'submenu' in words, words
+        assert 'insert' in words and 'popup' in words and 'submenu' not in words, words
         assert 'date' in say('enter', 'Right')
         assert 'insert' in say('leave', 'Left')
         assert 'edit' in say('close', 'Escape')
@@ -60,6 +69,16 @@ def speak(h, p):
         assert 'reading list' in say('row')
         assert 'open' in say('context', 'Shift+F10')
         assert 'reading list' in say('close context', 'Escape')
+        assert Atspi.Component.grab_focus(p.at('Options'))
+        say('options')
+        words = say('dialog', 'Return')
+        assert 'note options' in words and 'newest first' in words, words
+        words = say('dialog menu', 'Down')
+        assert 'sort notes' in words and 'menu' in words and 'newest first' in words, words
+        words = say('dialog next', 'Down')
+        assert 'oldest first' in words and 'not selected' in words and 'unchecked' not in words, words
+        assert 'newest first' in say('dialog close menu', 'Escape')
+        assert 'options' in say('close dialog', 'Escape')
         p.click('Keyboard navigation')
         p.click('Command palette', TOGGLE)
         opener = 'Search commands   Ctrl K'
@@ -79,6 +98,7 @@ def speak(h, p):
 def windows(h, p, theme, proc, stats):
     out = h.out.parent/'menus'
     out.mkdir(parents=True, exist_ok=True)
+    chosen = 0
     for narrow in (False, True):
         if narrow:
             h.control('narrow')
@@ -96,23 +116,48 @@ def windows(h, p, theme, proc, stats):
             p.click('Save')
             noted(p, 'Saved')
             p.click('More ways to save')
-            p.focused('Save as copy')
+            p.focused('Save as copy', ITEM)
+            outline(p, 'More ways to save', ('Save as copy', ITEM), ('Save as template', ITEM), ('Export as text', ITEM))
             capture('split')
             h.control('Down')
             h.control('Return')
             noted(p, 'Save as template')
             p.focused('More ways to save')
             p.click('Edit')
-            p.focused('Undo')
+            p.focused('Undo', ITEM)
+            outline(p, 'Edit', ('Undo', ITEM), ('Redo', ITEM), ('Wrap lines', CHECK), ('Insert', ITEM),
+                    ('SORT BY', Atspi.Role.HEADING), ('Name', RADIO), ('Date changed', RADIO))
+            assert p.has('Insert', Atspi.StateType.HAS_POPUP, ITEM) and p.has('Name', Atspi.StateType.CHECKED, RADIO)
             capture('edit')
             h.control('Escape')
             p.focused('Edit')
             assert Atspi.Component.grab_focus(p.at('Reading list'))
             h.control('Shift+F10')
-            p.focused('Open')
+            p.focused('Open', ITEM)
             capture('context')
             h.control('Escape')
             p.focused('Reading list')
+            # A menu inside a dialog. Each Escape closes one layer.
+            p.click('Options')
+            sort = ('Newest first', 'Oldest first', 'By name')[chosen]
+            p.focused(sort)
+            h.control('Down')
+            p.focused('Newest first', RADIO)
+            for key in ('End', 'Right'):
+                h.control(key)
+            p.focused('By folder', CHECK)
+            capture('dialog')
+            h.control('Escape')
+            p.focused('Group', ITEM)
+            h.control('Escape')
+            p.focused(sort)
+            h.control('Down')
+            chosen = (chosen+1) % 3
+            sort = ('Newest first', 'Oldest first', 'By name')[chosen]
+            p.click(sort, RADIO)
+            p.focused(sort)
+            h.control('Escape')
+            p.focused('Options')
             if not narrow and not compact:
                 idle = observe(h, proc, stats, lambda: time.sleep(3))
                 print(theme, 'idle', idle, flush=True)

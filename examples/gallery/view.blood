@@ -331,7 +331,7 @@ pub fn draw(s: State, mut v: ui.View<Msg>) {
             workspace(s,mut v,p)
             if s.notifications.active { notification_float(s,mut v,p) }
             if s.surfaces.active && s.root.depth() == 0 { surface_float(s,mut v,p) }
-            if s.shows_menus() { menus_layer(s.menus,s.root,mut v,p,s.ui_scale) }
+            if s.shows_menus() && s.root.depth() == 0 { menus_layer(s.menus,s.root,mut v,p,s.ui_scale) }
             if s.shows_desk() { desk_hint(s.more.desk,s.root,mut v,p) }
             if s.shows_palette() { palette_layer(s.more,s.root,mut v,p) }
             if s.shows_picker() { pickers_layer(s.more,s.root,mut v,p) }
@@ -346,6 +346,7 @@ pub fn draw(s: State, mut v: ui.View<Msg>) {
             else if s.page == FOCUS { focus_dialog(s.focus,s.root,owner,mut v,p) }
             if s.shows_commands() { commands_layer(s.commands,s.root,mut v,p) }
             if s.page == 8 { show_alert(s,owner,mut v,p) }
+            if s.shows_menus() { menus_dialog(s.menus,s.root,owner,mut v,p,s.ui_scale) }
         }
     }
 }

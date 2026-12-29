@@ -231,7 +231,7 @@ let shown = popup.render(mut v,root,"tools",offer,box) { mut v,move layer,move _
 ```
 
 - Draw after the trigger in the chosen stack. The positioned column passes input through. The panel owns the hit rectangle and takes its size from the current offer. Set padding, gap and appearance on the supplied box. Content can adapt to the resolved side and available size. Keep IDs stable across a flip, shift or resize.
-- `popup.layer(root)` gives the visible peer, including when another nonmodal peer is above it. `popup.registered(root)` also finds a peer suspended behind a dialog. For delayed actions check the captured lifetime before applying effects.
+- `popup.layer(root)` gives the visible peer, including when another nonmodal peer is above it. A popup opened inside a dialog belongs to that dialog and is retired with it. `popup.registered(root)` also finds a peer suspended behind a dialog. For delayed actions check the captured lifetime before applying effects.
 - For native outside dismissal, call `popup.host(mut gesture,root,scene,event,branches)` before normal routing for the top peer. It exempts the trigger and supplied branch rectangles. Forward Pass, stop Consume and dispatch Request to the model. This optional filter also handles plain Escape. Keep it installed on the restored trigger to suppress key repeats until a fresh Escape. For an editor that needs Escape first, call [DismissGesture.host](#dismissable-layer) with the trigger among its branches and bind Escape at the controls.
 - Accept a request with `popup.dismiss(mut root,mut cmds,request,order)`. Close, Escape and Outside return to the surviving opener or a fallback. To opt into dismissal on focus departure, enable the policy flag and use `layer.focus(root,scene,branches)` after a committed focus change. Include the trigger in those branches. FocusOutside preserves the new target.
 - Before losing an anchor, call `popup.unmount(mut root,mut cmds,layer,scene,surviving)` with the last committed scene. Only the top peer with focus inside restores it. Use `root.forget_overlay(layer)` instead when navigation already supplies a target. Cancel the window's in-progress outside gesture when retiring its owner. A missing trigger or offer suppresses drawing without mutating the model.
@@ -304,7 +304,7 @@ Open **Button → Surfaces** in the [gallery](../examples/gallery/surfaces.blood
 
 ## Menu
 
-Open **Button → Menus**. [Menu](../plasma/menu.blood) covers a dropdown, the arrow half of a split button and a context menu with one list of entries. The [gallery](../examples/gallery/menus.blood) shares one `MenuState` between all three, since a window has one menu open at a time.
+Open **Button → Menus**. [Menu](../plasma/menu.blood) covers a dropdown, the arrow half of a split button and a context menu with one list of entries. The [gallery](../examples/gallery/menus.blood) shares one `MenuState` between all of them, since a window has one menu open at a time. **Options** opens a dialog with a menu inside.
 
 ```blood
 let entries: Vec<plasma.MenuEntry> = [
@@ -324,6 +324,7 @@ menu.trigger(mut v,s.menu,root,"edit","Edit",plasma.ButtonSpec {},p,{ ev => .Men
 - Handle every event with `menu.handle(mut s.menu,mut root,mut cmds,entries,ev,order,rtl,send)`. It returns the index of a chosen entry. `order` is the focus order that remains when the menu closes, with the trigger first.
 - Render last in the window's root stack with `menu.render(mut v,s.menu,root,entries,p,words,send)`. The panel flips and shrinks to stay inside the window. A long menu scrolls to the focused entry. A right press outside closes it, and on another row with a menu it opens that one.
 - Pass `menu.host(mut s.menu,root,scene,event)` each event before ordinary dispatch and stop on Consume or Request. After input and after each scene step call `menu.settle(mut s.menu,root,mut scene,entries)` and send its result back to `handle`. It places panels beside their opener and moves focus into them.
+- In a dialog, put the trigger in the dialog body and call `menu.render` after `dialog.render` in the same Layer plane, with the same host. Give `handle` the dialog's focus order. Offer each event to `menu.host` first and to the dialog's filter only when the menu passes. Escape or an outside press then closes the submenu, the menu and the dialog one at a time. Closing the dialog also forgets its menu.
 - Call `menu.unmount` before removing the opener or leaving its page.
 
 | Key | Result |
@@ -336,7 +337,7 @@ menu.trigger(mut v,s.menu,root,"edit","Edit",plasma.ButtonSpec {},p,{ ev => .Men
 | Escape | Close one level, then the menu. Focus returns to the opener. |
 | Tab | Close the menu and return to the opener. |
 
-Moving the pointer toward an open submenu keeps it open while crossing other entries. Each entry announces its name, shortcut or submenu, position and state. Blood 0.0.25 has no menu role and no Menu key, so entries are exposed as buttons, switches and radios in a named group and the keyboard opens a context menu with Shift+F10 only. Menus cannot open inside a dialog yet.
+Moving the pointer toward an open submenu keeps it open while crossing other entries. Each entry announces its name, shortcut or submenu, position and state. Blood 0.0.26 has no menu role, so other platforms get buttons, switches and radios in a named group. On Linux the bridge gives them [menu roles](semantics.md#menus). Blood has no Menu key either, so the keyboard opens a context menu with Shift+F10 only.
 
 ## Dialog
 
@@ -499,6 +500,8 @@ let peer = root.show_overlay(mut cmds,owner,entry,[
 
 Pass the base owner captured during draw. Use the actual panel rectangle ID for the key. The optional final argument is a `plasma.OverlayPolicy`. Its defaults allow outside and Escape requests and leave focus departures alone. A missing or disabled opener, duplicate or invalid key, empty enabled child order, covered base or foreign owner returns `.None` without moving focus. Success returns a fresh `DismissableLayer`. Keep that value for delayed events and owner removal.
 
+`show_overlay` works in the page and inside a dialog. A peer belongs to the scope that opened it, `overlay_count` counts only the current scope's peers, and a closed dialog takes its peers along.
+
 In the Content plane draw `0..root.overlay_count()` in order using `root.overlay_at(i)` and [Portal.render](#portal). The last peer draws above its siblings. Give each panel a blocking style inside the pass-through positioning container. A modal suspends the peer list, so rendering this loop also removes covered controls from the reader tree. A nonmodal peer does not change `root.depth()` or trap Tab. Supply a dedicated Escape binding on the card. Leave the backdrop filter off to keep workspace actions available.
 
 ### Priority and return
@@ -511,7 +514,7 @@ if root.top_layer() is .Some(layer) {
 }
 ```
 
-- `top_layer()` returns the innermost modal with its standard panel policy, then the newest visible peer, then `.None`. Handle gestures against that layer alone. Reject or accept a particular request once. For custom modal policy, veto in the handler or use [Dismissable Layer](#dismissable-layer) and `leave` directly.
+- `top_layer()` returns the newest peer of the current scope, then the innermost modal with its standard panel policy, then `.None`. While a peer is open over a dialog, that dialog accepts only an explicit `.Close`. Handle gestures against that layer alone. Reject or accept a particular request once. For custom modal policy, veto in the handler or use [Dismissable Layer](#dismissable-layer) and `leave` directly.
 - `dismiss_layer` matches the current token and policy, closes one surface and restores its opener in the supplied surviving order. A nonmodal `.FocusOutside` preserves the user's new focus. Ignore rejected requests. Do not retry them on another layer.
 - Use `enter` for a child and `replace_dialog(mut cmds,owner,key,children,initial)` to switch the active dialog in place. The optional initial target falls back to the first enabled child. Replacement rejects an ancestor key or absent target without changing the stack. It renews the token and retains the opener even for the same key.
 - `forget_overlay(layer)` removes a departing peer without posting focus, including during modal suspension. If a modal's source also vanished, unmount its owner with the surviving order in the same update. `unmount` removes that dialog and its descendants, restoring once. Cancel any armed gesture on transitions. On window teardown call `close()` and use a new lifetime ID on reopen.

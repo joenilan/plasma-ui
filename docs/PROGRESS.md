@@ -4,30 +4,31 @@
 
 <!-- summary -->
 
-**Measured on 2026-12-29** · **29 of 36 milestones complete** · **144 of 153 capabilities verified** · 8 partial · 1 missing
+**Measured on 2026-12-29** · **29 of 36 milestones complete** · **145 of 153 capabilities verified** · 7 partial · 1 missing
 
-**In progress** · [5.3 Menus](PARITY.md#53-menus) · 1 of 4 checks complete for Menu
+**In progress** · [6.2 Date entry and settings](PARITY.md#62-date-entry-and-settings) · 1 of 4 checks complete for Calendar
 
-**Up next** · Context Menu → Calendar → Platform integration → Speech
+**Up next** · Platform integration → Speech
 
-**[On hold](#on-hold)** · Drag and drop, Title Bar, Slider, Text and font metrics
+**[On hold](#on-hold)** · Drag and drop, Context Menu, Title Bar, Slider, Text and font metrics
 
 <!-- /summary -->
 
-## Now · Menu
+## Now · Calendar
 
-**Goal** · A screen reader hears a menu and its items, and a menu can open from inside a dialog.
+**Goal** · A screen reader hears a calendar as a grid of days, and the calendar works in more languages.
 
-- [x] Open, search and close menus and submenus by pointer and keyboard. [Guide](api.md#menu).
-- [ ] Give menus and their items native roles through the [Linux bridge](semantics.md#how-the-package-works).
-- [ ] Open a menu inside a dialog, with focus and Escape returning one layer at a time.
+- [x] Move by day, week, month and year with the keyboard, and pick a day or a range. [Guide](api.md#calendar).
+- [ ] Give the grid, its weekday headings and its days native roles through the [Linux bridge](semantics.md#tables).
+- [ ] Add more locales, with their own first weekday, month names and day names.
 - [ ] Check both with Orca and in private windows, then measure costs and verify the Input Overlay consumer.
 
-**What follows** · Context Menu needs the Menu key and long press. Calendar can reuse the table roles and needs more locales. Speech has not started.
+**What follows** · Platform integration needs native menus, window lifecycle and scale changes. Speech has not started.
 
 ## On hold
 
 - **Drag and drop** · Moves between lists [passed](desktop-checks.md) by pointer and keyboard. Blood 0.0.26 has [no working file drop](components/item-transfer.md#limits). Resume when a release delivers files from other applications to a window.
+- **Context Menu** · A right press and Shift+F10 [passed](semantics.md#menus). The Blood 0.0.26 Linux host drops the Menu key before an application sees it, and its Linux, macOS and Windows hosts report no touch. Resume when a release delivers the Menu key or touch presses.
 - **Title Bar** · The bar, its requests and the system fallback [passed](desktop-checks.md). Resume when Blood has public calls to [move, minimize and maximize a window](components/title-bar.md).
 - **Slider** · The two-thumb interval passed. Blood has [no way to deliver a value set by assistive technology](range-slider.md#accessibility-and-limits). Resume when the SDK or the local bridge can send a numeric value to the application.
 - **Text and font metrics** · The [static-label checks](text.md#private-gallery-checks) passed. Blood still renders plain fields through [one guessed direction and one fallback](text.md#host-boundary). Resume when the host exposes a shared shaping path or a pinned SDK fixes it. Recheck the [editable rocket](semantics.md#unicode-field-access), mixed text, grapheme movement, selection, composition, reader offsets and scaling before promotion.
@@ -62,6 +63,7 @@ Newest first. Each entry records the work verified at that point. Completing or 
 
 | Date | What changed | Evidence |
 | --- | --- | --- |
+| 2026-12-29 | Menu passed in the working tree. The Linux bridge now gives screen readers menus with menu, check and radio items. A menu can open from inside a dialog, where Escape closes the submenu, the menu and then the dialog. The audit moved from 144 HAVE / 8 PARTIAL / 1 MISSING to 145 / 7 / 1. Milestones stay at 29 of 36, because Context Menu still holds 5.3 open. It is now on hold, because Blood delivers neither the Menu key nor touch. All 646 gallery tests, private windows in three themes, Orca and Input Overlay passed. A redraw of the Menus page costs the same as before within noise, 86,936–94,272 ns against 83,094–99,565 ns (three runs of 3,000, headless release build). Calendar is next. | [Roles and checks](semantics.md#menus), [captures](screenshots/README.md#menus) |
 | 2026-12-29 | Keyboard focus in Data Grid no longer draws a white box around every row. The ring sits inside the current cell, and Table and `data_table` gained the same ring. All 642 gallery tests, private windows in three themes, Orca and Input Overlay passed. A Data Table redraw took 101,257–104,206 ns, against 107,346–114,432 ns before in the same session, with no allocations (three runs of 1,200, headless release build). The difference is within the noise between sessions. Menu is still next. | [Focus tests](../examples/gallery/focus_ring_tests.blood), [captures](screenshots/README.md#data-table) |
 | 2026-12-29 | Tabs passed in the working tree. The Linux bridge now gives screen readers a tab list, page tabs and a link between each tab and its panel. The panel's name is now its own label instead of a hidden heading. The audit moved from 143 HAVE / 9 PARTIAL / 1 MISSING to 144 / 8 / 1. Milestones stay at 29 of 36, because Drag and drop still holds 5.2 open. All 640 gallery tests, private windows in three themes, Orca and Input Overlay passed. Redraws allocate nothing. Menu is next. | [Roles and checks](semantics.md#tabs), [captures](screenshots/README.md#tabs) |
 | 2026-12-29 | The whole workspace moved to Blood 0.0.26: library, gallery, examples, Linux packages and every probe. The gallery now starts from a small launcher package. All 640 gallery tests, private windows, Orca, private KWin activation and Input Overlay passed. The gallery grew by 16,400 bytes to 3,578,400. The window checks also found a fault from the picker work: in a narrow window, opening the Notes text scrolled its buttons out of view. That is fixed. The audit is unchanged at 143 HAVE / 9 PARTIAL / 1 MISSING. Tabs is still next. Windows was not tested. | [Checks and changes](getting-started.md#blood-0026) |
@@ -258,7 +260,7 @@ Each link opens the exact acceptance criteria in the audit. Verified counts incl
 | [2. Layers, placement and feedback](PARITY.md#2-layers-placement-and-feedback) | 5/5 | 16/16 | 0 | 0 |
 | [3. Visual and interaction building blocks](PARITY.md#3-visual-and-interaction-building-blocks) | 6/6 | 30/30 | 0 | 0 |
 | [4. Editing and forms](PARITY.md#4-editing-and-forms) | 3/4 | 16/17 | 1 | 0 |
-| [5. Collections and navigation](PARITY.md#5-collections-and-navigation) | 2/4 | 19/22 | 3 | 0 |
+| [5. Collections and navigation](PARITY.md#5-collections-and-navigation) | 2/4 | 20/22 | 2 | 0 |
 | [6. Composite workflows and desktop layout](PARITY.md#6-composite-workflows-and-desktop-layout) | 2/4 | 15/18 | 3 | 0 |
 | [7. Content, media and communication](PARITY.md#7-content-media-and-communication) | 2/3 | 13/14 | 0 | 1 |
 | [8. Specialized compositions](PARITY.md#8-specialized-compositions) | 4/4 | 20/20 | 0 | 0 |
@@ -288,10 +290,10 @@ Each link opens the exact acceptance criteria in the audit. Verified counts incl
 | [4.4 Value pickers](PARITY.md#44-value-pickers) | On hold | 2/3 | — |
 | [5.1 Scrolling and virtual lists](PARITY.md#51-scrolling-and-virtual-lists) | Complete | 6/6 | — |
 | [5.2 Collection interactions](PARITY.md#52-collection-interactions) | On hold | 4/5 | — |
-| [5.3 Menus](PARITY.md#53-menus) | **In progress** | 3/5 | Menu |
+| [5.3 Menus](PARITY.md#53-menus) | On hold | 4/5 | — |
 | [5.4 Navigation and wayfinding](PARITY.md#54-navigation-and-wayfinding) | Complete | 6/6 | — |
 | [6.1 Search and selection](PARITY.md#61-search-and-selection) | Complete | 4/4 | — |
-| [6.2 Date entry and settings](PARITY.md#62-date-entry-and-settings) | Planned | 4/5 | Calendar |
+| [6.2 Date entry and settings](PARITY.md#62-date-entry-and-settings) | **In progress** | 4/5 | Calendar |
 | [6.3 Tables and trees](PARITY.md#63-tables-and-trees) | Complete | 3/3 | — |
 | [6.4 Desktop workspaces](PARITY.md#64-desktop-workspaces) | Planned | 4/6 | Platform integration |
 | [7.1 Charts and galleries](PARITY.md#71-charts-and-galleries) | Complete | 3/3 | — |

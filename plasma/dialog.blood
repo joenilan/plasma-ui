@@ -153,23 +153,28 @@ pub fn reveal_focus<Msg>(mut scene: ui.Scene<Msg>, viewport: ui.Id, margin: f32 
     false
 }
 
+// Keys belong to a popup while the dialog has one open.
+priv fn dialog_top(root: RootView, owner: FocusScope) -> bool {
+    root.depth() != 0 && root.owns(owner) && root.overlay_count() == 0
+}
+
 /// Call once on an initial focus or a resize, never on every paint. A wheel
 /// scroll must be able to move away from a focused control.
 pub fn dialog_reveal<Msg>(mut scene: ui.Scene<Msg>, root: RootView, owner: FocusScope) -> bool {
     let id = scene.focused()
-    root.depth() != 0 && root.owns(owner) && !id.is_none() &&
+    dialog_top(root,owner) && !id.is_none() &&
         dialog_scroll(mut scene,owner,id,0.0)
 }
 
 pub fn dialog_page<Msg>(mut scene: ui.Scene<Msg>, root: RootView, owner: FocusScope, up: bool) -> bool {
-    root.depth() != 0 && root.owns(owner) && dialog_scroll(mut scene,owner,ui.Id.none(),if up { -1.0 } else { 1.0 })
+    dialog_top(root,owner) && dialog_scroll(mut scene,owner,ui.Id.none(),if up { -1.0 } else { 1.0 })
 }
 
 /// Supply the complete action order including Close. Post the returned ID
 /// with cmds.focus in the same event, before handing Tab to native routing.
 pub fn dialog_tab<Msg>(mut scene: ui.Scene<Msg>, root: RootView, owner: FocusScope,
     order: [FocusTarget], reverse: bool) -> Option<ui.Id> {
-    if root.depth() == 0 || !root.owns(owner) || order.len == 0 { return .None }
+    if !dialog_top(root,owner) || order.len == 0 { return .None }
     let viewport = dialog_body(owner.id())
     if scene.slab.v.decl.find(viewport) is .None { return .None }
     let index = focus_position(order,scene.focused())

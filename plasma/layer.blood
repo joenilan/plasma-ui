@@ -30,10 +30,17 @@ pub fn DismissableLayer.live(layer: DismissableLayer, root: RootView) -> bool {
     root.owns(layer.owner) && !layer.panel.is_none() && (root.depth() > 0 || layer.instance != 0)
 }
 
+// While a dialog has an open popup, pointer presses, Escape and focus belong
+// to the popup.
+priv fn DismissableLayer.exposed(layer: DismissableLayer, root: RootView) -> bool {
+    layer.live(root) && (layer.instance != 0 || root.overlay_count() == 0)
+}
+
 /// Recheck the current policy and lifetime in the message handler. The
 /// caller may decline the request without changing focus or popping a scope.
 pub fn DismissableLayer.accepts(layer: DismissableLayer, root: RootView, request: DismissRequest) -> bool {
     if request.layer != layer || !layer.live(root) { return false }
+    if !(request.reason is .Close) && !layer.exposed(root) { return false }
     match request.reason {
         .Outside => layer.outside
         .FocusOutside => layer.focus_outside
@@ -52,7 +59,7 @@ priv fn in_branch(id: ui.Id, panel: ui.Id, branches: [ui.Id]) -> bool {
 /// a removed control is not a move into another surface.
 pub fn DismissableLayer.focus<Msg>(layer: DismissableLayer, root: RootView, scene: ui.Scene<Msg>,
     branches: [ui.Id]) -> Option<DismissRequest> {
-    if !layer.focus_outside || !layer.live(root) || scene.rect_of(layer.panel) is .None { return .None }
+    if !layer.focus_outside || !layer.exposed(root) || scene.rect_of(layer.panel) is .None { return .None }
     let id = scene.focused()
     if id.is_none() { return .None }
     let .Some(i) = scene.slab.v.decl.find(id) else { return .None }
@@ -106,7 +113,7 @@ priv fn inside_window<Msg>(scene: ui.Scene<Msg>, x: f32, y: f32) -> bool {
 pub fn DismissGesture.route<Msg>(mut g: DismissGesture, layer: DismissableLayer, root: RootView,
     scene: ui.Scene<Msg>, input: ui.Input, branches: [ui.Id], trigger: ui.Id = ui.Id.none()) -> DismissRoute {
     if input is .Cancel | .Resize { g.cancel(); return .Pass }
-    if !layer.live(root) { g.cancel(); return .Pass }
+    if !layer.exposed(root) { g.cancel(); return .Pass }
     if input is .Down { x,y } {
         g.cancel()
         let .Some(r) = scene.rect_of(layer.panel) else { return .Consume }
@@ -148,7 +155,7 @@ pub fn DismissGesture.host<Msg>(mut g: DismissGesture, layer: DismissableLayer, 
     let plain = ui.Mods {}
     if ev.kind == ui.engine.EV_KEY && (ev.mods & ui.engine.MOD_REPEAT) != 0u32 &&
         ui.engine.mac_key(ev.a) is .Escape && ui.engine.mac_mods(ev.mods) == plain &&
-        layer.live(root) { return .Consume }
+        layer.exposed(root) { return .Consume }
     if ev.kind == ui.engine.EV_DOWN || ev.kind == ui.engine.EV_UP {
         if !(ui.engine.button_from_mods(ev.mods) is .Left) { return .Pass }
     } else if ev.kind != ui.engine.EV_MOVE || !g.active() { return .Pass }

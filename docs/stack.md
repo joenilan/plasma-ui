@@ -7,7 +7,7 @@
 The ordering contract uses the window root as the only owner.
 
 - Nonmodal panels are peers in insertion order above the base. The last panel has first refusal on dismissal. Base actions remain available. Opening a modal suspends these panels without losing the opener.
-- A modal always wins. Nested dialogs keep the parent's state and return address. Only the innermost dialog renders above the base and participates in focus, hit testing and reading order. Its scrim blocks the base. A rejected dismissal never falls through.
+- A modal wins over the page and its panels. A panel opened inside the modal belongs to it, sits above it and closes first. Nested dialogs keep the parent's state and return address. Only the innermost dialog renders above the base and participates in focus, hit testing and reading order. Its scrim blocks the base. A rejected dismissal never falls through.
 - Replacement validates the new key and initial focus before changing the current dialog. It preserves the original return address and issues a fresh lifetime even when the key is reused.
 - Ordinary close rechecks the top lifetime. Deliberate removal of a modal owner also retires its descendants and restores once. The app supplies the surviving focus order so a disabled or removed target falls back safely. A departing nonmodal peer can be retired without stealing focus from the destination.
 - Closing the window retires every lifetime and posts no commands. Reopening requires a new window ID. An application still owns which actions commit and when an origin disappears. No polling or global registry is involved.

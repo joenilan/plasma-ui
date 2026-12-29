@@ -205,6 +205,8 @@ priv fn Menu.show<Msg>(m: Menu, mut s: MenuState, mut root: RootView, mut cmds: 
     entries: [MenuEntry], open: MenuOpen, parent: [FocusTarget]) {
     // A second right click moves the menu. Any other stale request is refused.
     let request = open.request
+    // The dialog that held the last menu may have closed under it.
+    if s.layer is .Some(gone) && !root.has_layer(gone) { s.forget() }
     if s.layer is .Some(old) {
         if open.x < 0.0 || !root.forget_overlay(old) { return }
         s.forget()
@@ -636,6 +638,10 @@ pub fn Menu.render<Msg>(m: Menu, mut v: ui.View<Msg>, s: MenuState, root: RootVi
     drawn
 }
 
+/// Private marks for the Linux accessibility adapter. Blood has no menu roles.
+pub const MARK_MENU: u8 = 231u8
+pub const MARK_MENU_ITEM: u8 = 230u8
+
 priv fn Menu.level<Msg>(m: Menu, mut v: ui.View<Msg>, s: MenuState, entries: [MenuEntry], opener: u64, shape: MenuShape,
     out: Placed, direction: ui.Direction, p: Palette, words: Labels, send: |MenuEvent| -> Msg) {
     let (start,end) = level_range(entries,opener)
@@ -645,6 +651,7 @@ priv fn Menu.level<Msg>(m: Menu, mut v: ui.View<Msg>, s: MenuState, entries: [Me
     let panel = v.open_col("panel",ui.Box { style,w: .Fixed(out.rect.w),h: .Fixed(out.rect.h),
         pad: ui.Insets.all(p.tokens.space.tight+p.tokens.interaction.stroke) })
     defer v.end(move panel)
+    mark_grid(mut v,MARK_MENU,0)
     if opener == NO_ENTRY { v.describe(0u8,m.label) } else { v.describe(0u8,entries[opener].label) }
     let list = v.open_scroll("list",ui.Box { h: .Fill })
     defer v.end(move list)
@@ -685,6 +692,14 @@ priv fn Menu.entry<Msg>(m: Menu, mut v: ui.View<Msg>, s: MenuState, entries: [Me
     let quiet = v.style(ui.Style { font: face,color: .Some(ink(if off { p.disabled_ink() } else { p.muted })) })
     v.stack_at("entry",i,ui.Box { h: .Fixed(h) }) { mut v =>
         v.button_box("target",entries[i].label,.Fill,.Fill,style,send(.Activate(i)))
+        // A native entry role already says "unchecked" or "submenu". The mark
+        // gives the length of that word so the adapter can leave it out.
+        let word = match kind {
+            .Submenu => words.submenu.len+2
+            .Check(false) | .Radio(false) => words.unchecked.len+2
+            _ => 0
+        }
+        mark_grid(mut v,MARK_MENU_ITEM,match kind { .Submenu => 1, .Check(_) => 2, .Radio(_) => 3, _ => 0 },word)
         match kind {
             .Check(on) => v.describe_switch(on)
             .Radio(on) => v.describe_radio(on)

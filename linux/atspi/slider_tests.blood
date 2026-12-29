@@ -145,3 +145,46 @@ test "table marks set roles and refresh when only a row number changes" {
         assert roles.len() == 4 && roles[0] == TABLE_HEADER && roles[1] == TABLE && roles[2] == TABLE_ROW && roles[3] == TABLE_CELL
     }
 }
+
+priv fn draw_menu(checked: bool, mut v: ui.View<u64>) {
+    v.col("menu",ui.Box.fixed(200.0,120.0)) { mut v =>
+        grid_mark(MENU,0,0,mut v)
+        v.describe(0u8,"Edit")
+        for i in 0..4u64 {
+            v.stack_at("entry",i,ui.Box.fixed(200.0,30.0)) { mut v =>
+                v.button_box("target","Entry",.Fill,.Fill,ui.StyleId.none(),i)
+                if i < 3 { grid_mark(MENU_ITEM,[1u32,2,3][i],if i == 0 { 9 } else { 0 },mut v) }
+                if i == 0 { v.describe(0u8,"submenu, 1 of 3") }
+                if i == 1 { v.describe_switch(checked) }
+                if i == 2 { v.describe_radio(!checked) }
+            }
+        }
+    }
+}
+
+test "a menu is named, and its switches and radios become entries" {
+    let scene = ui.Scene.new<u64>(300.0,160.0)
+    let shell = ui.FakeShell {}
+    let nodes = Vec.new<ui.engine.A11yNode>()
+    let removed = Vec.new<u64>()
+    let bytes = Vec.new<u8>()
+    for checked in [false,true] {
+        scene.invalidate()
+        let _ = scene.step_with(checked,mut shell,ui.OutlineText {},draw_menu)
+        let _ = scene.a11y.pack_full(mut nodes,mut removed,mut bytes)
+        let cursor = 0u64
+        let mark = 0u64
+        let kinds: Vec<u32> = []
+        let menus = 0u64
+        let plain = 0u64
+        for i in 0..nodes.len() {
+            identify_control(scene.slab.v.decl,mut nodes[i],mut cursor,mut mark)
+            let n = nodes[i]
+            if n.role == MENU { menus += 1; assert n.label_len == 4 && n.value_len == 0 }
+            if n.role == MENU_ITEM { kinds.push(n.pad); assert n.label_len == 5 && (n.pad != 1 || n.value_len == 6) }
+            if n.role == ui.engine.Role.Button.raw() { plain += 1 }
+        }
+        assert menus == 1 && plain == 1
+        assert kinds.len() == 3 && kinds[0] == 1 && kinds[1] == 2 && kinds[2] == 3
+    }
+}

@@ -12,7 +12,7 @@ These checks cover [menus](api.md#menu), [agent steps](agent-steps.md), [results
 
 | Example | Spoken |
 | --- | --- |
-| Menus | “Save button.” “More ways to save button.” “Save as copy button. 1 of 3.” |
+| Menus | “Save button.” “More ways to save button.” “More ways to save menu.” “Save as copy. 1 of 3.” |
 | Agent Steps | “Build, failed, 2 of 2.” “Approve Save draft button.” “Save draft button. Approved.” |
 | Results | “set_gain, mix.blood:14:8, 1 of 2.” “Failed with exit code 1, Check gain, 4 of 6.” |
 | Prompt | “Message entry.” “Fern · Mosswell · Selected button.” “[1] button. Mix log.” |

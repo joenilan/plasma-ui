@@ -1,6 +1,7 @@
 namespace gallery
 
-/// Three menus share one state, since only one can be open.
+/// Four menus share one state, since only one can be open. The last one is
+/// inside a dialog.
 pub struct MenusDemo {
     active: bool = false
     state: plasma.MenuState = plasma.MenuState.new()
@@ -8,15 +9,21 @@ pub struct MenusDemo {
     row: u64 = 0
     wrap: bool = true
     sort: u64 = 0
+    order: u64 = 0
+    folders: bool = false
+    gesture: plasma.DismissGesture = plasma.DismissGesture.new()
     note: str = "Nothing chosen yet"
 }
 
 @derive(Copy)
-pub enum MenusEvent { Toggle, Save, Send(u64,u64,plasma.MenuEvent), Row(u64) }
+pub enum MenusEvent { Toggle, Save, Send(u64,u64,plasma.MenuEvent), Row(u64), Options, Leave(plasma.DismissRequest), Focus(ui.Id) }
 
 const EDIT: u64 = 0
 const SAVE_AS: u64 = 1
 const NOTE: u64 = 2
+const ORDER: u64 = 3
+
+fn note_orders() -> [str;3] { ["Newest first","Oldest first","By name"] }
 
 fn note_names() -> [str;3] { ["Meeting notes","Reading list","Draft"] }
 
@@ -26,6 +33,13 @@ pub fn menu_entries(demo: MenusDemo, which: u64) -> Vec<plasma.MenuEntry> {
         for name in ["Save as copy","Save as template","Export as text"] {
             out.push(plasma.MenuEntry { label: name.clone() })
         }
+        return move out
+    }
+    if which == ORDER {
+        for i in 0..3u64 { out.push(plasma.MenuEntry { label: note_orders()[i].clone(),kind: .Radio(demo.order == i) }) }
+        out.push(plasma.MenuEntry { kind: .Rule })
+        out.push(plasma.MenuEntry { label: "Group",kind: .Submenu })
+        out.push(plasma.MenuEntry { label: "By folder",kind: .Check(demo.folders),stays: true,depth: 1 })
         return move out
     }
     if which == NOTE {
@@ -55,15 +69,24 @@ pub fn menu_entries(demo: MenusDemo, which: u64) -> Vec<plasma.MenuEntry> {
     move out
 }
 
+pub fn note_dialog_id() -> ui.Id { ui.key("shell").child("note-options") }
+pub fn note_opener() -> ui.Id { sample_id(1).child("bar").child("options") }
+
+fn note_order() -> [plasma.FocusTarget;2] {
+    [plasma.FocusTarget { id: plasma.focus_close_id(note_dialog_id()) },plasma.FocusTarget { id: menu_opener(ORDER) }]
+}
+
 pub fn menu_opener(which: u64, row: u64 = 0) -> ui.Id {
     let sample = sample_id(1)
     if which == EDIT { sample.child("bar").child("edit") }
     else if which == SAVE_AS { plasma.split_arrow_id(sample.child("bar").child("split")) }
+    else if which == ORDER { plasma.dialog_body(note_dialog_id()).child("order").child("open") }
     else { sample.child("notes").child("note").index(row).child("open") }
 }
 
 pub fn gallery_menu(which: u64, row: u64, scale: f32) -> plasma.Menu {
-    let label = if which == EDIT { "Edit" } else if which == SAVE_AS { "More ways to save" } else { "Note actions" }
+    let label = if which == EDIT { "Edit" } else if which == SAVE_AS { "More ways to save" }
+        else if which == ORDER { "Sort notes" } else { "Note actions" }
     let spec = plasma.MenuSpec { align: if which == SAVE_AS { .End } else { .Start },scale }
     plasma.Menu.new(ui.key("shell"),menu_opener(which,row),"menu",label,spec)
 }
@@ -71,15 +94,26 @@ pub fn gallery_menu(which: u64, row: u64, scale: f32) -> plasma.Menu {
 fn MenusDemo.handle(mut demo: MenusDemo, mut root: plasma.RootView, scale: f32, event: MenusEvent, mut cmds: ui.Cmds<Msg>) {
     match event {
         .Toggle => {
-            if demo.state.current() is .Some(_) { return }
+            if demo.state.current() is .Some(_) || root.depth() != 0 { return }
             demo = MenusDemo { active: !demo.active }
         }
+        .Options => {
+            let entry = plasma.FocusEntry { key: note_dialog_id(),opener: note_opener(),initial: menu_opener(ORDER) }
+            let owner = root.current()
+            let _ = root.enter(mut cmds,owner,entry,[plasma.FocusTarget { id: note_opener() }],note_order())
+        }
+        .Leave(r) => if root.depth() != 0 {
+            let _ = plasma.Dialog { title: "Note options" }.dismiss(mut root,mut cmds,r,[plasma.FocusTarget { id: note_opener() }])
+        }
+        .Focus(id) => if root.depth() != 0 { cmds.focus(id) }
         .Save => demo.note = "Saved"
         .Row(i) => { demo.note = "Opened "; demo.note.push(note_names()[i%3]) }
         .Send(which,row,action) => {
-            if !demo.active { return }
+            if !demo.active || (root.depth() != 0) != (which == ORDER) { return }
             let entries = menu_entries(demo,which)
-            let parent = [plasma.FocusTarget { id: menu_opener(which,row) }]
+            // The surviving focus order: the dialog's, or just the opener.
+            let first = if which == ORDER { plasma.focus_close_id(note_dialog_id()) } else { ui.Id.none() }
+            let parent = [plasma.FocusTarget { id: first },plasma.FocusTarget { id: menu_opener(which,row) }]
             let menu = gallery_menu(which,row,scale)
             let picked = menu.handle(mut demo.state,mut root,mut cmds,entries.view_of(),action,parent,false,
                 { ev => .Menus(.Send(which,row,ev)) })
@@ -87,6 +121,8 @@ fn MenusDemo.handle(mut demo: MenusDemo, mut root: plasma.RootView, scale: f32, 
             if picked is .Some(i) {
                 if which == EDIT && i == 3 { demo.wrap = !demo.wrap }
                 if which == EDIT && i > 11 { demo.sort = i-12 }
+                if which == ORDER && i < 3 { demo.order = i }
+                if which == ORDER && i > 4 { demo.folders = !demo.folders }
                 demo.note = entries[i].label.clone()
             }
         }
@@ -105,6 +141,7 @@ fn menus_example(demo: MenusDemo, root: plasma.RootView, mut v: ui.View<Msg>, p:
                 { ev => .Menus(.Send(EDIT,0,ev)) })
             gallery_menu(SAVE_AS,0,scale).split(mut v,demo.state,root,"split","Save","More ways to save",
                 plasma.ButtonSpec { kind: .Primary },p,.Menus(.Save),{ ev => .Menus(.Send(SAVE_AS,0,ev)) })
+            plasma.button(mut v,"options","Options",.Quiet,p,.Menus(.Options))
             v.space()
             v.text("chosen",demo.note,hint)
             v.describe_live_polite()
@@ -139,15 +176,47 @@ fn menus_layer(demo: MenusDemo, root: plasma.RootView, mut v: ui.View<Msg>, p: p
         { ev => .Menus(.Send(which,row,ev)) })
 }
 
+// The menu goes above the dialog that opened it. It hangs from the same host.
+fn menus_dialog(demo: MenusDemo, root: plasma.RootView, owner: plasma.FocusScope, mut v: ui.View<Msg>, p: plasma.Palette, scale: f32) {
+    let portal = plasma.Portal { host: ui.key("shell"),origin: note_opener(),owner }
+    let dialog = plasma.Dialog { title: "Note options",width: 320.0,max_height: 150.0 }
+    let _ = dialog.render(mut v,root,portal,"note-options",p,plasma.Labels {},{ r => .Menus(.Leave(r)) }) { mut v =>
+        let text = plasma.type_style(mut v,p.tokens.type_scale.body,ui.FACE_REGULAR,p.text)
+        v.row("order",ui.Box { gap: p.metrics().gap,align: .Center }) { mut v =>
+            v.text("label","Sort notes",text)
+            v.space()
+            gallery_menu(ORDER,0,scale).trigger(mut v,demo.state,root,"open",note_orders()[demo.order%3],plasma.ButtonSpec {},p,
+                { ev => .Menus(.Send(ORDER,0,ev)) })
+        }
+    }
+    menus_layer(demo,root,mut v,p,scale)
+}
+
 fn State.shows_menus(s: State) -> bool { s.page == 1 && s.menus.active }
 
 fn filter_menus(mut s: State, mut scene: ui.Scene<Msg>, ev: ui.engine.HostEvent) -> bool {
     let (which,row) = (s.menus.open,s.menus.row)
     match gallery_menu(which,row,s.ui_scale).host(mut s.menus.state,s.root,scene,ev) {
+        .Pass => ()
+        .Consume => return true
+        .Request(r) => {
+            ui.dispatch_with(mut scene,mut s,.Menus(.Send(which,row,.Dismiss(r))),draw,on)
+            return true
+        }
+    }
+    if s.root.depth() == 0 { return false }
+    // The dialog gets what its open menu did not want.
+    let owner = s.root.current()
+    if ev.kind == ui.engine.EV_KEY && ui.engine.mac_key(ev.a) is .Tab &&
+        plasma.dialog_tab(mut scene,s.root,owner,note_order(),ui.engine.mac_mods(ev.mods).shift) is .Some(id) {
+        ui.dispatch_with(mut scene,mut s,.Menus(.Focus(id)),draw,on)
+        return true
+    }
+    match s.menus.gesture.host(plasma.DismissableLayer.modal(owner),s.root,scene,ev,[]) {
         .Pass => false
         .Consume => true
         .Request(r) => {
-            ui.dispatch_with(mut scene,mut s,.Menus(.Send(which,row,.Dismiss(r))),draw,on)
+            ui.dispatch_with(mut scene,mut s,.Menus(.Leave(r)),draw,on)
             true
         }
     }

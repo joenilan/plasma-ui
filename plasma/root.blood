@@ -42,6 +42,7 @@ pub fn RootView.enter<Msg>(mut r: RootView, mut cmds: ui.Cmds<Msg>, owner: Focus
 pub fn RootView.leave<Msg>(mut r: RootView, mut cmds: ui.Cmds<Msg>, owner: FocusScope,
     parent: [FocusTarget]) -> bool {
     if !r.mounted || !r.focus.leave(mut cmds,owner,parent) { return false }
+    r.drop_orphans()
     r.live.clear()
     true
 }
@@ -50,6 +51,7 @@ pub fn RootView.leave<Msg>(mut r: RootView, mut cmds: ui.Cmds<Msg>, owner: Focus
 pub fn RootView.unmount<Msg>(mut r: RootView, mut cmds: ui.Cmds<Msg>, ancestor: FocusScope,
     parent: [FocusTarget]) -> bool {
     if !r.mounted || !r.focus.unmount(mut cmds,ancestor,parent) { return false }
+    r.drop_orphans()
     r.live.clear()
     true
 }

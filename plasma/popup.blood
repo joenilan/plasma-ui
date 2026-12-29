@@ -41,10 +41,11 @@ pub fn Popup.registered(p: Popup, root: RootView) -> Option<DismissableLayer> {
     .None
 }
 
-/// Visible for rendering. Only the top peer can accept dismissals.
+/// Visible for rendering, unless a dialog opened above it. Only the top peer
+/// can accept dismissals.
 pub fn Popup.layer(p: Popup, root: RootView) -> Option<DismissableLayer> {
-    if root.depth() != 0 { return .None }
-    p.registered(root)
+    let .Some(layer) = p.registered(root) else { return .None }
+    if root.owns(layer.owner) { .Some(layer) } else { .None }
 }
 
 fn offered(out: Placed) -> bool {

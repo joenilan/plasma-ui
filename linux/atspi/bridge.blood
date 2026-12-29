@@ -115,8 +115,12 @@ priv const TABLE_CELL: u8 = 234u8
 priv const TAB_LIST: u8 = 233u8
 priv const TAB_PANEL: u8 = 232u8
 
-// Marks on a plain container: table parts, a tab list or a tab panel.
-priv fn box_mark(extra: u8) -> bool { extra >= TAB_PANEL && extra <= TABLE }
+// These match plasma/menu.blood.
+priv const MENU: u8 = 231u8
+priv const MENU_ITEM: u8 = 230u8
+
+// Marks on a plain container: table parts, a tab list, a tab panel or a menu.
+priv fn box_mark(extra: u8) -> bool { extra >= MENU && extra <= TABLE }
 
 priv fn progress_node(d: ui.engine.Decl, i: u64) -> bool {
     let parent = d.parent[i]
@@ -172,7 +176,9 @@ priv fn identify_control(d: ui.engine.Decl, mut node: ui.engine.A11yNode, mut cu
     let field = node.role == ui.engine.Role.TextField.raw()
     let box = node.role == ui.engine.Role.Group.raw() || node.role == ui.engine.Role.List.raw() ||
         node.role == ui.engine.Role.ListItem.raw()
-    if !image && !label && !field && !box && node.role != ui.engine.Role.Button.raw() { return }
+    // Menu entries keep Blood's switch and radio states under a menu role.
+    let choice = node.role == ui.engine.Role.Switch.raw() || node.role == ui.engine.Role.RadioButton.raw()
+    if !image && !label && !field && !box && !choice && node.role != ui.engine.Role.Button.raw() { return }
     let id = ui.Id { bits: node.id }
     while cursor < d.len() && d.id[cursor] != id { cursor += 1 }
     if cursor >= d.len() { return }
@@ -195,8 +201,8 @@ priv fn identify_control(d: ui.engine.Decl, mut node: ui.engine.A11yNode, mut cu
             node.pos_in_set = m.aux0
             node.set_size = m.aux1
             node.pad = m.aux2
-            // A Data Grid header carries its title as a value.
-            if m.extra == TABLE_HEADER && node.label_len == 0 {
+            // A Data Grid header and a menu carry their titles as values.
+            if (m.extra == TABLE_HEADER || m.extra == MENU) && node.label_len == 0 {
                 node.label_at = node.value_at
                 node.label_len = node.value_len
                 node.value_len = 0u32
@@ -204,6 +210,17 @@ priv fn identify_control(d: ui.engine.Decl, mut node: ui.engine.A11yNode, mut cu
             return
         }
         if label || field || box { continue }
+        if !image && m.extra == MENU_ITEM {
+            node.role = MENU_ITEM
+            node.pad = m.aux0
+            // The role speaks the leading "unchecked, " or "submenu, " itself.
+            if m.aux1 < node.value_len {
+                node.value_at += m.aux1
+                node.value_len -= m.aux1
+            }
+            return
+        }
+        if choice { continue }
         if image && (m.extra == HORIZONTAL_RULE || m.extra == VERTICAL_RULE) {
             node.role = SEPARATOR_ROLE
             node.pad = if m.extra == VERTICAL_RULE { 1u32 } else { 0u32 }
@@ -220,7 +237,7 @@ priv fn identify_control(d: ui.engine.Decl, mut node: ui.engine.A11yNode, mut cu
         }
     }
     if progress { node.role = PENDING_ROLE }
-    if image || field || label || box { return }
+    if image || field || label || box || choice { return }
     let parent = d.parent[i]
     if parent == ui.NO_NODE || cursor >= d.len() || d.parent[cursor] != parent { return }
     let scope = d.id[parent.to_u64()]
