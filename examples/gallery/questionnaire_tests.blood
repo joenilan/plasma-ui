@@ -157,7 +157,7 @@ priv fn survey_advance(mut a: SurveyApp) {
     match a.demo.form.current() {
         0 => a.demo.handle(.Form(.Select(.Activate(a.demo.form.focus_id(root)))),ui.key("host"),mut cmds)
         1 => a.demo.handle(.Form(.Toggle(0)),ui.key("host"),mut cmds)
-        2 => a.demo.handle(.Form(.Write(ui.FieldChange { operation: .Type,text: "Live",selection: ui.FieldSelection {} })),ui.key("host"),mut cmds)
+        2 => a.demo.handle(.Form(.Write(ui.FieldChange { operation: .Type,text: "Live",selection: .{} })),ui.key("host"),mut cmds)
         _ => ()
     }
     a.demo.handle(.Form(.Next),ui.key("host"),mut cmds)

@@ -232,7 +232,7 @@ pub fn SettingsPage.heading<Msg>(s: SettingsPage, mut v: ui.View<Msg>, items: [S
 /// blocked. Disable a blocked control, and attach `setting_note` to it with
 /// `v.describe`, since a reader does not connect the two.
 @inline
-pub fn SettingsPage.row<Msg>(s: SettingsPage, mut v: ui.View<Msg>, items: [SettingItem], states: [SettingState],
+pub fn SettingsPage.row<Msg: std.Storable>(s: SettingsPage, mut v: ui.View<Msg>, items: [SettingItem], states: [SettingState],
     index: u64, space: Container, spec: SettingsSpec, p: Palette, send: |move SettingsEvent| -> Msg,
     control: |mut ui.View<Msg>, bool| -> ()) {
     if index >= items.len || states.len != items.len || !s.shows(index) { return }

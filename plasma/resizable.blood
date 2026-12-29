@@ -182,7 +182,7 @@ priv fn resize_handle<Msg>(mut v: ui.View<Msg>, a: Pane, b: Pane, i: u64, name: 
 /// Pass the hit width returned by resize_fit. Each body is a clipped column
 /// and may host another split. Supply a name per divider.
 @inline
-pub fn resizable<Msg>(mut v: ui.View<Msg>, key: str, panes: [Pane], names: [str], hit: f32, axis: Axis,
+pub fn resizable<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, panes: [Pane], names: [str], hit: f32, axis: Axis,
     drag: ResizeDrag, p: Palette, send: |u64,ResizeEvent| -> Msg, body: |mut ui.View<Msg>,u64| -> ()) {
     if names.len+1 < panes.len { return }
     let vertical = axis is .Vertical

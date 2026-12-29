@@ -113,7 +113,7 @@ pub fn ChatDemo.settle_draft<Msg>(mut d: ChatDemo, mut scene: ui.Scene<Msg>, par
     d.chat[0].draft.settle(mut scene,plasma.chat_field(parent.child("chat")),scale,p,line)
 }
 
-pub fn ChatDemo.draw<Msg>(d: ChatDemo, mut v: ui.View<Msg>, width: f32, p: plasma.Palette, send: |plasma.ChatEvent| -> Msg) {
+pub fn ChatDemo.draw<Msg: std.Storable>(d: ChatDemo, mut v: ui.View<Msg>, width: f32, p: plasma.Palette, send: |plasma.ChatEvent| -> Msg) {
     if d.chat.len() == 0 { return }
     // An open draft file takes its room from the transcript.
     let height = if d.files.len() > 0 { 124.0f32 } else { 212.0f32 }

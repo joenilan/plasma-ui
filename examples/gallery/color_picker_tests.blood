@@ -38,7 +38,7 @@ test "picker computes WCAG contrast after compositing alpha" {
 }
 
 priv fn replace_channel(mut s: ColorDemo, i: u64, text: str) {
-    color_demo_handle(mut s,.Pick(.Edit(i,ui.FieldChange { operation: .Commit,selection: ui.FieldSelection { caret: 30 },text: text.clone() })))
+    color_demo_handle(mut s,.Pick(.Edit(i,ui.FieldChange { operation: .Commit,selection: .{ caret: 30 },text: text.clone() })))
 }
 
 test "picker preserves neutral hue and keeps invalid text separate from accepted color" {

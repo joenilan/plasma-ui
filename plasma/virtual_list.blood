@@ -236,7 +236,7 @@ pub struct VirtualSpec {
 /// Use noninteractive content. The row's accessible value names the item,
 /// and Blood supplies native ListItem position and set size from ListAt.
 @inline
-pub fn VirtualList.render<Msg>(s: VirtualList, mut v: ui.View<Msg>, key: str, label: str,
+pub fn VirtualList.render<Msg: std.Storable>(s: VirtualList, mut v: ui.View<Msg>, key: str, label: str,
     r: VirtualRows, spec: VirtualSpec, p: Palette, send: |VirtualEvent| -> Msg,
     item: |u64| -> VirtualItem, name: |u64| -> str, selected: |u64| -> bool,
     body: |mut ui.View<Msg>,u64,move VirtualItem,move str,move Palette| -> ()) {

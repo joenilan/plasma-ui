@@ -56,7 +56,7 @@ pub fn List.handle(mut s: List, r: VirtualRows, viewport: f32, event: VirtualEve
 
 /// Pass localized status strings. Headings occupy rows but cannot be chosen.
 @inline
-pub fn List.render<Msg>(s: List, mut v: ui.View<Msg>, key: str, label: str,
+pub fn List.render<Msg: std.Storable>(s: List, mut v: ui.View<Msg>, key: str, label: str,
     r: VirtualRows, spec: VirtualSpec, p: Palette, send: |VirtualEvent| -> Msg,
     item: |u64| -> VirtualItem, name: |u64| -> str, body: |mut ui.View<Msg>,u64,move VirtualItem,move str,move Palette| -> (),
     empty: str = "No items", loading: str = "Loading") {

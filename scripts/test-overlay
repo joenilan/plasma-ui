@@ -33,6 +33,8 @@ if [[ $version != "$BLOOD_TOOLCHAIN" || $(blood --version) != "blood $version "*
     echo "Expected Blood $BLOOD_TOOLCHAIN in both workspaces and the compiler." >&2
     exit 1
 fi
+# The working-tree package may name dependencies the consumer lock lacks.
+blood pkg lock
 blood --frozen pkg fetch --offline
 revision=$(blood --frozen --json pkg info ui | jq -er --arg tag "v$version" '
     if .source.tag == $tag then .source.commit else error("Expected ui at " + $tag) end')

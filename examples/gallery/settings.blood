@@ -81,7 +81,7 @@ pub fn SettingsDemo.handle<Msg>(mut d: SettingsDemo, root: ui.Id, mut cmds: ui.C
 
 const VOLUME_TEXT: [str;11] = ["0%","10%","20%","30%","40%","50%","60%","70%","80%","90%","100%"]
 
-pub fn SettingsDemo.draw<Msg>(d: SettingsDemo, mut v: ui.View<Msg>, width: f32, rtl: bool, p: plasma.Palette,
+pub fn SettingsDemo.draw<Msg: std.Storable>(d: SettingsDemo, mut v: ui.View<Msg>, width: f32, rtl: bool, p: plasma.Palette,
     send: fn(move SettingsDemoEvent) -> Msg) {
     let spec = plasma.SettingsSpec {}
     let states = d.states()

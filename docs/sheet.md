@@ -33,7 +33,7 @@ pub fn sheet_body(owner: ui.Id) -> ui.Id
 
 pub fn Sheet.dismiss<Msg>(s: Sheet, mut root: RootView, mut cmds: ui.Cmds<Msg>,
     request: DismissRequest, parent: [FocusTarget]) -> bool
-pub fn Sheet.render<Msg>(s: Sheet, mut v: ui.View<Msg>, root: RootView,
+pub fn Sheet.render<Msg: std.Storable>(s: Sheet, mut v: ui.View<Msg>, root: RootView,
     portal: Portal, key: str, p: Palette, words: Labels,
     send: |DismissRequest| -> Msg, body: |mut ui.View<Msg>| -> ()) -> bool
 

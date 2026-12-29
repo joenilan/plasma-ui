@@ -76,7 +76,7 @@ pub fn Portal.trap<Msg: std.Clone>(portal: Portal, mut v: ui.View<Msg>, root: Ro
 /// Keep Escape separate from the explicit Close action. Validate requests
 /// against the current layer in the update handler before leaving the root.
 @inline
-pub fn Portal.dismissable<Msg>(portal: Portal, mut v: ui.View<Msg>, root: RootView,
+pub fn Portal.dismissable<Msg: std.Storable>(portal: Portal, mut v: ui.View<Msg>, root: RootView,
     key: str, title: str, p: Palette, words: Labels, layer: DismissableLayer,
     send: |DismissRequest| -> Msg, body: |mut ui.View<Msg>| -> ()) -> bool {
     if !portal.accepts(v,root,key,true) || layer.owner != portal.owner ||

@@ -58,7 +58,7 @@ pub fn VirtualDemo.handle(mut d: VirtualDemo, event: VirtualDemoEvent, p: plasma
     }
 }
 
-pub fn VirtualDemo.render<Msg>(d: VirtualDemo, mut v: ui.View<Msg>, p: plasma.Palette, send: |VirtualDemoEvent| -> Msg) {
+pub fn VirtualDemo.render<Msg: std.Storable>(d: VirtualDemo, mut v: ui.View<Msg>, p: plasma.Palette, send: |VirtualDemoEvent| -> Msg) {
     let m = p.metrics()
     let options = v.open_row("list-options",ui.Box { gap: m.gap,align: .Center })
     plasma.toggle(mut v,"reverse","Reverse",plasma.ToggleSpec { pressed: d.data.reversed },p,send(.Reverse))

@@ -167,7 +167,7 @@ priv fn TitleBar.caption<Msg>(b: TitleBar, mut v: ui.View<Msg>, title: str, widt
 /// Slot widths exclude the gap. Zero omits a slot. Trailing content yields
 /// first on narrow windows. Slots own their own disabled state and input.
 @inline
-pub fn TitleBar.render<Msg>(b: TitleBar, mut v: ui.View<Msg>, key: str, title: str, width: f32,
+pub fn TitleBar.render<Msg: std.Storable>(b: TitleBar, mut v: ui.View<Msg>, key: str, title: str, width: f32,
     p: Palette, send: |TitleEvent| -> Msg, leading: f32, trailing: f32,
     before: |mut ui.View<Msg>,move Palette| -> (), after: |mut ui.View<Msg>,move Palette| -> ()) {
     if key.len == 0 || title.trim_view().len() == 0 || !std.f32.is_finite(width) { return }

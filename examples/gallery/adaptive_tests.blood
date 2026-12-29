@@ -134,7 +134,7 @@ test "a scrolled filter skips the wheel container in both Tab directions" {
     let s = gallery.State {}
     s.update(.Page(7))
     s.update(.Select(.Open))
-    s.update(.Filter(ui.FieldChange { operation: .Commit, selection: ui.FieldSelection {}, text: "clavier" }))
+    s.update(.Filter(ui.FieldChange { operation: .Commit, selection: .{}, text: "clavier" }))
     s.update(.Select(.Focus(127)))
     let w = ui.Scene.new<gallery.Msg>(820.0,486.0)
     let sh = ui.FakeShell {}
@@ -178,7 +178,7 @@ test "the picker retains Unicode editing and undo but reopens with a clean histo
     assert s.search.count(s.devices.len()) == 16 && s.editor.value == s.search.query
     s.update(.Select(.Focus(127)))
     let offset = s.search.start()
-    s.update(.Filter(ui.FieldChange { operation: .Select, selection: ui.FieldSelection { anchor: 0, caret: s.editor.value.len } }))
+    s.update(.Filter(ui.FieldChange { operation: .Select, selection: .{ anchor: 0, caret: s.editor.value.len } }))
     assert s.search.start() == offset && offset > 0
     edit_filter(mut s,.Paste,"clavier")
     assert s.search.count(s.devices.len()) == 17 && s.search.start() == 0

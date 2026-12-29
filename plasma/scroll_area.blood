@@ -130,7 +130,7 @@ priv fn area_keys<Msg>(move ev: ui.InputEvent, x: ScrollRange, y: ScrollRange, s
 
 /// Compose a clipped content column, a keyboard target and optional range controls.
 /// Pass the same root (parent scope plus key) to settle after the host step.
-pub fn ScrollArea.render<Msg>(s: ScrollArea, mut v: ui.View<Msg>, key: str, label: str, spec: ScrollSpec,
+pub fn ScrollArea.render<Msg: std.Storable>(s: ScrollArea, mut v: ui.View<Msg>, key: str, label: str, spec: ScrollSpec,
     p: Palette, send: |ScrollEvent| -> Msg, body: |mut ui.View<Msg>| -> ()) {
     if scroll_length(spec.width) == 0.0 || scroll_length(spec.height) == 0.0 { return }
     let rtl = v.rtl()

@@ -49,7 +49,7 @@ pub fn TitleBarDemo.handle<Msg>(mut d: TitleBarDemo, event: TitleBarDemoEvent, p
     if !(event is .Bar(_)) { let _ = d.bar.handle(.Cancel) }
 }
 
-pub fn TitleBarDemo.draw<Msg>(d: TitleBarDemo, mut v: ui.View<Msg>, width: f32, p: plasma.Palette,
+pub fn TitleBarDemo.draw<Msg: std.Storable>(d: TitleBarDemo, mut v: ui.View<Msg>, width: f32, p: plasma.Palette,
     send: fn(TitleBarDemoEvent) -> Msg) {
     let page = v.open_col("preview",ui.Box { w: .Fixed(width),gap: 12.0,pad: ui.Insets.all(6.0) })
     defer v.end(move page)

@@ -121,7 +121,7 @@ pub fn Popover.host<Msg>(p: Popover, mut gesture: DismissGesture, root: RootView
 /// Render in the root stack, after its persistent trigger. As with Portal,
 /// render only the current modal in the Layer plane. Recompute the offer
 /// at each size. The caller must retire an unusable offer outside draw.
-pub fn Popover.render<Msg>(p: Popover, mut v: ui.View<Msg>, root: RootView, key: str, offer: Option<Placed>,
+pub fn Popover.render<Msg: std.Storable>(p: Popover, mut v: ui.View<Msg>, root: RootView, key: str, offer: Option<Placed>,
     palette: Palette, words: Labels, send: |PopoverEvent| -> Msg,
     body: |mut ui.View<Msg>, move DismissableLayer, move Placed| -> ()) -> bool {
     let .Some(layer) = p.layer(root) else { return false }

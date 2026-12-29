@@ -125,7 +125,7 @@ test "a single-line field reports what its clipboard did" {
 }
 
 priv fn pasted(text: str) -> ui.FieldChange {
-    ui.FieldChange { operation: .Paste,selection: ui.FieldSelection {},text: text.clone() }
+    ui.FieldChange { operation: .Paste,selection: .{},text: text.clone() }
 }
 
 test "a pasted amount drops the break around it and never joins two" {

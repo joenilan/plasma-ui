@@ -105,7 +105,7 @@ pub fn PromptDemo.settle<Msg>(mut d: PromptDemo, mut scene: ui.Scene<Msg>, paren
     false
 }
 
-pub fn PromptDemo.draw<Msg>(d: PromptDemo, mut v: ui.View<Msg>, width: f32, p: plasma.Palette, send: fn(PromptEvent) -> Msg) {
+pub fn PromptDemo.draw<Msg: std.Storable>(d: PromptDemo, mut v: ui.View<Msg>, width: f32, p: plasma.Palette, send: fn(PromptEvent) -> Msg) {
     let box = v.open_col("prompt",ui.Box { w: .Fixed(width),pad: ui.Insets.all(4.0),gap: p.metrics().gap })
     let room = width-8.0
     let root = v.scope_id()

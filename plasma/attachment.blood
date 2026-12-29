@@ -22,7 +22,7 @@ pub struct Attachment {
 
 /// Available width is the inner width of the parent. Set mark to
 /// Preview for a custom square of the supplied size.
-pub fn Attachment.render<Msg>(a: Attachment, mut v: ui.View<Msg>, key: str, width: f32, p: Palette,
+pub fn Attachment.render<Msg: std.Storable>(a: Attachment, mut v: ui.View<Msg>, key: str, width: f32, p: Palette,
     send: |AttachmentEvent| -> Msg, preview: |mut ui.View<Msg>,f32| -> ()) {
     let m = p.metrics()
     let size = m.control

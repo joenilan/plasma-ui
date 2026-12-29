@@ -49,7 +49,7 @@ pub fn Sheet.dismiss<Msg>(s: Sheet, mut root: RootView, mut cmds: ui.Cmds<Msg>,
 /// Render in the active Layer plane after the persistent origin. Recompute
 /// the viewport bounds each frame. A missing title or unusable portal draws
 /// nothing and does not mutate state.
-pub fn Sheet.render<Msg>(s: Sheet, mut v: ui.View<Msg>, root: RootView, portal: Portal, key: str,
+pub fn Sheet.render<Msg: std.Storable>(s: Sheet, mut v: ui.View<Msg>, root: RootView, portal: Portal, key: str,
     p: Palette, words: Labels, send: |DismissRequest| -> Msg, body: |mut ui.View<Msg>| -> ()) -> bool {
     if s.title.len == 0 || !portal.accepts_panel(v,root,key,true) { return false }
     let layer = DismissableLayer.modal(portal.owner)

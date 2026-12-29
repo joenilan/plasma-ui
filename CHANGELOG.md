@@ -64,5 +64,6 @@ This is a short record of changes that affect Blood applications. The [activity 
 
 - The package reports 0.2.0. The [starter](docs/getting-started.md) follows a branch. Keep the resolved revision in your lockfile when comparing builds.
 - Blood 0.0.25 is the workspace toolchain. See the [0.0.25 checks](docs/getting-started.md#blood-0025) for the tested scope and the [Windows notes](docs/getting-started.md#what-is-proven-on-windows) for platform limits.
+- The `plasma` package also compiles on Blood 0.0.26, for applications that use that version. The gallery and the Linux packages stay on 0.0.25.
 
 This entry covers changes on `main` since [2bd92e4](https://github.com/zomlit/plasma-ui/commit/2bd92e4). Unreleased entries do not establish a release date or a compatibility guarantee.

@@ -162,7 +162,7 @@ test "the caret stays in view as notes grow past the box" {
 
 test "full-width digits work in codes and amounts" {
     let .Some(code) = move plasma.InputOtp.new(plasma.OtpSpec { group: 3 }) else { assert false; return }
-    assert code.change(ui.FieldChange { operation: .Paste,selection: ui.FieldSelection {},text: "１２３－４５６" }) == .Completed
+    assert code.change(ui.FieldChange { operation: .Paste,selection: .{},text: "１２３－４５６" }) == .Completed
     assert code.code() == "123456"
     let spec = plasma.NumberSpec { minimum: -600,maximum: 120,places: 1 }
     assert spec.parse("－１２．５") is .Valid(a) && a == -125

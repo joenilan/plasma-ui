@@ -42,7 +42,7 @@ pub fn accordion_handle<Msg>(mut cmds: ui.Cmds<Msg>, order: [FocusTarget], event
 /// Draw the sections in order. Body receives the index of each open section.
 /// Blank or repeated keys and blank labels draw nothing.
 @inline
-pub fn accordion<Msg>(mut v: ui.View<Msg>, key: str, items: [AccordionItem], p: Palette,
+pub fn accordion<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, items: [AccordionItem], p: Palette,
     send: |NavEvent| -> Msg, body: |mut ui.View<Msg>, u64| -> ()) {
     if key.len == 0 || !accordion_valid(items) { return }
     let group = KeyGroup { before: ui.Id.none(), after: ui.Id.none(), axis: .Vertical }

@@ -237,7 +237,7 @@ priv fn sidebar_row<Msg>(mut v: ui.View<Msg>, item: SidebarItem, i: u64, icons: 
 /// Place in a logical row before the main content for leading, after for
 /// trailing. Header and footer supply the two adjacent Tab stops.
 @inline
-pub fn Sidebar.render<Msg>(s: Sidebar, mut v: ui.View<Msg>, key: str, name: str, items: [SidebarItem],
+pub fn Sidebar.render<Msg: std.Storable>(s: Sidebar, mut v: ui.View<Msg>, key: str, name: str, items: [SidebarItem],
     p: Palette,send: |SidebarEvent| -> Msg,header: |mut ui.View<Msg>| -> (),footer: |mut ui.View<Msg>| -> ()) {
     let surface = v.style(ui.Style { bg: .Some(ink(p.surface)),clip_children: true })
     let gap = p.tokens.space.stack

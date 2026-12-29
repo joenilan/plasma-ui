@@ -30,26 +30,26 @@ pub fn Dialog.dismiss<Msg>(d: Dialog, mut root: RootView, mut cmds: ui.Cmds<Msg>
     root.dismiss_layer(mut cmds,request,parent)
 }
 
-pub fn Dialog.render<Msg>(d: Dialog, mut v: ui.View<Msg>, root: RootView, portal: Portal, key: str,
+pub fn Dialog.render<Msg: std.Storable>(d: Dialog, mut v: ui.View<Msg>, root: RootView, portal: Portal, key: str,
     p: Palette, words: Labels, send: |DismissRequest| -> Msg, body: |mut ui.View<Msg>| -> ()) -> bool {
     dialog_frame(d,mut v,root,portal,key,p,words,send,body,false,false,{ mut _v => () })
 }
 
 /// Render a persistent control above the scroll viewport, after the description.
-pub fn Dialog.with_intro<Msg>(d: Dialog, mut v: ui.View<Msg>, root: RootView, portal: Portal, key: str,
+pub fn Dialog.with_intro<Msg: std.Storable>(d: Dialog, mut v: ui.View<Msg>, root: RootView, portal: Portal, key: str,
     p: Palette, words: Labels, send: |DismissRequest| -> Msg, intro: |mut ui.View<Msg>| -> (),
     body: |mut ui.View<Msg>| -> ()) -> bool {
     dialog_frame(d,mut v,root,portal,key,p,words,send,body,false,true,intro)
 }
 
 /// Keep a short summary or action row below the scrolling body.
-pub fn Dialog.with_footer<Msg>(d: Dialog, mut v: ui.View<Msg>, root: RootView, portal: Portal, key: str,
+pub fn Dialog.with_footer<Msg: std.Storable>(d: Dialog, mut v: ui.View<Msg>, root: RootView, portal: Portal, key: str,
     p: Palette, words: Labels, send: |DismissRequest| -> Msg, body: |mut ui.View<Msg>| -> (),
     footer: |mut ui.View<Msg>| -> ()) -> bool {
     dialog_frame(d,mut v,root,portal,key,p,words,send,body,true,false,footer)
 }
 
-priv fn dialog_frame<Msg>(d: Dialog, mut v: ui.View<Msg>, root: RootView, portal: Portal, key: str,
+priv fn dialog_frame<Msg: std.Storable>(d: Dialog, mut v: ui.View<Msg>, root: RootView, portal: Portal, key: str,
     p: Palette, words: Labels, send: |DismissRequest| -> Msg, body: |mut ui.View<Msg>| -> (),
     pinned: bool, above: bool, fixed: |mut ui.View<Msg>| -> ()) -> bool {
     if d.title.len == 0 || !portal.accepts_panel(v,root,key,true) { return false }

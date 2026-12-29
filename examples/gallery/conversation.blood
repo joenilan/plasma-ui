@@ -53,7 +53,7 @@ fn conversation_settle<Msg>(mut s: ConversationDemo, mut w: ui.Scene<Msg>, root:
     dirty
 }
 
-fn conversation_draw<Msg>(s: ConversationDemo, mut v: ui.View<Msg>, p: plasma.Palette,
+fn conversation_draw<Msg: std.Storable>(s: ConversationDemo, mut v: ui.View<Msg>, p: plasma.Palette,
     send: |ConversationEvent| -> Msg,width: f32) {
     let group = v.open_col("conversation",ui.Box {})
     let box = v.open_col("thread",ui.Box { gap: p.metrics().stack })
@@ -77,7 +77,7 @@ fn conversation_draw<Msg>(s: ConversationDemo, mut v: ui.View<Msg>, p: plasma.Pa
     v.end(move group)
 }
 
-priv fn conversation_row<Msg>(s: ConversationDemo, mut v: ui.View<Msg>, p: plasma.Palette,id: u64,width: f32,send: |ConversationEvent| -> Msg) {
+priv fn conversation_row<Msg: std.Storable>(s: ConversationDemo, mut v: ui.View<Msg>, p: plasma.Palette,id: u64,width: f32,send: |ConversationEvent| -> Msg) {
     if id == 30 { plasma.Marker { label: "Today" }.render(mut v,"date",p) }
     if id == 60 { plasma.Marker { label: "Unread",unread: true }.render(mut v,"unread",p) }
     let mine = id == 50
