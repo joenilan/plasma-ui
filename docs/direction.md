@@ -22,7 +22,7 @@ The previous [pixel test](../scripts/native/idle/check.py) sampled the orientati
 
 ## Mixed text on Linux
 
-The original [failed rendering](screenshots/direction/single-run-repro.png) had correct logical text in the reader. To reproduce it on this host, replace the gallery's bilingual row in an RTL container with a single default-face label.
+The original [failed rendering](screenshots/direction/single-run-repro.png) had correct logical text in the reader. The [staged Linux host](text.md#shared-linux-layout) now handles the single label. To reproduce the old defect with the stock host, replace the gallery's bilingual row in an RTL container with a single default-face label.
 
 ```blood
 v.text("keys","קיצורים · Shortcuts",label)

@@ -1,0 +1,16 @@
+namespace plasma.desktop
+
+/// A stable application ID is required for replacement, dismissal and click
+/// routing. Keep Unsupported distinct from a provider or validation failure.
+pub fn notify(id: str, title: str, body: str) needs { ui.desktop.Host } fails { ui.desktop.Error } {
+    ui.desktop.notify(ui.desktop.Notification { identifier: .Some(id.clone()),title: title.clone(),body: body.clone() })?
+}
+
+pub fn dismiss(id: str) needs { ui.desktop.Host } fails { ui.desktop.Error } {
+    ui.desktop.dismiss_notification(id)?
+}
+
+/// Drain in response to a host wake, never from the view.
+pub fn notification_click() -> Option<str> needs { ui.desktop.Host } fails { ui.desktop.Error } {
+    ui.desktop.poll_notification_click()?
+}

@@ -1,0 +1,140 @@
+namespace gallery.tests
+
+priv fn file_list(text: str) -> Option<Vec<str>> {
+    let bytes = std.bytes.of_str(text)
+    plasma.file_uris(bytes.view_of())
+}
+
+test "local file URIs decode once in order" {
+    let paths = file_list("# Files\r\n\r\nfile:///a%20b%23+%25\nFILE://LocalHost/%E2%82%AC%2520") ?? []
+    assert paths.len() == 2 && paths[0] == "/a b#+%" && paths[1] == "/€%20"
+    assert file_list("file:///tmp/é\r\n") is .Some(_)
+}
+
+test "bad members reject the entire file list" {
+    for bad in ["", "# none", "file:/a", "file://host/a", "file://localhost.evil/a", "file://localhost",
+        "file://relative", "relative", "/tmp/a", "https://localhost/a", "file:///a?b", "file:///a#b",
+        "file:///a b", "file:///x\ry", "file:///x\r", "file:///%", "file:///%2", "file:///%xy",
+        "file:///%00", "file:///%80", "file:///%ff", "file:///%c0%af", "file:///%ed%a0%80",
+        "file:///%f4%90%80%80", "file:///%f0%90%80", "file:///ok\nfile://elsewhere/bad"] {
+        assert file_list(bad) is .None
+    }
+    for b in [0u8,255u8] {
+        let bytes = std.bytes.of_str("file:///ok\n#")
+        bytes.push(b)
+        assert plasma.file_uris(bytes.view_of()) is .None
+    }
+}
+
+test "URI list count path and byte limits" {
+    let list = ""
+    for _ in 0..256u64 { list.push("file:///a\n") }
+    assert file_list(list) is .Some(_)
+    list.push("file:///b")
+    assert file_list(list) is .None
+    let path = "file:///"
+    for _ in 0..4094u64 { path.push("a") }
+    assert file_list(path) is .Some(_)
+    path.push("b")
+    assert file_list(path) is .None
+    let raw = std.bytes.of_str("file:///ok\n#")
+    while raw.len() < 65536 { raw.push(97u8) }
+    assert plasma.file_uris(raw.view_of()) is .Some(_)
+    raw.push(97u8)
+    assert plasma.file_uris(raw.view_of()) is .None
+}
+
+test "file rules apply to every path and cancel clears the target" {
+    let d = gallery.FileDropDemo {}
+    d.zones[1].bounds = ui.Rect { x: 3.0,y: 3.0,w: 40.0,h: 40.0 }
+    assert d.files.accept(d.zones[0],["/picture.PNG"])
+    assert !d.files.accept(d.zones[0],["/one.jpg","/two.jpg"])
+    assert !d.files.accept(d.zones[1],["/one.txt","/two.jpg"])
+    assert !d.files.accept(d.zones[1],["/1.txt","/2.txt","/3.txt","/4.txt","/5.txt"])
+    for i in 0..5u64 {
+        let _ = d.handle(.Enter)
+        let _ = d.handle(.Move(ui.canvas.Pt.new(5.0,5.0)))
+        assert d.files.target == .Some(2)
+        let paths = file_list("file:///a.txt\nfile:///b.TXT") ?? []
+        if i == 1 { let _ = d.handle(.Cancel) }
+        if i == 2 { let _ = d.handle(.Leave) }
+        if i == 3 { let _ = d.handle(.Error) }
+        if i == 4 { d.zones[1].disabled = true }
+        let event = plasma.FileEvent.Drop(move paths)
+        let got = d.handle(event)
+        assert (got == .Some(2)) == (i == 0)
+        assert d.files.target is .None && d.files.refused == (i != 0)
+    }
+}
+
+struct FileApp {
+    demo: gallery.FileDropDemo = gallery.FileDropDemo {}
+    theme: plasma.Theme = plasma.Theme {}
+    rtl: bool = false
+    request: u64 = 0
+}
+
+priv fn file_draw(a: FileApp, mut v: ui.View<u64>) {
+    let style = plasma.direction_style(mut v,if a.rtl { .RightToLeft } else { .LeftToRight })
+    let root = v.open_col("shell",ui.Box { h: .Fill,style })
+    a.demo.draw(mut v,270.0,a.theme.palette(),{ id => id })
+    v.end(move root)
+}
+
+priv fn file_on(mut a: FileApp, move msg: u64, move cmds: ui.Cmds<u64>) -> ui.Cmds<u64> {
+    a.request = msg
+    move cmds
+}
+
+test "narrow drop zones mirror and Browse keeps keyboard focus" {
+    for mode in [plasma.ThemeMode.Dark,plasma.ThemeMode.Light,plasma.ThemeMode.HighContrast] {
+        for density in [plasma.Density.Regular,plasma.Density.Compact] {
+            for rtl in [false,true] {
+                let a = FileApp { theme: plasma.Theme { mode,density },rtl }
+                let w = ui.Scene.new<u64>(270.0,320.0)
+                let shell = ui.FakeShell {}
+                let root = ui.key("shell")
+                let id = plasma.button_id(root.child("files").child("image").child("browse"))
+                let _ = w.step_with(a,mut shell,ui.OutlineText {},file_draw)
+                a.demo.settle(w,root)
+                assert w.a11y.node(id) is .Some(n) && n.role is .Button && (n.flags & ui.DISABLED) == 0
+                let r = w.rect_of(id) ?? ui.Rect.zero()
+                assert r.w > 0.0 && r.x >= 0.0 && r.x+r.w <= 270.0 && (r.x < 135.0) == rtl
+                w.input_with(mut a,.Focus(id),file_draw,file_on)
+                w.input_with(mut a,.Key { key: .Enter,mods: ui.Mods {} },file_draw,file_on)
+                assert a.request == 1 && w.focused() == id
+                w.invalidate()
+                let _ = a.demo.handle(.Enter)
+                let _ = a.demo.handle(.Move(ui.canvas.Pt.new(r.x+2.0,r.y+2.0)))
+                assert a.demo.files.target == .Some(1)
+                for i in 0..25u64 {
+                    w.invalidate()
+                    let before = std.perf.heap_allocs()
+                    let _ = w.step_with(a,mut shell,ui.OutlineText {},file_draw)
+                    a.demo.settle(w,root)
+                    if i >= 5 { assert std.perf.heap_allocs() == before }
+                }
+            }
+        }
+    }
+}
+
+test "disabled file zone refuses pointers and marks Browse unavailable" {
+    let a = FileApp {}
+    a.demo.zones[0].disabled = true
+    let w = ui.Scene.new<u64>(270.0,320.0)
+    let shell = ui.FakeShell {}
+    let root = ui.key("shell")
+    let _ = w.step_with(a,mut shell,ui.OutlineText {},file_draw)
+    a.demo.settle(w,root)
+    let id = plasma.button_id(root.child("files").child("image").child("browse"))
+    assert w.a11y.node(id) is .Some(n) && (n.flags & ui.DISABLED) != 0
+    let r = w.rect_of(id) ?? ui.Rect.zero()
+    w.input_with(mut a,.Down { x: r.x+4.0,y: r.y+4.0 },file_draw,file_on)
+    w.input_with(mut a,.Up { x: r.x+4.0,y: r.y+4.0 },file_draw,file_on)
+    assert a.request == 0
+    w.invalidate()
+    let _ = a.demo.handle(.Enter)
+    let _ = a.demo.handle(.Move(ui.canvas.Pt.new(r.x+4.0,r.y+4.0)))
+    assert a.demo.files.refused && a.demo.files.notice == "Drop disabled"
+}

@@ -1,7 +1,7 @@
 namespace gallery
 
 @derive(Copy, Eq)
-pub enum MorePage { Index, Sections, Interval, Colors, Rating, Pages, Path, Steps, Scroll, Status, Bars, Tree, List, Workspace, Nav, Code, Chat, Agent, Results, Prompt, Talk, Prefs, Slides, Survey, Board, Clock, Choice, Find, Dates, Charts, Moves, Frame, Dock, Reader, Source, Palette, Grid }
+pub enum MorePage { Index, Sections, Interval, Colors, Rating, Pages, Path, Steps, Scroll, Status, Bars, Tree, List, Workspace, Nav, Code, Chat, Agent, Results, Prompt, Talk, Prefs, Slides, Survey, Board, Clock, Choice, Find, Dates, Charts, Moves, Frame, Dock, Reader, Source, Palette, Grid, Platform, Speech, Files }
 
 pub enum MoreEvent {
     Show, Back, Open(MorePage), Land
@@ -12,10 +12,10 @@ pub enum MoreEvent {
     Agent(AgentEvent), Results(ResultsEvent), Prompt(PromptEvent), Talk(plasma.ChatEvent)
     Prefs(SettingsDemoEvent), Slides(plasma.CarouselEvent), Survey(SurveyEvent), Board(GridLayoutEvent), Clock(TimeDemoEvent)
     Choice(SelectMenuDemoEvent), Find(ComboDemoEvent), Dates(DateRangeDemoEvent), Charts(ChartDemoEvent), Moves(TransferDemoEvent)
-    Frame(TitleBarDemoEvent), Dock(DockDemoEvent), Reader(TextViewDemoEvent), Source(EditorDemoEvent), Palette(CommandPagesDemoEvent), Grid(DataGridDemoEvent)
+    Frame(TitleBarDemoEvent), Dock(DockDemoEvent), Reader(TextViewDemoEvent), Source(EditorDemoEvent), Palette(CommandPagesDemoEvent), Grid(DataGridDemoEvent), Platform(PlatformEvent), Speech(SpeechEvent), Files(u64)
 }
 
-const MORE_PAGES: [MorePage;36] = [.Sections,.Interval,.Colors,.Rating,.Pages,.Path,.Steps,.Scroll,.Status,.Bars,.Tree,.List,.Workspace,.Nav,.Code,.Chat,.Agent,.Results,.Prompt,.Talk,.Prefs,.Slides,.Survey,.Board,.Clock,.Choice,.Find,.Dates,.Charts,.Moves,.Frame,.Dock,.Reader,.Source,.Palette,.Grid]
+const MORE_PAGES: [MorePage;39] = [.Sections,.Interval,.Colors,.Rating,.Pages,.Path,.Steps,.Scroll,.Status,.Bars,.Tree,.List,.Workspace,.Nav,.Code,.Chat,.Agent,.Results,.Prompt,.Talk,.Prefs,.Slides,.Survey,.Board,.Clock,.Choice,.Find,.Dates,.Charts,.Moves,.Frame,.Dock,.Reader,.Source,.Palette,.Grid,.Platform,.Speech,.Files]
 
 /// Further components behind Slider & Toggle, one at a time.
 pub struct MoreDemo {
@@ -60,6 +60,9 @@ pub struct MoreDemo {
     reader: TextViewDemo = TextViewDemo {}
     source: EditorDemo = EditorDemo {}
     command: CommandPagesDemo = CommandPagesDemo.new()
+    files: FileDropDemo = FileDropDemo {}
+    speech: SpeechDemo = SpeechDemo {}
+    platform: PlatformDemo = PlatformDemo {}
     grid: DataGridDemo = DataGridDemo {}
 }
 
@@ -79,7 +82,7 @@ priv fn more_key(page: MorePage) -> str {
         .Status => "status", .Bars => "bars", .Tree => "tree", .List => "list", .Workspace => "workspace", .Nav => "nav", .Code => "code", .Chat => "chat"
         .Agent => "agent", .Results => "results", .Prompt => "prompt", .Talk => "talk", .Prefs => "settings", .Slides => "carousel", .Survey => "questionnaire", .Board => "grid-layout", .Clock => "time"
         .Choice => "select", .Find => "combobox", .Dates => "date-picker", .Charts => "chart", .Moves => "drag"
-        .Frame => "title-bar", .Dock => "dock", .Reader => "text-view", .Source => "editor", .Palette => "command-pages", .Grid => "data-grid"
+        .Frame => "title-bar", .Dock => "dock", .Reader => "text-view", .Source => "editor", .Palette => "command-pages", .Grid => "data-grid", .Platform => "platform", .Speech => "speech", .Files => "file-drop"
     }
  }
 
@@ -90,7 +93,7 @@ fn more_title(page: MorePage) -> str {
         .Status => "Status Bar", .Bars => "Toolbar", .Tree => "Tree", .List => "Virtual List", .Workspace => "Workspace", .Nav => "Navigation", .Code => "Code & Diff", .Chat => "Conversation"
         .Agent => "Agent Steps", .Results => "Results", .Prompt => "Prompt", .Talk => "Chat", .Prefs => "Settings", .Slides => "Carousel", .Survey => "Questionnaire", .Board => "Grid Layout", .Clock => "Time Field"
         .Choice => "Select", .Find => "Combobox", .Dates => "Date Picker", .Charts => "Chart", .Moves => "Drag & Drop"
-        .Frame => "Title Bar", .Dock => "Dock", .Reader => "Text View", .Source => "Editor", .Palette => "Command Pages", .Grid => "Data Table"
+        .Frame => "Title Bar", .Dock => "Dock", .Reader => "Text View", .Source => "Editor", .Palette => "Command Pages", .Grid => "Data Table", .Platform => "Platform", .Speech => "Speech", .Files => "File Drop"
     }
  }
 
@@ -104,11 +107,12 @@ fn MoreDemo.handle(mut d: MoreDemo, mut root: plasma.RootView, p: plasma.Palette
         // The first Back returns to the list, the second to the sliders.
         .Back => {
             forget_tip(mut root)
+            if d.page == .Speech { let _ = d.speech.speech.cancel() }
             d.leave_nav()
             if d.page == .Index { d = MoreDemo {}; cmds.focus(more_link()) }
             else { d.from = d.page; d.page = .Index; cmds.focus(more_entry(d.from)) }
         }
-        .Open(page) => { d.page = page; d.from = .Index }
+        .Open(page) => { if d.page == .Speech { let _ = d.speech.speech.cancel() }; d.page = page; d.from = .Index }
         .Land => { if d.page == .Index && d.from != .Index { cmds.focus(more_entry(d.from)) }; d.from = .Index }
         .Sections(e) => if d.page == .Sections { d.sections.handle(e,more_root(),mut cmds) }
         .Interval(e) => if d.page == .Interval { d.interval.handle(e) }
@@ -140,6 +144,12 @@ fn MoreDemo.handle(mut d: MoreDemo, mut root: plasma.RootView, p: plasma.Palette
         .Reader(e) => if d.page == .Reader { d.reader.handle(e) }
         .Source(e) => if d.page == .Source { d.source.handle(e,more_root(),mut cmds) }
         .Palette(e) => if d.page == .Palette { d.command.handle(more_root(),mut root,mut cmds,move e,std.perf.now_ns()) }
+        .Files(id) => if d.page == .Files && (id == 1 || id == 2) {
+            let path = if id == 1 { "/sample/cover.png" } else { "/sample/notes.txt" }
+            let _ = d.files.files.accept(d.files.zones[id-1],[path])
+        }
+        .Speech(e) => if d.page == .Speech { d.speech.handle(move e,more_root(),mut cmds) }
+        .Platform(e) => if d.page == .Platform { d.platform.handle(e) }
         .Grid(e) => if d.page == .Grid { d.grid.handle(move e,more_root(),mut cmds) }
         .Survey(e) => if d.page == .Survey { d.survey.handle(e,more_root(),mut cmds) }
         .Prefs(e) => if d.page == .Prefs { d.prefs.handle(more_root().child("settings"),mut cmds,move e) }
@@ -149,11 +159,11 @@ fn MoreDemo.handle(mut d: MoreDemo, mut root: plasma.RootView, p: plasma.Palette
     }
 }
 
-// Three entries share a line when they fit, so a wide window does not scroll.
+// Four entries share a line when they fit, so a wide window does not scroll.
 priv fn more_index(mut v: ui.View<Msg>, p: plasma.Palette, width: f32) {
     let gap = p.metrics().gap
     let across = 136.0+gap
-    let columns = if width+gap >= across*3.0 { 3u64 } else { 2u64 }
+    let columns = if width+gap >= across*4.0 { 4u64 } else if width+gap >= across*3.0 { 3u64 } else { 2u64 }
     let down = p.metrics().control+gap
     let lines = (MORE_PAGES.len+columns-1)/columns
     let root = v.open_stack("index",ui.Box { w: .Fixed(across*columns.to_f32()),h: .Fixed(gap+down*lines.to_f32()) })
@@ -203,6 +213,9 @@ fn more_example(d: MoreDemo, root: plasma.RootView, mut v: ui.View<Msg>, p: plas
             .Reader => d.reader.draw(mut v,std.num.min<f32>(480.0,width),p,reader_send)
             .Source => d.source.draw(mut v,std.num.min<f32>(480.0,width),p,source_send)
             .Palette => d.command.draw(mut v,std.num.min<f32>(480.0,width),p,palette_send)
+            .Files => d.files.draw(mut v,std.num.min<f32>(420.0,width),p,files_send)
+            .Speech => d.speech.draw(mut v,std.num.min<f32>(360.0,width),p)
+            .Platform => d.platform.draw(mut v,std.num.min<f32>(360.0,width),p,{ e => Msg.More(.Platform(e)) })
             .Grid => d.grid.draw(mut v,std.num.min<f32>(480.0,width),p,grid_send)
             .Survey => d.survey.draw(mut v,std.num.min<f32>(480.0,width),p,survey_send)
             .Prefs => d.prefs.draw(mut v,std.num.min<f32>(480.0,width),false,p,prefs_send)
@@ -240,6 +253,7 @@ priv fn dock_send(e: DockDemoEvent) -> Msg { .More(.Dock(e)) }
 priv fn reader_send(e: TextViewDemoEvent) -> Msg { .More(.Reader(e)) }
 priv fn source_send(e: EditorDemoEvent) -> Msg { .More(.Source(e)) }
 
+priv fn files_send(id: u64) -> Msg { .More(.Files(id)) }
 priv fn grid_send(move e: DataGridDemoEvent) -> Msg { .More(.Grid(move e)) }
 
 /// Write a requested copy of the selected rows.
@@ -493,6 +507,8 @@ priv fn settle_return(mut s: State, mut scene: ui.Scene<Msg>) {
 /// Read the scroll position after layout and input.
 fn settle_more(mut s: State, mut scene: ui.Scene<Msg>) {
     if s.page == SLIDER && s.more.active && s.more.from != .Index { settle_return(mut s,mut scene) }
+    if s.shows_files() { s.more.files.settle(scene,more_root()) }
+    else if s.more.files.files.target is .Some(_) { let _ = s.more.files.handle(.Leave) }
     if s.shows_bars() { settle_bars(mut s,mut scene) }
     if s.shows_palette() { settle_palette(mut s,mut scene) }
     if s.shows_picker() { settle_pickers(mut s,mut scene) }

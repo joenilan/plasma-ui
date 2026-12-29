@@ -1,0 +1,12 @@
+            let opener = menu_opener(NOTE,0)
+            if scene.rect_of(opener) is .Some(r) {
+                let focus = scene.focused() == opener
+                std.sys.Stdio.eprintln("row ${(r.x+24.0).to_u64()} ${(r.y+12.0).to_u64()} focus=${focus} note=${state.menus.note}")
+                if state.menus.state.current() is .Some(i) {
+                    let entries = menu_entries(state.menus,NOTE)
+                    let item = gallery_menu(NOTE,0,1.0).item_id(entries.view_of(),i)
+                    if scene.rect_of(item) is .Some(a) {
+                        std.sys.Stdio.eprintln("item ${(a.x+20.0).to_u64()} ${(a.y+12.0).to_u64()} focus=${scene.focused() == item}")
+                    }
+                }
+            }

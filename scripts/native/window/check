@@ -1,0 +1,150 @@
+#!/usr/bin/env bash
+# Private compositor, private D-Bus, no access to the desktop input session.
+set -euo pipefail
+cd "$(dirname "$0")/../../.."
+scripts/native/window/build
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+env -i PRIVATE_WINDOW=1 NO_WM=1 PATH=/usr/bin:/bin HOME="$tmp" XDG_RUNTIME_DIR="$tmp" \
+    xvfb-run -a -s '-screen 0 960x720x24 -nolisten tcp' timeout 8 build/window/probe
+
+cat >"$tmp/bus.conf" <<BUS
+<busconfig>
+  <type>session</type><listen>unix:tmpdir=$tmp</listen><auth>EXTERNAL</auth>
+  <policy context="default">
+    <allow send_destination="*"/><allow receive_sender="*"/><allow own="*"/>
+  </policy>
+</busconfig>
+BUS
+cc -Wall -Werror scripts/native/window/pointer.c -lwayland-client -o "$tmp/pointer"
+env -i PRIVATE_WINDOW=1 PATH=/usr/bin:/bin LANG=C.UTF-8 HOME="$tmp" XDG_RUNTIME_DIR="$tmp" \
+    XDG_CONFIG_HOME="$tmp/config" XDG_DATA_HOME="$tmp/data" XDG_CACHE_HOME="$tmp/cache" \
+    XDG_SESSION_TYPE=wayland QT_FORCE_STDERR_LOGGING=1 QT_LOGGING_RULES="kwin_scripting.debug=true;js.debug=true" \
+    dbus-run-session --config-file="$tmp/bus.conf" -- bash -euo pipefail <<'SESSION'
+kwin_wayland --virtual --no-lockscreen --no-global-shortcuts --no-kactivities \
+    --width 960 --height 720 --socket private-window --xwayland /usr/bin/printenv >"$HOME/kwin.log" 2>&1 &
+wm=$!
+cleanup() {
+    if [[ -n ${drag:-} ]]; then kill "$drag" 2>/dev/null || true; wait "$drag" || true; fi
+    if [[ -n ${pid:-} ]]; then kill "$pid" 2>/dev/null || true; wait "$pid" || true; fi
+    if [[ -n ${seat:-} ]]; then kill "$seat" || true; wait "$seat" || true; fi
+    kill "$wm" 2>/dev/null || true
+    wait "$wm" || true
+}
+trap cleanup EXIT
+export WAYLAND_DISPLAY=private-window
+for i in {1..100}; do
+    grep -qs '^DISPLAY=' "$HOME/kwin.log" && break
+    kill -0 "$wm"
+    sleep .1
+done
+display=$(sed -n 's/^DISPLAY=//p' "$HOME/kwin.log")
+[[ $display =~ ^:[0-9]+$ ]]
+export XAUTHORITY=$(sed -n 's/^XAUTHORITY=//p' "$HOME/kwin.log")
+script=$(qdbus-qt6 org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript "$PWD/scripts/native/window/observe.js")
+qdbus-qt6 org.kde.KWin "/Scripting/Script$script" org.kde.kwin.Script.run
+
+wait_for() {
+    for i in {1..60}; do
+        grep -q "$1" "$2" && return
+        kill -0 "$pid" 2>/dev/null || break
+        sleep .05
+    done
+    echo "Missing $1"
+    grep "js: PROBE" "$HOME/kwin.log" |tail -6 || true
+    kill "$pid" 2>/dev/null || true
+    wait "$pid" || echo "probe $?"
+    pid=
+    grep -E "wm_capabilities|xdg_toplevel#|wl_seat#.*capabilities|decoration_v1#|^error" "$HOME/probe.log" |tail -18 || true
+    grep -E "^(zoom|minimize|ready|maximized|restored|released)" "$HOME/probe.log" |tail -15 || true
+    grep -E "xdg_toplevel|pointer#|error" "$HOME/probe.log" |tail -12 || true
+    exit 1
+}
+geometry() {
+    grep 'PROBE ' "$HOME/kwin.log" | tail -1 | sed 's/.*PROBE //'
+}
+point() {
+    local x y rest key
+    read -r x y rest <<<"$(geometry)"
+    local dx=100 dy=20
+    if [[ $2 == click ]]; then
+        read -r key dx dy <<<"$(grep "^$1 " "$log" | tail -1)"
+    fi
+    if [[ $2 == drag ]]; then
+        exec "$HOME/pointer" "$((x+dx))" "$((y+dy))" drag
+    fi
+    "$HOME/pointer" "$((x+dx))" "$((y+dy))" "$2"
+}
+"$HOME/pointer" 10 10 hold &
+seat=$!
+sleep .3
+wayland-info |grep capabilities
+for backend in x11 wayland; do
+    echo "$backend"
+    log=$HOME/probe.log
+    offset=$(wc -l < "$HOME/kwin.log")
+    if [[ $backend == wayland ]]; then
+        unset DISPLAY
+        WAYLAND_DEBUG=1 timeout 18 build/window/probe >"$log" 2>&1 &
+    else
+        export DISPLAY=$display
+        env -u WAYLAND_DISPLAY XDG_SESSION_TYPE=x11 timeout 18 build/window/probe >"$log" 2>&1 &
+    fi
+    pid=$!
+    wait_for '^minimize ' "$log"
+    wait_for 'PROBE ' "$HOME/kwin.log"
+    sleep .45
+    start=$(geometry)
+    echo "start $start"
+    read -r sx sy sw sh minimized cw ch <<<"$start"
+    # KWin can assign a new client height when switching decorations.
+    # Check the actual frame has no extra chrome and restore this size.
+    [[ $sw == 400 && $sh -ge 220 && $sw == "$cw" && $sh == "$ch" && $minimized == false ]]
+    if [[ $backend == x11 ]]; then [[ $sh == 220 ]]; fi
+    # Check the inbox release before the simulated physical button comes up.
+    point caption drag &
+    drag=$!
+    wait_for "^released" "$log"
+    kill -0 "$drag"
+    wait "$drag"
+    drag=
+    sleep .2
+    echo "drag $(geometry)"
+    read -r mx my rest <<<"$(geometry)"
+    (( mx > sx && my > sy ))
+    point zoom click
+    wait_for '^maximized' "$log"
+    sleep .45
+    echo "maximize $(geometry)"
+    read -r x y width height rest <<<"$(geometry)"
+    (( width > sw && height > sh ))
+    if [[ $backend == x11 ]]; then
+        win=$(xprop -root _NET_ACTIVE_WINDOW | awk '{print $NF}')
+        xprop -id "$win" _NET_WM_STATE | grep MAXIMIZED_VERT | grep MAXIMIZED_HORZ
+    fi
+    point zoom click
+    wait_for '^restored' "$log"
+    sleep .45
+    echo "restore $(geometry)"
+    read -r x y width height rest <<<"$(geometry)"
+    (( width == sw && height == sh ))
+    if [[ $backend == x11 ]]; then
+        if xprop -id "$win" _NET_WM_STATE | grep MAXIMIZED; then exit 1; fi
+    else
+        grep -q 'xdg_toplevel#.*set_maximized(' "$log"
+        grep -q 'xdg_toplevel#.*unset_maximized(' "$log"
+    fi
+    if grep -q '^menu available' "$log"; then
+        point caption menu
+        wait_for '^menu queued' "$log"
+        if [[ $backend == wayland ]]; then grep -q 'xdg_toplevel#.*show_window_menu(' "$log"; fi
+        echo "System menu queued"
+        "$HOME/pointer" 15 15 click
+        sleep .25
+    fi
+    point minimize click
+    wait "$pid" || { tail -10 "$log"; exit 1; }
+    pid=
+    tail -n "+$((offset+1))" "$HOME/kwin.log" |grep 'PROBE .* true ' |tail -1
+done
+SESSION

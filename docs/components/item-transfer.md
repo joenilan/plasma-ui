@@ -65,3 +65,27 @@ Rows share one height. One item moves at a time. For groups and free layouts use
 Files from other applications cannot be dropped on a Blood 0.0.25 window. Its Wayland host ignores the drop, its X11 host has no drop protocol and the `HostCap.FileDrop` flag is reserved but inactive.
 
 [Tests](../../examples/gallery/transfer_tests.blood) · [Window, speech and cost checks](../desktop-checks.md)
+
+## External files
+
+For Linux, opt into `plasma.desktop.drop_ready(window)` on the UI thread.
+Once enabled, use `poll_window` and consume every `DROP_WAKE`, even when
+the target page is gone. Read one `drop_next` per wake. On Drop, copy
+the URI list with `drop_read` into a caller-owned buffer of `DROP_BYTES`
+and always call `drop_finish` with the acceptance result. The host accepts
+copy only and bounds the data phase to three seconds. X11 uses XDND 3–5.
+Wayland uses a nonblocking data-offer pipe.
+
+`plasma.file_uris` parses the entire offer before returning any paths.
+Only absolute local file URLs with empty or localhost authority are
+accepted. Invalid UTF-8, NUL, malformed percent escapes, more than
+256 paths, paths over 4,095 bytes and lists over 64 KiB are rejected.
+Neither the host nor the component opens files. Applications remain
+responsible for authorization and content validation.
+
+Use `plasma.file_drop()` with `FileZone` bounds refreshed after layout.
+Route enter, move, leave, cancellation, error and drop to `handle`.
+Validate keyboard Browse results through `accept` with the same disabled,
+count and extension rules. The [gallery](../../examples/gallery/file_drop.blood)
+uses sample paths for Browse because the Linux SDK has no file chooser.
+The drop targets accept one PNG or JPG, or up to four TXT files.

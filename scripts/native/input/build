@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/../../.."
+source scripts/blood-env
+stage=$(mktemp -d)
+trap 'rm -r "$stage"' EXIT
+plasma_stage_gallery "$(plasma_sdk)" "$stage"
+export BLOOD_CC="$PWD/scripts/wgpu-cc"
+out="$PWD/build/input"
+mkdir -p "$out"
+sed -i "s/, ui.WindowHost }/, std.sys.Stdio, ui.WindowHost }/" "$stage/gallery/main.blood"
+sed -i "s/, ui.WindowHost }/, std.sys.Host, ui.WindowHost }/" "$stage/launcher/main.blood"
+sed -i '/state.ui_scale = window.ui_scale()/i\    state.page = 1\n    state.menus.active = true
+/for i in 0..count {/a\                let e = events[i]\n                std.sys.Stdio.eprintln("event ${e.kind} ${e.mods} ${e.a} ${e.b} ${e.t_ns}")
+s/820.0,486.0/960.0,720.0/
+/settle_scroll(mut state,mut scene)$/r scripts/native/input/report.blood
+' "$stage/gallery/main.blood"
+(cd "$stage"; blood --db "$PWD/.blood" build launcher.main --release -o "$out/gallery")

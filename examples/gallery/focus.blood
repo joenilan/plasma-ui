@@ -378,6 +378,7 @@ pub fn dialog_key(mut s: State, mut scene: ui.Scene<Msg>, key: ui.KeyIn, mods: u
 /// Intercept only the active modal or popup. Keep the placement controls
 /// live while the popup moves. Ordinary tip clicks still pass through.
 pub fn filter_layer(mut s: State, mut scene: ui.Scene<Msg>, ev: ui.engine.HostEvent) -> bool {
+    if speech_filter(mut s,mut scene,ev) { return true }
     if s.notifications.active { return notification_filter(mut s,mut scene,ev) }
     if s.surfaces.active { return surface_filter(mut s,mut scene,ev) }
     if s.page == 8 {

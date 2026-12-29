@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Run under the shared Blood lock. --build-only checks linking without opening X.
+set -euo pipefail
+cd "$(dirname "$0")/../../.."
+source scripts/blood-env
+export BLOOD_CC="$PWD/scripts/wgpu-cc"
+stage=$(mktemp -d)
+trap 'rm -rf -- "$stage"' EXIT
+# Exercise the gallery's Linux host additions without changing the installed SDK.
+plasma_stage_gallery "$(plasma_sdk)" "$stage"
+plasma_drop_launcher "$stage"
+rm -r -- "$stage/gallery"
+mkdir "$stage/gallery"
+cp scripts/native/text/field.blood "$stage/gallery/main.blood"
+cat > "$stage/gallery/package.blood" <<'PACKAGE'
+Package {
+    name: "probe"
+    version: "0.2.0"
+    caps: [.Stdio, .Env]
+    deps: [
+        Dep { name: "ui", allow_ffi: true }
+        Dep { name: "ui.tokens" }
+        Dep { name: "ui.authority" }
+    ]
+    entry: "probe.main"
+}
+PACKAGE
+(cd "$stage" && blood build probe.main --release -o "$stage/field")
+if [[ ${1:-} == --build-only ]]; then exit 0; fi
+mkdir -m 700 "$stage/home"
+env -i PRIVATE_FIELD=1 PATH=/usr/bin:/bin LANG=C.UTF-8 HOME="$stage/home" \
+    XDG_RUNTIME_DIR="$stage/home" XDG_SESSION_TYPE=x11 GSETTINGS_BACKEND=memory \
+    xvfb-run -a -s '-screen 0 960x720x24 -dpi 96 -nolisten tcp' timeout 30s "$stage/field"

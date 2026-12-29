@@ -1,0 +1,15 @@
+namespace plasma.desktop.tests
+
+test "desktop notification IDs survive delivery and provider errors" {
+    provide { ui.desktop.Host.Memory } {
+        assert (try plasma.desktop.notify("","Bad","")) is .Err(.InvalidInput { .. })
+        plasma.desktop.notify("mix","Ready","Export complete")?
+        ui.desktop.MemoryDesktopCtrl.push_notification_click("mix")
+        ui.desktop.MemoryDesktopCtrl.set_next_error(.Some(ui.desktop.Error.Failed { message: "denied" }))
+        assert (try plasma.desktop.notification_click()) is .Err(.Failed { .. })
+        assert plasma.desktop.notification_click()? == .Some("mix")
+        assert plasma.desktop.notification_click()? is .None
+        plasma.desktop.dismiss("mix")?
+        assert ui.desktop.MemoryDesktopCtrl.notifications().is_empty()
+    }
+}

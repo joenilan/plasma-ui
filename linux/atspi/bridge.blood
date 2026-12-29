@@ -3,6 +3,7 @@ namespace plasma.atspi
 pub extern service Host {
     fn open(host: u64, app: [u8], title: [u8]) -> i32 = "plasma_atspi_open"
     fn close(host: u64) = "plasma_atspi_close"
+    fn take(host: u64, mut value: [f64]) -> u64 = "plasma_atspi_take"
     fn pump() = "plasma_atspi_pump"
     fn wait() -> i32 = "plasma_atspi_wait"
     fn frame(host: u64) -> u32 = "plasma_atspi_frame"
@@ -67,6 +68,21 @@ pub fn Bridge.pump(b: Bridge) needs { Host } {
     if b.host != 0 { Host.pump() }
 }
 
+@derive(Copy)
+pub struct ValueRequest {
+    id: ui.Id
+    value: f64
+}
+
+/// Drain after pump and publication, before wait_ms. Never retain across frames.
+pub fn Bridge.take_value(b: Bridge) -> Option<ValueRequest> needs { Host } {
+    if b.host == 0 { return .None }
+    let out = [0.0f64]
+    let id = Host.take(b.host,mut out)
+    if id == 0 { return .None }
+    .Some(ValueRequest { id: ui.Id { bits: id },value: out[0] })
+}
+
 pub fn Bridge.observe(mut b: Bridge, event: ui.engine.HostEvent) {
     if event.kind == ui.engine.EV_RESIZE { b.geometry_dirty = true }
     if event.kind == ui.engine.EV_FOCUS { b.focused = true }
@@ -95,6 +111,7 @@ priv const PENDING_ROLE: u8 = 246u8
 priv const SPINNER_ROLE: u8 = 245u8
 // Labels carry the target ID. Field marks carry the note ID and state.
 priv const LABEL_FOR: u8 = 243u8
+priv const STEP: u8 = 228u8
 priv const NUMBER: u8 = 239u8
 priv const FIELD_STATE: u8 = 244u8
 // Tabs share the raw role space with the values above and in tree.h.
@@ -140,7 +157,7 @@ fn sync_marks(a: ui.engine.Access, d: ui.engine.Decl, mut saved: Vec<SemanticMar
         let progress = m.extra == ui.engine.MARK_RANGE && progress_node(d,m.node.to_u64())
         let part = box_mark(m.extra)
         if !progress && !part && m.extra != ui.engine.MARK_SLIDER &&
-            m.extra != LABEL_FOR && m.extra != FIELD_STATE && m.extra != NUMBER && m.extra != DAY { continue }
+            m.extra != STEP && m.extra != LABEL_FOR && m.extra != FIELD_STATE && m.extra != NUMBER && m.extra != DAY { continue }
         let id = d.id[m.node.to_u64()]
         let .Some(node) = a.node(id) else { continue }
         if part {
@@ -418,6 +435,23 @@ pub fn Bridge.publish<Msg>(mut b: Bridge, window: ui.Window, scene: ui.Scene<Msg
             identify_control(scene.slab.v.decl,mut b.nodes[i],mut cursor,mut mark)
             name_panel(scene,mut b.nodes[i],b.bytes.view_of())
             let note = split_note(scene,mut b.nodes[i],b.bytes.view_of())
+            // Sliders have no description relation. Reuse that slot for
+            // the increment mark immediately following MARK_SLIDER.
+            if b.nodes[i].role == SLIDER_ROLE {
+                let d = scene.slab.v.decl
+                if mark < d.marks.len() && d.marks[mark].extra == STEP &&
+                    d.marks[mark].node.to_u64()+1 == cursor {
+                    note = d.marks[mark].aux0.to_u64()
+                } else if cursor > 0 {
+                    let parent = d.parent[cursor-1]
+                    if parent != ui.NO_NODE {
+                        let pane = d.parent[parent.to_u64()]
+                        if pane != ui.NO_NODE && d.id[parent.to_u64()] == d.id[pane.to_u64()].child("handle") {
+                            note = std.f32.to_bits(4.0f32).to_u64()
+                        }
+                    }
+                }
+            }
             b.notes.push(note)
         }
         let id = if focus is .Some(f) { f.bits } else { 0u64 }

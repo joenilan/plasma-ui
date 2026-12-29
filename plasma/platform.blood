@@ -1,0 +1,174 @@
+namespace plasma
+
+/// Unknown means there is no non-mutating capability query. Check the
+/// operation's result before claiming that a window manager accepted it.
+@derive(Copy, Eq)
+pub enum ServiceStatus { Available, Unavailable, Unknown }
+
+@derive(Copy, Eq)
+pub enum PlatformResult { Applied, Unavailable, Rejected }
+
+@derive(Copy)
+pub struct Platform {
+    scale: ServiceStatus = .Unavailable
+    hotkeys: ServiceStatus = .Unavailable
+    display: ServiceStatus = .Unavailable
+    level: ServiceStatus = .Unavailable
+    // The SDK has a wire codec but no window menu installation API.
+    menu: ServiceStatus = .Unavailable
+}
+
+pub fn Platform.read(w: ui.Window) -> Platform needs { ui.WindowHost } {
+    if !w.is_open() { return Platform {} }
+    Platform {
+        scale: if w.has_cap(ui.CAP_UI_SCALE) { .Available } else { .Unavailable },
+        hotkeys: if w.has_cap(ui.CAP_HOTKEYS) { .Available } else { .Unavailable },
+        display: if w.window_display() is .Some(_) { .Available } else { .Unavailable },
+        level: .Unknown
+    }
+}
+
+pub fn Platform.set_scale(p: Platform, mut w: ui.Window, milli: u64) -> PlatformResult needs { ui.WindowHost } {
+    if p.scale != .Available || !w.is_open() { return .Unavailable }
+    if milli < 750 || milli > 2000 { return .Rejected }
+    if w.set_ui_scale(milli) && (w.ui_scale()*1000.0+0.5).to_u64() == milli { .Applied } else { .Rejected }
+}
+
+pub fn Platform.set_level(p: Platform, mut w: ui.Window, level: ui.WindowLevel) -> PlatformResult needs { ui.WindowHost } {
+    if p.level == .Unavailable || !w.is_open() { return .Unavailable }
+    if w.set_window_level(level) { .Applied } else { .Rejected }
+}
+
+pub fn Platform.hotkey(p: Platform, mut w: ui.Window, id: u32, key: u32, mods: ui.Mods) -> PlatformResult needs { ui.WindowHost } {
+    if p.hotkeys != .Available || !w.is_open() { return .Unavailable }
+    if w.register_hotkey(id,key,mods) { .Applied } else { .Rejected }
+}
+
+pub fn Platform.remove_hotkey(p: Platform, mut w: ui.Window, id: u32) -> PlatformResult needs { ui.WindowHost } {
+    if p.hotkeys != .Available || !w.is_open() { return .Unavailable }
+    if w.unregister_hotkey(id) { .Applied } else { .Rejected }
+}
+
+@derive(Copy, Eq)
+pub enum CloseDecision { Refuse, Hide, Accept }
+
+/// The application owns the actual window and retains the same scene and
+/// model while hidden. Consume close requests before routing normal input.
+@derive(Copy)
+pub struct WindowLife {
+    visible: bool = true
+    focused: bool = false
+    pending_close: bool = false
+    closing: bool = false
+    scale: f32 = 1.0
+    backing: f32 = 1.0
+    priv bounds: ui.Rect = ui.Rect.zero()
+    priv work: ui.Rect = ui.Rect.zero()
+    priv dirty: bool = false
+}
+
+pub fn WindowLife.new() -> WindowLife { WindowLife {} }
+
+pub fn WindowLife.show(mut life: WindowLife, visible: bool) {
+    if life.closing || life.visible == visible { return }
+    life.visible = visible
+    if visible { life.dirty = true } else { life.focused = false }
+}
+
+// UI_EV_HIDDEN in Blood 0.0.26. The 0.0.25 consumer neither exports
+// ui.EV_HIDDEN nor assigns this event number. It calls show explicitly.
+const HOST_HIDDEN: u32 = 20u32
+
+pub fn WindowLife.observe(mut life: WindowLife, kind: u32) {
+    if life.closing { return }
+    if kind == ui.engine.EV_QUIT { life.pending_close = true }
+    if kind == HOST_HIDDEN { life.show(false) }
+    if kind == ui.EV_REOPEN { life.show(true) }
+    if kind == ui.engine.EV_FOCUS && life.visible { life.focused = true }
+    if kind == ui.engine.EV_BLUR { life.focused = false }
+}
+
+pub fn WindowLife.decide(mut life: WindowLife, decision: CloseDecision) {
+    if !life.pending_close { return }
+    life.pending_close = false
+    if decision != .Refuse { life.show(false) }
+    life.closing = decision == .Accept
+}
+
+priv fn screen_changed(a: ui.Rect, b: ui.Rect) -> bool {
+    a.x != b.x || a.y != b.y || a.w != b.w || a.h != b.h
+}
+
+/// Observe logical UI zoom separately from display pixel density. A missing
+/// display sample leaves the last valid geometry in place.
+pub fn WindowLife.metrics(mut life: WindowLife, scale: f32, display: Option<ui.DisplayMetrics>) -> bool {
+    if life.closing || !(scale >= 0.75 && scale <= 2.0) { return false }
+    let changed = scale != life.scale
+    if display is .Some(m) {
+        if !(m.scale >= 0.25 && m.scale <= 8.0) { return false }
+        let frame = m.frame_rect()
+        let work = m.visible_rect()
+        changed = changed || life.backing != m.scale || screen_changed(life.bounds,frame) || screen_changed(life.work,work)
+        life.bounds = frame
+        life.work = work
+        life.backing = m.scale
+    }
+    life.scale = scale
+    life.dirty = life.dirty || changed
+    changed
+}
+
+/// Coalesce display changes and remapping into one visual refresh. Pass this
+/// result to WindowSchedule.invalidate and rebuild scale-sensitive resources.
+pub fn WindowLife.take_refresh(mut life: WindowLife) -> bool {
+    if !life.visible || !life.dirty { return false }
+    life.dirty = false
+    true
+}
+
+/// Menu payloads refer to the same command list as the in-window menubar.
+/// Bindings are explicit. A display hint such as "Ctrl+S" is never parsed.
+@derive(Copy, Eq)
+pub struct MenuCommand { panel: u64, entry: u64 }
+
+// Blood 0.0.26 cannot link a direct recursive call inside Menu.menu's
+// callback. Keep the bounded recursive descent behind a plain function.
+priv fn emit_submenu(mut menu: ui.Menu<MenuCommand>, entries: [MenuEntry], panel: u64,
+    start: u64, depth: u64, disabled: bool, key: fn(MenuCommand) -> Option<ui.KeyChord>) {
+    emit_commands(mut menu,entries,panel,start,depth,disabled,key)
+}
+
+priv fn emit_commands(mut menu: ui.Menu<MenuCommand>, entries: [MenuEntry], panel: u64,
+    start: u64, depth: u64, disabled: bool, key: fn(MenuCommand) -> Option<ui.KeyChord>) {
+    if depth >= MENU_LEVELS { return }
+    for i in start..entries.len {
+        if entries[i].depth < depth { return }
+        if entries[i].depth != depth { continue }
+        let off = disabled || entries[i].disabled
+        match entries[i].kind {
+            .Rule => menu.line()
+            .Submenu => menu.menu(entries[i].label) { mut sub =>
+                emit_submenu(mut sub,entries,panel,i+1,depth+1,off,key)
+            }
+            .Action | .Check(_) | .Radio(_) | .Heading => {
+                let cmd = MenuCommand { panel,entry: i }
+                menu.item(entries[i].label,cmd)
+                menu.enabled(!off && !(entries[i].kind is .Heading))
+                if entries[i].kind is .Check(true) | .Radio(true) { menu.checked(true) }
+                if !(entries[i].kind is .Heading) && key(cmd) is .Some(k) { menu.key(k) }
+            }
+        }
+    }
+}
+
+pub fn Bar.native_menu(b: Bar, key: fn(MenuCommand) -> Option<ui.KeyChord>) -> ui.Menu<MenuCommand> {
+    let menu = ui.Menu.new<MenuCommand>()
+    if b.menus {
+        for i in 0..std.num.min<u64>(b.items.len(),b.panels.len()) {
+            menu.menu(b.items[i].label) { mut sub =>
+                emit_commands(mut sub,b.panels[i].view_of(),i,0,0,b.items[i].disabled,key)
+            }
+        }
+    }
+    move menu
+}

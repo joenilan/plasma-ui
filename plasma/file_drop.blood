@@ -1,0 +1,179 @@
+namespace plasma
+
+priv fn file_lower(b: u8) -> u8 {
+    if b >= 65u8 && b <= 90u8 { b+32u8 } else { b }
+}
+
+priv fn file_hex(b: u8) -> u8 {
+    if b >= 48u8 && b <= 57u8 { return b-48u8 }
+    let c = file_lower(b)
+    if c >= 97u8 && c <= 102u8 { c-87u8 } else { 255u8 }
+}
+
+priv fn file_prefix(raw: [u8], prefix: str) -> bool {
+    if raw.len < prefix.len { return false }
+    for i in 0..prefix.len { if file_lower(raw[i]) != prefix.byte(i) { return false } }
+    true
+}
+
+priv fn file_path(raw: [u8]) -> Option<str> {
+    let i = if file_prefix(raw,"file:///") { 7u64 }
+        else if file_prefix(raw,"file://localhost/") { 16u64 }
+        else { return .None }
+    let bytes: Vec<u8> = []
+    while i < raw.len {
+        let b = raw[i]
+        i += 1
+        if b == 37u8 {
+            if raw.len-i < 2 { return .None }
+            let hi = file_hex(raw[i])
+            let lo = file_hex(raw[i+1])
+            if hi > 15u8 || lo > 15u8 { return .None }
+            b = hi*16u8+lo
+            i += 2
+        } else if b <= 32u8 || b == 127u8 || b == 35u8 || b == 63u8 || b == 92u8 {
+            return .None
+        }
+        if b == 0u8 || bytes.len() >= 4095 { return .None }
+        bytes.push(b)
+    }
+    (try std.text.from_utf8(bytes)).ok()
+}
+
+/// Parse text/uri-list atomically. At most 64 KiB, 256 absolute local
+/// paths and 4095 decoded bytes per path. No filesystem access.
+pub fn file_uris(raw: [u8]) -> Option<Vec<str>> {
+    if raw.len > 65536 { return .None }
+    let paths: Vec<str> = []
+    let start = 0u64
+    while start < raw.len {
+        let end = start
+        while end < raw.len && raw[end] != 10u8 && raw[end] != 13u8 {
+            if raw[end] == 0u8 { return .None }
+            end += 1
+        }
+        if end < raw.len && raw[end] == 13u8 && (end+1 == raw.len || raw[end+1] != 10u8) { return .None }
+        if end > start {
+            if raw[start] == 35u8 {
+                let comment: Vec<u8> = []
+                for j in start..end { comment.push(raw[j]) }
+                if (try std.text.from_utf8(comment)).ok() is .None { return .None }
+            } else {
+                if paths.len() >= 256 { return .None }
+                if move file_path(raw[start..end]) is .Some(path) { paths.push(move path) }
+                else { return .None }
+            }
+        }
+        start = end+1
+        if end < raw.len && raw[end] == 13u8 { start += 1 }
+    }
+    if paths.len() == 0 { return .None }
+    .Some(move paths)
+}
+
+pub struct FileZone {
+    id: u64
+    label: str
+    /// ASCII suffixes without a leading dot. Empty accepts any extension.
+    extensions: Vec<str> = []
+    many: bool = false
+    maximum: u64 = 256
+    disabled: bool = false
+    bounds: ui.Rect = ui.Rect { x: 0.0,y: 0.0,w: 0.0,h: 0.0 }
+}
+
+pub enum FileEvent { Enter, Move(ui.canvas.Pt), Leave, Drop(Vec<str>), Cancel, Error }
+
+pub struct FileDrop {
+    target: Option<u64> = .None
+    notice: str = ""
+    refused: bool = false
+    priv active: bool = false
+}
+
+pub fn file_drop() -> FileDrop { FileDrop {} }
+
+priv fn file_allowed(z: FileZone, path: str) -> bool {
+    if path.len == 0 || path.len > 4095 || path.byte(0) != 47u8 { return false }
+    for i in 0..path.len { if path.byte(i) == 0u8 { return false } }
+    if z.extensions.len() == 0 { return true }
+    for ext in z.extensions {
+        if ext.len == 0 || path.len <= ext.len+1 { continue }
+        let at = path.len-ext.len
+        if path.byte(at-1) != 46u8 { continue }
+        let same = for i in 0..ext.len {
+            if file_lower(path.byte(at+i)) != file_lower(ext.byte(i)) { break false }
+        } else { true }
+        if same { return true }
+    }
+    false
+}
+
+/// Validate Browse results through the same rules. The application retains paths.
+pub fn FileDrop.accept(mut d: FileDrop, z: FileZone, paths: [str]) -> bool {
+    d.active = false
+    d.target = .None
+    d.refused = true
+    if z.disabled { d.notice = "Drop disabled"; return false }
+    if paths.len == 0 { d.notice = "No files"; return false }
+    if !z.many && paths.len > 1 { d.notice = "Choose one file"; return false }
+    if paths.len > z.maximum || paths.len > 256 { d.notice = "Too many files"; return false }
+    for path in paths {
+        if !file_allowed(z,path) { d.notice = "Unsupported file"; return false }
+    }
+    d.refused = false
+    d.notice = "${z.label} accepted ${paths.len}"
+    true
+}
+
+/// Returns the accepting zone only on Drop. Feed notice to Announcements.observe.
+pub fn FileDrop.handle(mut d: FileDrop, event: FileEvent, zones: [FileZone]) -> Option<u64> {
+    if event is .Move(pt) {
+        if !d.active { return .None }
+        d.target = .None
+        d.refused = true
+        d.notice = "Outside drop area"
+        for z in zones {
+            if z.bounds.contains(pt.x,pt.y) {
+                d.target = .Some(z.id)
+                d.refused = z.disabled
+                d.notice = if z.disabled { "Drop disabled" } else { "Release to drop" }
+                break
+            }
+        }
+        return .None
+    }
+    let target = d.target
+    d.target = .None
+    d.refused = false
+    d.active = event is .Enter
+    match event {
+        .Enter | .Leave | .Move(_) => d.notice = ""
+        .Cancel => d.notice = "Drop cancelled"
+        .Error => { d.notice = "Invalid file list"; d.refused = true }
+        .Drop(paths) => {
+            for z in zones {
+                if target == .Some(z.id) {
+                    if d.accept(z,paths.view_of()) { return .Some(z.id) }
+                    return .None
+                }
+            }
+            d.notice = "Outside drop area"
+            d.refused = true
+        }
+    }
+    .None
+}
+
+pub fn FileDrop.render<Msg>(d: FileDrop, mut v: ui.View<Msg>, key: str, z: FileZone, p: Palette, move browse: Msg) {
+    let m = p.metrics()
+    let active = d.target == .Some(z.id)
+    let line = if active { if z.disabled { p.error } else { p.focus } } else { p.outline }
+    let face = v.style(ui.Style { bg: .Some(ink(p.surface)),border: .Some(ink(line)),
+        border_w: if active { 2.0 } else { 1.0 },radius: p.tokens.corners.control })
+    let row = v.open_row(key,ui.Box { w: .Fill,align: .Center,pad: ui.Insets.all(m.inset),gap: m.gap,style: face })
+    let text = type_style(mut v,p.tokens.type_scale.body,ui.FACE_MEDIUM,if z.disabled { p.disabled_ink() } else { p.text })
+    v.text_box("label",z.label,.Fill,.Hug,text)
+    Button { disabled: z.disabled }.render_for(mut v,"browse","Browse",z.label,p,move browse)
+    v.end(move row)
+}

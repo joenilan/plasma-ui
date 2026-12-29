@@ -4,9 +4,75 @@ namespace plasma.desktop
 
 pub extern service WindowHost {
     fn window_caps(handle: u64) -> u32 = "plasma_desktop_window_caps"
+    fn request(handle: u64, op: u32, x: f32, y: f32) -> u32 = "plasma_desktop_window_request"
 }
 
 /// True when the running host can move, minimize or maximize this window.
 pub fn window_ready(window: ui.Window) -> bool needs { WindowHost } {
-    window.host_handle() != 0 && WindowHost.window_caps(window.host_handle()) != 0
+    window.host_handle() != 0 && (WindowHost.window_caps(window.host_handle()) & 7) != 0
+}
+
+@derive(Copy, Eq, Show)
+pub enum WindowResult { Queued, Unavailable, Failed }
+
+@derive(Copy)
+pub struct WindowState {
+    movable: bool
+    minimize: bool
+    maximize: bool
+    restore: bool
+    menu: bool
+    decorations: bool
+    maximized: bool
+    fullscreen: bool
+    active: bool
+    /// On X11 this reflects the Motif hint. The WM may ignore it.
+    undecorated: bool
+}
+
+/// Snapshot on the UI thread. Close belongs to the application.
+pub fn window_state(w: ui.Window) -> WindowState needs { WindowHost } {
+    let bits = if w.host_handle() == 0 { 0u32 } else { WindowHost.window_caps(w.host_handle()) }
+    WindowState {
+        movable: (bits & 1) != 0, minimize: (bits & 2) != 0,
+        maximize: (bits & 4) != 0, restore: (bits & 4) != 0,
+        menu: (bits & 8) != 0, decorations: (bits & 16) != 0,
+        maximized: (bits & 32) != 0, fullscreen: (bits & 64) != 0,
+        active: (bits & 128) != 0, undecorated: (bits & 256) != 0
+    }
+}
+
+priv fn send_window(w: ui.Window, op: u32, x: f32, y: f32) -> WindowResult needs { WindowHost } {
+    if w.host_handle() == 0 { return .Unavailable }
+    match WindowHost.request(w.host_handle(),op,x,y) {
+        0 => .Unavailable
+        1 => .Queued
+        _ => .Failed
+    }
+}
+
+/// Dispatch during the drag, using the original press in window points.
+pub fn begin_move(w: ui.Window, at: ui.canvas.Pt) -> WindowResult needs { WindowHost } {
+    send_window(w,1,at.x,at.y)
+}
+
+pub fn minimize(w: ui.Window) -> WindowResult needs { WindowHost } {
+    send_window(w,2,0.0,0.0)
+}
+
+pub fn maximize(w: ui.Window) -> WindowResult needs { WindowHost } {
+    send_window(w,4,0.0,0.0)
+}
+
+pub fn restore(w: ui.Window) -> WindowResult needs { WindowHost } {
+    send_window(w,512,0.0,0.0)
+}
+
+/// Wayland requires a current press.
+pub fn system_menu(w: ui.Window, at: ui.canvas.Pt) -> WindowResult needs { WindowHost } {
+    send_window(w,8,at.x,at.y)
+}
+
+pub fn set_decorated(w: ui.Window, decorated: bool) -> WindowResult needs { WindowHost } {
+    send_window(w,if decorated { 16u32 } else { 1024u32 },0.0,0.0)
 }

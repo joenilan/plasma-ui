@@ -6,6 +6,17 @@ struct Host {
     presents: u64 = 0
 }
 
+// Use a fractional RTL control on the private fixture's Slider page.
+fn draw(s: gallery.State, mut v: ui.View<gallery.Msg>) {
+    if s.page != gallery.SLIDER { gallery.draw(s,mut v); return }
+    let style = plasma.direction_style(mut v,.RightToLeft)
+    v.col("rtl",ui.Box { style }) { mut v =>
+        plasma.slider(mut v,"amount","Amount",s.mixer.balance,"",
+            plasma.SliderSpec { step: 0.25,max: 10.0 },plasma.Theme {}.palette(),{ x => .Balance(x) })
+        v.button("leave","Remove slider",.Page(1))
+    }
+}
+
 // Each gallery uses identical control IDs in a separate native window.
 // Only this fixture bounds the two independent window waits to alternate turns.
 fn step(mut window: ui.Window, mut bridge: plasma.atspi.Bridge, mut state: gallery.State,
@@ -13,7 +24,7 @@ fn step(mut window: ui.Window, mut bridge: plasma.atspi.Bridge, mut state: galle
     bridge.pump()
     host.schedule.invalidate(host.timer.advance(mut state,std.perf.now_ns()))
     let _ = host.schedule.begin(mut scene)
-    let kind = scene.step_host_with(state,mut window,gallery.draw)
+    let kind = scene.step_host_with(state,mut window,draw)
     let active = scene.wants_frame()
     let frame = plasma.FrameRequest { kind,pending: window.has_pending_submit(),active }
     if host.schedule.take_present(frame) {
@@ -21,12 +32,23 @@ fn step(mut window: ui.Window, mut bridge: plasma.atspi.Bridge, mut state: galle
         let _ = window.present(mut scene,kind,active)
     }
     bridge.publish(window,scene,!(kind is .Idle))
+    // Hold the next write in the native queue until removal. A stale
+    // request reaching the application after retirement fails the fixture.
+    if state.page != gallery.SLIDER || state.mixer.balance != 1.25 {
+        while bridge.take_value() is .Some(req) {
+            if state.page != gallery.SLIDER { return false }
+            if move plasma.slider_value(scene,state,req.id,req.value,draw) is .Some(msg) {
+                ui.dispatch_with(mut scene,mut state,move msg,draw,gallery.on)
+                host.schedule.invalidate()
+            }
+        }
+    }
     let events = [ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 }; 32]
     let delay = host.schedule.wakeup(host.timer.interval.wakeup()).wait_ms(std.perf.now_ns(),cap)
     let n = window.poll_window(bridge.wait_ms(delay),mut events,mut scene,ui.OutlineText {})
     for i in 0..n {
         bridge.observe(events[i])
-        if !window.route_event_with(events[i],mut scene,mut state,gallery.draw,gallery.on) { return false }
+        if !window.route_event_with(events[i],mut scene,mut state,draw,gallery.on) { return false }
     }
     true
 }

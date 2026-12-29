@@ -101,6 +101,8 @@ def recovery():
                 else:
                     assert current == original
                     print('Full bus restart matched, same application process')
+                    sp.run([sys.executable, '-B', Path(__file__).with_name('values.py')],
+                           check=True, timeout=25)
                     control('Plasma UI')
                     assert proc.wait(timeout=6) == 0
                 daemon.terminate()
@@ -147,6 +149,18 @@ def windows(env):
         assert not find(b, 'Add item')
         press(b, 'Button')
         wait_for(lambda: find(b, 'Items: 0'), 'independent second window')
+        press(b, 'Slider & Toggle')
+        amount = wait_for(lambda: find(b, 'Amount'), 'RTL slider')
+        assert Atspi.Value.get_minimum_increment(amount) == .25
+        Atspi.Value.set_current_value(amount, 1.17)
+        wait_for(lambda: Atspi.Value.get_current_value(amount) == 1.25, 'RTL write')
+        Atspi.Value.set_current_value(amount, 2.0)
+        assert Atspi.Value.get_current_value(amount) == 1.25
+        press(b, 'Remove slider')
+        # Wait for libatspi to evict the retired subtree before walking it.
+        wait_for(lambda: amount.get_state_set().contains(Atspi.StateType.DEFUNCT), 'slider retirement')
+        wait_for(lambda: find(b, 'Items: 0'), 'removal with pending write')
+        print('RTL fractional write and removal with queued write passed')
         # Exercise the reader in a second window while the first is sampling.
         press(a, 'Input Overlay')
         press(a, 'Start demo')

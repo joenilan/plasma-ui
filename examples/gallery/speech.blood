@@ -1,0 +1,72 @@
+namespace gallery
+
+pub enum SpeechEvent {
+    Control(plasma.SpeechAction), Answer(bool), Sentence, Edit(ui.FieldChange)
+}
+
+/// Offline, user-stepped provider. It never opens a device or sends audio.
+pub struct SpeechDemo {
+    speech: plasma.Speech = plasma.Speech.new()
+    draft: ui.TextField = ui.TextField {}
+}
+
+fn SpeechDemo.handle<Msg>(mut d: SpeechDemo, move e: SpeechEvent, parent: ui.Id, mut cmds: ui.Cmds<Msg>) {
+    let root = parent.child("speech")
+    let primary = plasma.button_id(root.child("controls").child("actions").child("listen"))
+    let token = d.speech.session() ?? 0u64
+    match move e {
+        .Edit(change) => { let _ = d.draft.apply_change(change) }
+        .Control(action) => match action {
+            .Start => if d.speech.ask(std.perf.now_ns()) is .Some(_) {
+                cmds.focus(root.child("permission").child("allow"))
+            }
+            .Pause => { let _ = d.speech.pause(token) }
+            .Finish => if d.speech.finish(token) {
+                let _ = d.speech.commit(token,"Play the next track.",mut d.draft)
+                cmds.focus(root.child("draft"))
+            }
+            .Cancel => { let _ = d.speech.cancel(); cmds.focus(primary) }
+            .Read => if d.speech.read(std.perf.now_ns(),2) is .Some(_) { cmds.focus(primary) }
+        }
+        .Answer(yes) => if d.speech.permission(token,if yes { .Allow } else { .Deny }) {
+            if yes { let _ = d.speech.partial(token,"Play the next",0.62) }
+            cmds.focus(primary)
+        }
+        .Sentence => if d.speech.current_sentence() is .Some(i) && d.speech.spoken(token,i) && d.speech.session() is .None {
+            cmds.focus(primary)
+        }
+    }
+}
+
+fn SpeechDemo.draw(d: SpeechDemo, mut v: ui.View<Msg>, width: f32, p: plasma.Palette) {
+    let root = v.open_col("speech",ui.Box { w: .Fixed(width),gap: p.metrics().gap })
+    plasma.typography(mut v,"title","Offline speech sample",.Heading,p)
+    plasma.typography(mut v,"note","No microphone or audio output",.Caption,p)
+    plasma.input(mut v,"draft","Prompt",d.draft,plasma.InputSpec {},p,{ move e => Msg.More(.Speech(.Edit(move e))) })
+    d.speech.controls(mut v,"controls",width,p,{ e => Msg.More(.Speech(.Control(e))) })
+    if d.speech.phase() == .Asking {
+        plasma.typography(mut v,"question","Allow simulated dictation?",.Body,p)
+        let row = v.open_row("permission",ui.Box { gap: p.metrics().gap })
+        plasma.button(mut v,"allow","Allow",.Normal,p,.More(.Speech(.Answer(true))))
+        plasma.button(mut v,"deny","Deny",.Normal,p,.More(.Speech(.Answer(false))))
+        v.end(move row)
+    }
+    if d.speech.current_sentence() is .Some(i) {
+        plasma.typography(mut v,"sentence",if i == 0 { "1 of 2   The mix is ready." } else { "2 of 2   Press play." },.Body,p)
+        plasma.Button { disabled: d.speech.phase() == .Paused }.render(mut v,"next","Next sentence",p,.More(.Speech(.Sentence)))
+    } else if d.speech.phase() is .Listening | .Paused {
+        plasma.typography(mut v,"partial",d.speech.partial_text(),.Body,p)
+    }
+    v.end(move root)
+}
+
+fn State.shows_speech(s: State) -> bool { s.page == SLIDER && s.more.active && s.more.page == .Speech }
+
+fn speech_filter(mut s: State, mut scene: ui.Scene<Msg>, e: ui.engine.HostEvent) -> bool {
+    if !s.shows_speech() || s.more.speech.speech.session() is .None { return false }
+    let escape = e.kind == ui.engine.EV_KEY && e.a == 27
+    if escape || e.kind == ui.engine.EV_BLUR || e.kind == ui.EV_HIDDEN || e.kind == ui.engine.EV_QUIT {
+        ui.dispatch_with(mut scene,mut s,.More(.Speech(.Control(.Cancel))),draw,on)
+    }
+    escape
+}

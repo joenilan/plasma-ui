@@ -1,0 +1,127 @@
+namespace probe
+
+@derive(Copy)
+struct State {
+    bar: plasma.TitleBar = plasma.TitleBar {}
+    request: Option<plasma.TitleRequest> = .None
+}
+
+priv fn draw(s: State, mut v: ui.View<plasma.TitleEvent>) {
+    let root = v.open_col("root",ui.Box { w: .Fill,h: .Fill })
+    defer v.end(move root)
+    s.bar.render(mut v,"bar","Window probe",400.0,plasma.Theme {}.palette(),|e| e,0.0,0.0,
+        { mut _,move _ => () },{ mut _,move _ => () })
+}
+
+priv fn on(mut s: State, move e: plasma.TitleEvent, move cmds: ui.Cmds<plasma.TitleEvent>) -> ui.Cmds<plasma.TitleEvent> {
+    if s.bar.handle(e) is .Some(r) { s.request = .Some(r) }
+    move cmds
+}
+
+priv fn apply(w: ui.Window, r: plasma.TitleRequest) -> plasma.desktop.WindowResult needs { plasma.desktop.WindowHost } {
+    match r {
+        .Move(pt) => plasma.desktop.begin_move(w,pt)
+        .Minimize => plasma.desktop.minimize(w)
+        .Maximize => plasma.desktop.maximize(w)
+        .Restore => plasma.desktop.restore(w)
+        .SystemMenu(pt) => plasma.desktop.system_menu(w,pt)
+        .Close => .Unavailable
+    }
+}
+
+pub fn main() -> u8 {
+    provide { ui.WindowHost, plasma.desktop.WindowHost, std.sys.Host } {
+        if (std.sys.Env.var("PRIVATE_WINDOW") ?? "") != "1" { return 1 }
+        let w = ui.Window.open(400.0,220.0,"Window probe",.Dark,.Standard {})
+        if !w.is_open() { return 2 }
+        defer w.close()
+        let first = plasma.desktop.window_state(w)
+        let pt = ui.canvas.Pt.new(40.0,15.0)
+        if std.sys.Env.var("NO_WM") is .Some(_) {
+            if first.movable || first.minimize || first.maximize || first.restore || first.menu || first.decorations { return 3 }
+            if !(apply(w,.Move(pt)) is .Unavailable) || !(apply(w,.SystemMenu(pt)) is .Unavailable) ||
+                !(apply(w,.Minimize) is .Unavailable) || !(apply(w,.Maximize) is .Unavailable) ||
+                !(apply(w,.Restore) is .Unavailable) || !(plasma.desktop.set_decorated(w,false) is .Unavailable) { return 4 }
+            std.sys.Stdio.eprintln("Xvfb without WM passed")
+            return 0
+        }
+        if !first.movable || !first.minimize || !first.maximize || !first.restore { return 5 }
+        if !(plasma.desktop.set_decorated(w,false) is .Queued) { return 6 }
+        let s = State {}
+        let scene = ui.Scene.new<plasma.TitleEvent>(400.0,220.0)
+        scene.invalidate()
+        let events = [ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 }; 32]
+        let decorated = false
+        let switched = false
+        let logged = false
+        let moved = false
+        let released = false
+        let maxed = false
+        let restored = false
+        let minimized = false
+        loop {
+            let before = std.perf.heap_allocs()
+            let st = plasma.desktop.window_state(w)
+            if std.perf.heap_allocs() != before { return 7 }
+            if st.active && st.undecorated && !decorated {
+                if !(plasma.desktop.set_decorated(w,true) is .Queued) { return 13 }
+                decorated = true
+            } else if decorated && !st.undecorated && !switched {
+                if !(plasma.desktop.set_decorated(w,false) is .Queued) { return 14 }
+                switched = true
+            }
+            if st.active != s.bar.active || st.maximized != s.bar.maximized || st.undecorated == s.bar.caps.native {
+                logged = false
+                scene.invalidate()
+                s.bar.active = st.active
+                s.bar.maximized = st.maximized
+                s.bar.fullscreen = st.fullscreen
+                s.bar.caps = plasma.TitleBarCaps { native: !st.undecorated, movable: st.movable,
+                    minimize: st.minimize, maximize: st.maximize, restore: st.restore, menu: st.menu }
+                if st.maximized {
+                    maxed = true
+                    std.sys.Stdio.eprintln("maximized")
+                }
+                if maxed && !st.maximized {
+                    restored = true
+                    std.sys.Stdio.eprintln("restored")
+                }
+            }
+            if minimized && !st.active {
+                if !moved || !released || !restored { return 9 }
+                return 0
+            }
+            let kind = scene.step_host_with(s,mut w,draw)
+            if !(kind is .Idle) || w.has_pending_submit() {
+                let _ = w.present(mut scene,kind,scene.wants_frame())
+            }
+            if switched && !logged && st.active && st.undecorated {
+                if st.menu { std.sys.Stdio.eprintln("menu available") }
+                let root = ui.key("root").child("bar")
+                for key in ["zoom","minimize"] {
+                    let r = scene.rect_of(plasma.button_id(root.child(key))) ?? ui.Rect.zero()
+                    if r.w <= 0.0 || r.h <= 0.0 { return 12 }
+                    let x = (r.x+r.w*0.5).to_i32()
+                    let y = (r.y+r.h*0.5).to_i32()
+                    std.sys.Stdio.eprintln("${key} ${x} ${y}")
+                }
+                logged = true
+            }
+            let n = w.poll_window(5000,mut events,mut scene,ui.OutlineText {})
+            for i in 0..n {
+                if moved && !released && events[i].kind == ui.engine.EV_UP {
+                    released = true
+                    std.sys.Stdio.eprintln("released")
+                }
+                if !w.route_event_with(events[i],mut scene,mut s,draw,on) { return 10 }
+                if s.request is .Some(r) {
+                    s.request = .None
+                    if !(apply(w,r) is .Queued) { return 11 }
+                    if r is .SystemMenu(_) { std.sys.Stdio.eprintln("menu queued") }
+                    if r is .Move(_) { moved = true }
+                    if r is .Minimize { minimized = true }
+                }
+            }
+        }
+    }
+}

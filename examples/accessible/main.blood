@@ -20,7 +20,9 @@ pub fn main() -> u8 {
         let events = [ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 }; 32]
         let schedule = plasma.WindowSchedule.new()
         let toast_due = 0u64
+        let drops = false
         loop {
+            if !drops && state.shows_files() { drops = plasma.desktop.drop_ready(window) }
             bridge.pump()
             if gallery.prepare(mut state,mut window,mut scene,mut appearance,mut timer,mut schedule,std.perf.now_ns()) {
                 let kind = scene.step_host_with_deferred(state,mut window,gallery.draw)
@@ -49,6 +51,12 @@ pub fn main() -> u8 {
                     }
                 }
             }
+            while bridge.take_value() is .Some(request) {
+                if schedule.visible() && move gallery.value_message(state,scene,request.id,request.value) is .Some(msg) {
+                    ui.dispatch_with(mut scene,mut state,move msg,gallery.draw,gallery.on)
+                    schedule.invalidate()
+                }
+            }
             let after = std.perf.now_ns()
             let delay = gallery.poll_delay(state,appearance,timer,schedule,after)
             if toast_due != 0 && after >= toast_due {
@@ -66,6 +74,8 @@ pub fn main() -> u8 {
             let n = window.poll_window(wait,mut events,mut scene,ui.OutlineText {})
             for i in 0..n {
                 bridge.observe(events[i])
+                if drops && state.file_input(window,mut scene,events[i]) { continue }
+                if timer.desktop.filter(mut state,mut scene,mut window,events[i]) { continue }
                 if state.inputs.active && gallery.filter_inputs(mut state,mut scene,window,events[i]) { continue }
                 if gallery.filter_prompt(mut state,mut scene,mut window,events[i]) { continue }
                 if gallery.filter_layer(mut state,mut scene,events[i]) { continue }

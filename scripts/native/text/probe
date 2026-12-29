@@ -5,10 +5,16 @@ source scripts/blood-env
 ui="$(plasma_sdk)/pkg/ui"
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
+if [[ ${1:-} == --staged ]]; then
+    cp -R "$ui" "$tmp/ui"
+    ui="$tmp/ui"
+    python3 linux/desktop/host/40-text.py "$ui"
+    export PLASMA_EXPECT_RUNS=1
+fi
 # Drop unrelated renderer entry points. This calls the real width and glyph paths.
 scripts/wgpu-cc -std=c23 -O2 -ffunction-sections -fdata-sections -Wl,--gc-sections -I"$ui" \
   scripts/native/text/probe.c "$ui/linux/wgpu_linux.c" \
-  $(pkg-config --cflags --libs fontconfig freetype2 harfbuzz) -lm -o "$tmp/probe"
+  $(pkg-config --cflags --libs fontconfig freetype2 harfbuzz pangocairo) -lm -o "$tmp/probe"
 "$tmp/probe"
 clang -std=c23 -Wall -Wextra -Werror -O2 scripts/native/text/raster.c \
     $(pkg-config --cflags --libs pangocairo) -lm -o "$tmp/raster"

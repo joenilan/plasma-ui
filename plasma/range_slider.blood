@@ -31,6 +31,7 @@ priv fn range_target<Msg>(mut v: ui.View<Msg>, thumb: RangeThumb, current: f32, 
     // Both thumbs report the whole rail, so a percent means the same on each.
     // Orca also ignores the minimum, so narrowed limits read as over 100 percent.
     v.describe_range(current,s.min,s.max,!s.disabled,true)
+    slider_step(mut v,s)
     if s.disabled { return }
     v.on_drag(|ev: ui.DragEvent| -> Option<Msg> {
         if ev.kind is .Cancel { return .None }

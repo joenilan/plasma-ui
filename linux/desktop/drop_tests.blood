@@ -1,0 +1,12 @@
+namespace plasma.desktop.tests
+
+test "headless windows have no file offers" {
+    provide { plasma.desktop.DropHost, ui.WindowHost } {
+        let w = ui.Window.headless(.Dark)
+        let bytes = [17u8;2]
+        assert !plasma.desktop.drop_ready(w)
+        assert plasma.desktop.drop_next(w) is .None
+        assert plasma.desktop.drop_read(w,mut bytes) == 0 && bytes[0] == 17u8
+        plasma.desktop.drop_finish(w,false)
+    }
+}

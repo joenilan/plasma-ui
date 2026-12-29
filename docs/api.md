@@ -337,7 +337,7 @@ menu.trigger(mut v,s.menu,root,"edit","Edit",plasma.ButtonSpec {},p,{ ev => .Men
 | Escape | Close one level, then the menu. Focus returns to the opener. |
 | Tab | Close the menu and return to the opener. |
 
-Moving the pointer toward an open submenu keeps it open while crossing other entries. Each entry announces its name, shortcut or submenu, position and state. Blood 0.0.26 has no menu role, so other platforms get buttons, switches and radios in a named group. On Linux the bridge gives them [menu roles](semantics.md#menus). Blood has no Menu key either, so the keyboard opens a context menu with Shift+F10 only.
+Moving the pointer toward an open submenu keeps it open while crossing other entries. Each entry announces its name, shortcut or submenu, position and state. Blood 0.0.26 has no menu role, so other platforms get buttons, switches and radios in a named group. On Linux the bridge gives them [menu roles](semantics.md#menus). The staged Linux host accepts the Menu key and a stationary single-finger hold. Shift+F10 and right click remain available on a stock host.
 
 ## Dialog
 
@@ -1206,6 +1206,8 @@ See the [live gallery example](../examples/gallery/localization.blood), [format 
 
 ## Prepared Linux text
 
+The gallery's [staged Linux host](text.md#shared-linux-layout) uses installed fonts and visual runs for ordinary single-line labels and editable fields. Keep the UTF-8 source in logical order. Applications that import only `plasma` retain their own host. For cached multiline labels, color emoji and explicit truncation, use the separate API below.
+
 The optional [`plasma.typeset` package](../linux/typeset) draws **static labels** in a native Blood window. Use it where fallback fonts, bidirectional text or a fixed line limit matter. It runs Pango and Cairo on the UI thread when content or style changes. The core `plasma` package remains independent. This API is local to the working tree.
 
 For a local workspace, include `linux/typeset` as a member and add `Dep { name: "plasma.typeset", allow_ffi: true }` to the app. Provide `plasma.typeset.Host` and `ui.WindowHost` at the app boundary. The C compiler needs `pkg-config --cflags pangocairo`. See the [gallery setup](../README.md#linux-prerequisites) and the [example](../examples/gallery/typography.blood).
@@ -1428,10 +1430,14 @@ Blood does not scroll to a control that gains focus, and Tab skips a control tha
 
 ## Desktop building blocks
 
+- [`FileDrop`](components/item-transfer.md#external-files) validates local file offers. Use application-owned Browse for keyboard access.
+- [`Bridge.take_value()`](slider.md#numeric-requests) delivers Linux reader writes to application state. Use `slider_value` for a regular slider or range thumb.
+- [`Platform.read(window)`](platform.md) checks window capabilities. `WindowLife` tracks visibility, close decisions and display changes. `Bar.native_menu` exports a menu snapshot for hosts with an installer. The gallery keeps the in-window Menubar.
+- [`Speech.new()`](speech.md) manages explicit permission, dictation, playback progress and cancellation. Use `speech.controls` with application messages. The example uses an offline provider.
 - [`DockLayout`](components/dock.md) arranges panels in tabs and splits that people can move, and saves the layout.
 - [`Editor`](components/editor.md) edits code with highlighting, folding, search and undo.
 - [`TextView`](components/text-view.md) shows Markdown or HTML that people can select and copy.
-- [`TitleBar`](components/title-bar.md) draws a title and window buttons. Blood 0.0.25 cannot act on them yet, so keep the system title bar.
+- [`TitleBar`](components/title-bar.md) draws a title and window buttons. The optional Linux host handles window requests. Keep the system bar if the host cannot switch decorations.
 
 ## Calendar
 

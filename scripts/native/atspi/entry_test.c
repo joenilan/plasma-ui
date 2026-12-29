@@ -85,7 +85,7 @@ static void count_value(AtkValue *obj, double number, const gchar *text, unsigne
 
 static void slider_checks(Tree *a) {
     const uint8_t text[] = "Gain−4 dB";
-    UiA11yNode n = {.id=12, .role=PLASMA_SLIDER_ROLE, .label_len=4, .value_at=4,
+    UiA11yNode n = {.id=12, .w=80, .h=20, .role=PLASMA_SLIDER_ROLE, .label_len=4, .value_at=4,
         .value_len=sizeof(text)-5, .pos_in_set=float_bits(-4.25f),
         .set_size=float_bits(-60), .pad=float_bits(6)};
     set_active(a, true);
@@ -104,18 +104,43 @@ static void slider_checks(Tree *a) {
     g_free(formatted);
     unsigned changes = 0;
     g_signal_connect(s, "value-changed", G_CALLBACK(count_value), &changes);
+    atk_value_set_value(ATK_VALUE(s), NAN);
+    atk_value_set_value(ATK_VALUE(s), INFINITY);
+    assert(!a->pending);
+    atk_value_set_value(ATK_VALUE(s), -2);
+    atk_value_set_value(ATK_VALUE(s), -3);
+    assert(a->pending == 1 && take_value(a, &value) == n.id && value == -3);
+    assert(!take_value(a, &value) && !changes);
     n.pos_in_set = float_bits(-4.125f); // identical rounded string
     for (int i = 0; i < 2; i++)
         assert(update_tree(a, &n, 1, NULL, 0, text, sizeof(text)-1, 0, false));
     assert(changes == 1 && atk_state_set_contains_state(s->states, ATK_STATE_FOCUSED));
+    atk_value_set_value(ATK_VALUE(s), -5);
+    assert(a->pending == 1);
     n.flags = UI_A11Y_FLAG_DISABLED;
     assert(update_tree(a, &n, 1, NULL, 0, text, sizeof(text)-1, 0, true));
     assert(!grab_focus(ATK_COMPONENT(s)) && !atk_state_set_contains_state(s->states, ATK_STATE_ENABLED));
+    atk_value_set_value(ATK_VALUE(s), -6);
+    assert(!a->pending);
+    n.flags = UI_A11Y_FLAG_READ_ONLY;
+    assert(update_tree(a, &n, 1, NULL, 0, text, sizeof(text)-1, 0, true));
+    atk_value_set_value(ATK_VALUE(s), -6);
+    assert(!a->pending);
+    n.flags = 0;
+    n.w = 0;
+    assert(update_tree(a, &n, 1, NULL, 0, text, sizeof(text)-1, 0, true));
+    atk_value_set_value(ATK_VALUE(s), -6);
+    assert(!a->pending);
+    n.w = 80;
+    assert(update_tree(a, &n, 1, NULL, 0, text, sizeof(text)-1, 0, true));
+    atk_value_set_value(ATK_VALUE(s), -7);
+    assert(a->pending == 1);
     n.role = UI_A11Y_ROLE_BUTTON;
     n.flags = 0;
     assert(update_tree(a, &n, 1, NULL, 0, text, sizeof(text)-1, n.id, true));
     assert(atk_state_set_contains_state(s->states, ATK_STATE_DEFUNCT));
     assert(!atk_value_get_range(ATK_VALUE(s)));
+    assert(!take_value(a, &value));
     atk_value_get_value_and_text(ATK_VALUE(s), &value, &formatted);
     assert(!formatted && value == 0 && changes == 1);
     PlasmaNode *button = g_hash_table_lookup(a->nodes, &n.id);

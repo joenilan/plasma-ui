@@ -95,6 +95,9 @@ fn pointer_value(ev: ui.DragEvent, s: SliderSpec, reverse: bool) -> f32 {
 
 fn adjust<Msg>(move ev: ui.InputEvent, s: SliderSpec, value: f32, rtl: bool, change: |f32| -> Msg) -> ui.Reply<Msg> {
     let next = match ev.kind {
+        // Only slider_value supplies a negative width. A host cancellation
+        // always passes through. Keep the full double until step rounding.
+        .Cancel => if ev.rect.w < 0.0 { from_position(std.f64.from_bits(ev.time_ns),s) } else { return .Pass }
         .Wheel { dx, dy, .. } => {
             let delta = if dy != 0.0 || s.vertical { -dy } else if rtl { -dx } else { dx }
             if delta == 0.0 || !std.f32.is_finite(delta) { return .Pass }
@@ -168,6 +171,7 @@ pub fn slider<Msg>(mut v: ui.View<Msg>, key: str, label: str, value: f32, format
         v.button_box("action",label,.Fill,.Fill,action,change(advance(current,1,s)))
         v.describe(if s.disabled { ui.DISABLED } else { 0u8 },formatted)
         v.describe_range(current,s.min,s.max,!s.disabled,true)
+        slider_step(mut v,s)
         if !s.disabled {
             v.on_drag(|ev: ui.DragEvent| -> Option<Msg> {
                 if ev.kind is .Cancel { return .None }
@@ -189,4 +193,84 @@ pub fn slider<Msg>(mut v: ui.View<Msg>, key: str, label: str, value: f32, format
         }
         v.decorative()
     }
+}
+
+// Private mark immediately after MARK_SLIDER. Preserve the SDK's three
+// numeric words and let the optional reader distinguish writable sliders.
+const SLIDER_STEP: u8 = 228u8
+
+fn slider_step<Msg>(mut v: ui.View<Msg>, s: SliderSpec) {
+    let step = if s.step > 0.0 { s.step } else { ((s.max.to_f64()-s.min.to_f64())/100.0).to_f32() }
+    ui.engine.insert_mark_sorted(mut v.decl,ui.engine.Mark {
+        node: v.node_count().to_u32()-1u32,extra: SLIDER_STEP,flags: 0u8,
+        value_at: 0u32,value_len: 0u32,aux0: std.f32.to_bits(step)
+    })
+}
+
+fn adjustable<Msg>(scene: ui.Scene<Msg>, id: ui.Id) -> bool {
+    let .Some(n) = scene.a11y.node(id) else { return false }
+    (n.flags & (ui.DISABLED | ui.READ_ONLY)) == 0u8 && n.bounds.w > 0.0 && n.bounds.h > 0.0
+}
+
+/// Resolve a numeric proposal against the committed target and the current
+/// model. Dispatch the returned message through the application's normal on.
+@inline
+pub fn slider_value<A,Msg: std.Storable>(scene: ui.Scene<Msg>, app: A, id: ui.Id, value: f64,
+    draw: |A,mut ui.View<Msg>| -> ()) -> Option<Msg> {
+    if !std.f64.is_finite(value) || !adjustable(scene,id) { return .None }
+    let d = scene.slab.v.decl
+    let .Some(node) = d.find(id) else { return .None }
+    if !has_slider_step(d,node) { return .None }
+    // Blood replays draw to resolve scoped callbacks. Use a private input
+    // probe, never a host event. The unused timestamp carries the f64 bits.
+    let size = scene.vp()
+    let v = ui.View.new<Msg>(32,size.w,size.h)
+    v.is_probe = true
+    v.window = scene.slab.v.window
+    v.now_ns = scene.now_ns
+    v.input_request = .Some(ui.engine.InputRequest { key: id.bits,event: ui.InputEvent {
+        kind: .Cancel,x: 0.0,y: 0.0,mods: ui.Mods {},time_ns: std.f64.to_bits(value),
+        rect: ui.Rect { w: -1.0,..ui.Rect.zero() }
+    } })
+    draw(app,mut v)
+    let .Some(target) = v.decl.find(id) else { return .None }
+    if !has_slider_step(v.decl,target) { return .None }
+    std.mem.replace(mut v.reply,.None)
+}
+
+priv fn has_slider_step(d: ui.engine.Decl, node: u32) -> bool {
+    for m in d.marks.view_of() {
+        if m.node == node && m.extra == SLIDER_STEP { return true }
+    }
+    false
+}
+
+/// Convert an absolute pane size into the divider's ordinary resize event.
+pub fn splitter_value<Msg>(scene: ui.Scene<Msg>, root: ui.Id, index: u64, value: f64) -> Option<ResizeEvent> {
+    let id = resize_id(root,index)
+    if !std.f64.is_finite(value) || !adjustable(scene,id) { return .None }
+    let d = scene.slab.v.decl
+    let .Some(node) = d.find(id) else { return .None }
+    for m in d.marks.view_of() {
+        if m.node != node || m.extra != ui.engine.MARK_SLIDER { continue }
+        let current = std.f32.from_bits(m.aux0)
+        if value <= std.f32.from_bits(m.aux1).to_f64() { return .Some(.First) }
+        if value >= std.f32.from_bits(m.aux2).to_f64() { return .Some(.Last) }
+        return .Some(.Step(value.to_f32()-current))
+    }
+    .None
+}
+
+/// Format a proposed spin edit with the editor's precision and separator.
+pub fn NumberInput.value_change(n: NumberInput, value: f64) -> Option<ui.FieldChange> {
+    let s = n.spec
+    if !std.f64.is_finite(value) || s.disabled || n.field.read_only || !(n.draft() is .Valid(_)) { return .None }
+    let scale = 1.0f64
+    for _ in 0..s.places { scale *= 10.0 }
+    let ticks = from_position(value*scale,SliderSpec {
+        min: s.minimum.to_f32(),max: s.maximum.to_f32(),step: s.step.to_f32()
+    }).to_i64()
+    if n.draft() is .Valid(current) && current == ticks { return .None }
+    .Some(ui.FieldChange { operation: .Paste,text: s.format(ticks),basis: .Some(n.field.rev),
+        selection: ui.doc.Selection { anchor: 0,caret: n.text().len } })
 }

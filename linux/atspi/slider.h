@@ -1,10 +1,10 @@
 // Stable source feature marker for launchers staging the complete bridge.
 #define PLASMA_ATSPI_SLIDER_VALUE_V1 1
 
-// Read committed values. Blood's desktop action ABI has no set-range event.
+static void propose_value(AtkValue *obj, double value);
 typedef struct {
     PlasmaNode parent;
-    float current, minimum, maximum;
+    float current, minimum, maximum, increment;
     gchar *formatted;
 } PlasmaSlider;
 typedef PlasmaNodeClass PlasmaSliderClass;
@@ -35,7 +35,14 @@ static AtkRange *slider_range(AtkValue *obj) {
     return atk_range_new(slider->minimum, slider->maximum, NULL);
 }
 
+static double slider_step(AtkValue *obj) {
+    PlasmaSlider *s = (PlasmaSlider *)obj;
+    return s->parent.host ? s->increment : 0;
+}
+
 static void slider_iface(AtkValueIface *iface) {
+    iface->get_increment = slider_step;
+    iface->set_value = propose_value;
     iface->get_value_and_text = slider_value;
     iface->get_range = slider_range;
 }

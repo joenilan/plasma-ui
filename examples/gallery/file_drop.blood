@@ -1,0 +1,86 @@
+namespace gallery
+
+priv fn file_demo_zones() -> Vec<plasma.FileZone> {
+    let zones: Vec<plasma.FileZone> = []
+    let pictures = plasma.FileZone { id: 1,label: "Image" }
+    pictures.extensions.push("png")
+    pictures.extensions.push("jpg")
+    zones.push(move pictures)
+    let notes = plasma.FileZone { id: 2,label: "Notes",many: true,maximum: 4 }
+    notes.extensions.push("txt")
+    zones.push(move notes)
+    move zones
+}
+
+pub struct FileDropDemo {
+    files: plasma.FileDrop = plasma.file_drop()
+    zones: Vec<plasma.FileZone> = file_demo_zones()
+}
+
+pub fn FileDropDemo.draw<Msg>(d: FileDropDemo, mut v: ui.View<Msg>, width: f32, p: plasma.Palette, browse: fn(u64) -> Msg) {
+    let root = v.open_col("files",ui.Box { w: .Fixed(width),gap: p.metrics().gap })
+    plasma.typography(mut v,"help","Drop one PNG or JPG, or up to four TXT files.",.Caption,p)
+    plasma.typography(mut v,"sample","Browse uses sample paths. No files are read.",.Caption,p)
+    d.files.render(mut v,"image",d.zones[0],p,browse(1))
+    d.files.render(mut v,"notes",d.zones[1],p,browse(2))
+    if d.files.notice.len > 0 { plasma.typography(mut v,"result",d.files.notice,.Caption,p) }
+    v.end(move root)
+}
+
+pub fn FileDropDemo.settle<Msg>(mut d: FileDropDemo, scene: ui.Scene<Msg>, parent: ui.Id) {
+    let root = parent.child("files")
+    d.zones[0].bounds = scene.rect_of(root.child("image")) ?? ui.Rect.zero()
+    d.zones[1].bounds = scene.rect_of(root.child("notes")) ?? ui.Rect.zero()
+}
+
+pub fn FileDropDemo.handle(mut d: FileDropDemo, event: plasma.FileEvent) -> Option<u64> {
+    d.files.handle(event,d.zones.view_of())
+}
+
+/// Consume one DROP_WAKE, including when the page is hidden. The demo
+/// validates names only. A real application keeps the accepted paths.
+pub fn FileDropDemo.receive(mut d: FileDropDemo, window: ui.Window, visible: bool)
+    needs { plasma.desktop.DropHost } {
+    if plasma.desktop.drop_next(window) is .Some(e) {
+        if !visible {
+            let _ = d.handle(.Leave)
+            if e.kind is .Drop { plasma.desktop.drop_finish(window,false) }
+            return
+        }
+        match e.kind {
+            .Enter => {
+                let _ = d.handle(.Enter)
+                if e.point.x >= 0.0 { let _ = d.handle(.Move(e.point)) }
+            }
+            .Move => { let _ = d.handle(.Move(e.point)) }
+            .Leave => { let _ = d.handle(.Leave) }
+            .Cancel => { let _ = d.handle(.Cancel) }
+            .Error => { let _ = d.handle(.Error) }
+            .Drop => {
+                let bytes = [0u8;65536]
+                let n = plasma.desktop.drop_read(window,mut bytes)
+                let _ = d.handle(.Move(e.point))
+                if move plasma.file_uris(bytes[0..n]) is .Some(paths) {
+                    let event = plasma.FileEvent.Drop(move paths)
+                    plasma.desktop.drop_finish(window,d.handle(event) is .Some(_))
+                } else {
+                    let _ = d.handle(.Error)
+                    plasma.desktop.drop_finish(window,false)
+                }
+            }
+        }
+    }
+}
+
+pub fn State.shows_files(s: State) -> bool {
+    s.page == SLIDER && s.more.active && s.more.page == .Files && s.root.depth() == 0
+}
+
+pub fn State.file_input(mut s: State, window: ui.Window, mut scene: ui.Scene<Msg>, ev: ui.engine.HostEvent)
+    -> bool needs { plasma.desktop.DropHost } {
+    if ev.kind != plasma.desktop.DROP_WAKE { return false }
+    let visible = s.shows_files()
+    s.more.files.receive(window,visible)
+    if visible { scene.invalidate() }
+    true
+}

@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/../../.."
+source scripts/blood-env
+export BLOOD_CC="$PWD/scripts/wgpu-cc"
+out="$PWD/build/window"
+mkdir -p "$out"
+stage=$(mktemp -d)
+trap 'rm -rf -- "$stage"' EXIT
+plasma_stage_gallery "$(plasma_sdk)" "$stage"
+plasma_drop_launcher "$stage"
+rm -r "$stage/gallery"
+mkdir "$stage/gallery"
+cp scripts/native/window/*.blood "$stage/gallery/"
+cd "$stage"
+blood test plasma.desktop --release --show-output
+blood build probe.main --release -o "$out/probe"

@@ -18,6 +18,13 @@ int main(int argc, char **argv) {
     }
     XFree(wins);
     if (!win) return 4;
+    if (argc == 3 && (!strcmp(argv[2],"mapped") || !strcmp(argv[2],"unmapped"))) {
+        XWindowAttributes a;
+        if (!XGetWindowAttributes(d,win,&a)) return 8;
+        int want = !strcmp(argv[2],"mapped") ? IsViewable : IsUnmapped;
+        XCloseDisplay(d);
+        return a.map_state == want ? 0 : 9;
+    }
     if (argc == 5 && !strcmp(argv[2],"hold")) {
         XSetInputFocus(d,win,RevertToParent,CurrentTime);
         XTestFakeMotionEvent(d,-1,atoi(argv[3]),atoi(argv[4]),0);

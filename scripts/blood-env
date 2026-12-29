@@ -42,10 +42,11 @@ plasma_stage_ime() {
 
 # Blood 0.0.26 cannot move a window, accept files or report touch on Linux.
 # These temporary additions go into the staged host. See linux/desktop/host.
-PLASMA_HOST=$(realpath "$(dirname "${BASH_SOURCE[0]}")/../linux/desktop/host")
 plasma_stage_host() {
+    # Use the same source tree as the package being staged. In particular
+    # test-package runs here from a copy of the resolved Git dependency.
     local step
-    for step in "$PLASMA_HOST"/[0-9][0-9]-*.py; do
+    for step in "$PWD"/linux/desktop/host/[0-9][0-9]-*.py; do
         [[ -f $step ]] || continue
         python3 "$step" "$1/pkg/ui" || { echo "Host addition failed: ${step##*/}" >&2; return 1; }
     done
@@ -65,7 +66,6 @@ plasma_stage_gallery() {
     mkdir "$stage/pkg"
     cp -R "$src"/pkg/{abi,color,gpu,motion,ui,verify} "$stage/pkg/"
     plasma_stage_ime "$stage"
-    plasma_stage_host "$stage"
     cp -R plasma "examples/$example" "$stage/"
     local members=""
     if [[ $example == accessible ]]; then
@@ -79,6 +79,10 @@ plasma_stage_gallery() {
     for name in typeset desktop; do
         [[ -f $stage/gallery/package.blood ]] && grep -q "name: \"plasma.$name\"" "$stage/gallery/package.blood" || continue
         cp -R "linux/$name" "$stage/"
+        if [[ $name == desktop ]]; then
+            plasma_stage_host "$stage"
+            if grep -q 'name: "ui.desktop"' "$stage/desktop/package.blood"; then members+='"pkg/ui/desktop",'; fi
+        fi
         members+="\"$name\","
     done
     # Local members do not accept source or callback grants.

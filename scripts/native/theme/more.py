@@ -1295,6 +1295,85 @@ def say_data_table(p, say):
     assert '6 tracks' in say('filtered', 'Return')
 
 
+def file_drop(p, capture):
+    p.click('Browse Image')
+    p.at('Image accepted 1', Atspi.Role.LABEL)
+    p.focused('Browse Image')
+    p.h.control('Tab')
+    p.focused('Browse Notes')
+    p.h.control('Return')
+    p.at('Notes accepted 1', Atspi.Role.LABEL)
+    capture('accepted')
+
+
+def say_file_drop(p, say):
+    assert Atspi.Component.grab_focus(p.at('Browse Image'))
+    assert 'browse image' in say('image')
+    assert 'browse notes' in say('notes', 'Tab')
+
+
+def platform(p, capture):
+    p.at('Set 125%')
+    p.at('Hide for 2 s')
+    capture('ready')
+    if not p.narrow:
+        p.click('Set 125%')
+        p.at('Set 100%')
+        p.h.control('Return')
+        p.at('Set 125%')
+        p.click('Hide for 2 s')
+        p.h.control('unmapped')
+        before = p.stats()
+        p.h.drain(.8)
+        after = p.stats()
+        print('hidden presents, failures, poll returns, timeouts',
+              [b-a for a, b in zip(before[:4], after[:4])], flush=True)
+        assert before[:2] == after[:2]
+        p.h.drain(1.3)
+        p.h.control('mapped')
+        kind = Atspi.Role.CHECK_BOX
+        p.click('Refuse next close', kind)
+        assert p.has('Refuse next close', Atspi.StateType.CHECKED, kind)
+        p.h.control()
+        assert not p.has('Refuse next close', Atspi.StateType.CHECKED, kind)
+        p.at('Hide for 2 s')
+
+
+def say_platform(p, say):
+    assert Atspi.Component.grab_focus(p.at('Set 125%'))
+    assert '125' in say('zoom')
+    assert 'hide' in say('hide', 'Tab')
+
+
+def speech_sample(p, capture):
+    p.click('Dictate')
+    p.click('Deny')
+    p.click('Retry')
+    p.click('Allow')
+    p.focused('Cancel')
+    capture('listening')
+    p.click('Pause')
+    p.click('Resume')
+    p.h.control('Escape')
+    p.focused('Dictate')
+    p.h.control('Return')
+    p.focused('Allow')
+    p.h.control('Return')
+    p.click('Finish')
+    p.at('Dictate')
+    p.click('Read aloud')
+    p.click('Next sentence')
+    p.click('Next sentence')
+    p.focused('Dictate')
+
+
+def say_sample(p, say):
+    assert Atspi.Component.grab_focus(p.at('Dictate'))
+    assert 'dictate' in say('focus')
+    assert 'allow' in say('permission', 'Return')
+    assert 'cancel' in say('listening', 'Return')
+
+
 PAGES = {'Accordion': (accordion, say_accordion), 'Range Slider': (interval, say_interval),
          'Color Picker': (colors, say_colors), 'Rating': (rating, say_rating),
          'Pagination': (pages, say_pages), 'Breadcrumb': (path, say_path), 'Stepper': (steps, say_steps),
@@ -1315,7 +1394,9 @@ PAGES = {'Accordion': (accordion, say_accordion), 'Range Slider': (interval, say
          'Drag & Drop': (transfer, say_transfer), 'Title Bar': (title_bar, say_title_bar),
          'Dock': (dock, say_dock), 'Text View': (text_view, say_text_view), 'Editor': (editor, say_editor),
          'Command Pages': (command_pages, say_command_pages),
-         'Data Table': (data_table, say_data_table)}
+         'Data Table': (data_table, say_data_table),
+         'Platform': (platform, say_platform), 'Speech': (speech_sample, say_sample),
+         'File Drop': (file_drop, say_file_drop)}
 
 
 # Every page as listed in the window, kept when only some are checked.
@@ -1337,6 +1418,7 @@ def verify(h, mode, only=()):
         h.path.write_text(f"{code}\n")
         with h.launch(h.reader) as (proc, stats, _):
             p = Page(h, h.until(h.app, 'registration'))
+            p.stats = stats
             p.click('Slider & Toggle')
             p.click('More')
             if mode == 'speech':
@@ -1382,6 +1464,7 @@ def windows(h, p, theme, proc, stats):
             if p.has('Compact density', Atspi.StateType.PRESSED, toggle) != compact:
                 p.click('Compact density', toggle)
             tag = '-'.join((theme, 'narrow' if narrow else 'wide', 'compact' if compact else 'regular'))
+            first_visible = 0
             for name, (check, _) in PAGES.items():
                 slug = name.lower().replace(' & ', '-').replace(' ', '-')
                 out = h.out.parent/slug
@@ -1389,9 +1472,10 @@ def windows(h, p, theme, proc, stats):
                 if narrow:
                     # The narrow list scrolls, and focus brings an entry into view.
                     # An entry past the next row refuses it, so walk there row by row.
-                    for step in [*order[:order.index(name)][::2], name]:
+                    for step in [*order[first_visible:order.index(name):2], name]:
                         assert Atspi.Component.grab_focus(p.at(step))
                         p.focused(step)
+                    first_visible = order.index(name)
                     h.control('Return')
                 else:
                     p.click(name)

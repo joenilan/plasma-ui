@@ -530,13 +530,14 @@ priv fn Menu.opens<Msg>(m: Menu, mut v: ui.View<Msg>, open: Option<DismissableLa
 }
 
 /// Attach to the node just declared, such as a list row. A right click opens
-/// at the pointer. Shift+F10 opens below the node when it has focus.
+/// at the pointer. Menu or Shift+F10 opens below the node when it has focus.
 pub fn Menu.context<Msg>(m: Menu, mut v: ui.View<Msg>, root: RootView, send: |MenuEvent| -> Msg) {
     let show = MenuOpen { request: m.popup.request(root) }
     let rtl = v.rtl()
     v.on_input(|move e| match e.kind {
         .Down { button: .Right,.. } => .Send(send(.Show(MenuOpen { x: e.rect.x+e.x,y: e.rect.y+e.y,..show })))
-        .Key { key: .F { n: 10 },repeat: false } => if e.mods == (ui.Mods { shift: true }) {
+        .Key { key,repeat: false } => if (key == (ui.KeyIn.F { n: 10 }) && e.mods == (ui.Mods { shift: true }))
+            || (key == (ui.KeyIn.Char { ch: 0x110000u32 }) && e.mods == (ui.Mods {})) {
             let x = if rtl { e.rect.right() } else { e.rect.x }
             .Send(send(.Show(MenuOpen { x: std.num.max<f32>(x,0.0),y: e.rect.bottom(),..show })))
         } else { .Pass }

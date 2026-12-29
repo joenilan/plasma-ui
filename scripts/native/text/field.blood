@@ -1,0 +1,135 @@
+namespace probe
+
+priv fn near(a: f32, b: f32) -> bool { std.f32.abs(a - b) < 0.01 }
+
+priv fn inside(f: ui.TextField, a: f32, b: f32, start: u64, end: u64) -> bool {
+    f.hit(a + (b - a) * 0.25) == start && f.hit(a + (b - a) * 0.75) == end
+}
+
+priv fn covered(fb: ui.engine.FrameBuffers, x: f32) -> bool {
+    for i in 0..fb.quads.len() {
+        let r = std.simd.f32x4.to_array(fb.quads[i].rect)
+        if r[0] <= x && x < r[0] + r[2] { return true }
+    }
+    false
+}
+
+priv fn check_field(host: u64) -> str needs { ui.WindowHost } {
+    let f = ui.TextField {}
+    let font = ui.FieldFont { size: 20.0 }
+    let view = ui.Rect.new(17.0,9.0,560.0,32.0)
+    let ink = ui.Color.srgb(255,255,255,1.0)
+    let style = ui.FieldInk { text: ink, placeholder: ink, selection: ink, caret: ink }
+    let fb = ui.engine.FrameBuffers.new()
+    let bytes: Vec<u8> = []
+    let stops: Vec<ui.authority.GlyphStop> = []
+    f.set("ab אבג cd")
+    f.select(1,5)
+    f.layout(host,font,view.w)
+    if f.append_stops(mut stops) != 10 { return "mixed stop count" }
+    let expected = [0u64,1,2,3,5,7,9,10,11,12]
+    for i in 0..stops.len() {
+        if stops[i].byte != expected[i] || (f.byte_x(expected[i]) ?? -1.0) != stops[i].x {
+            return "committed byte stops"
+        }
+    }
+    // Strong carets at both run boundaries follow the LTR paragraph.
+    // Visual order is a b space gimel bet alef space c d.
+    let left = stops[3].x
+    let bet = stops[5].x
+    let alef = stops[4].x
+    let right = stops[6].x
+    if !(stops[0].x < stops[1].x && stops[1].x < stops[2].x && stops[2].x < left &&
+        left < bet && bet < alef && alef < right && right < stops[7].x &&
+        stops[7].x < stops[8].x && stops[8].x < stops[9].x && near(f.caret_x(),alef)) {
+        return "strong caret order"
+    }
+    if !inside(f,stops[1].x,stops[2].x,1,2) || !inside(f,alef,bet,5,7) {
+        return "interior Latin or Hebrew hit"
+    }
+    // Select b, space and alef. Allow adjacent graphemes to share a quad.
+    f.paint(mut fb,mut bytes,view,"",style,.Visible)
+    if fb.runs.len() != 1 || fb.quads.len() < 2 { return "split selection paint" }
+    let visual = [0u64,1,2,3,5,4,6,7,8,9]
+    for i in 0..9 {
+        let mid = (stops[visual[i]].x + stops[visual[i+1]].x) * 0.5
+        if covered(fb,view.x + mid) != (i == 1 || i == 2 || i == 5) {
+            return "split selection coverage"
+        }
+    }
+    let before = std.perf.heap_allocs()
+    for _ in 0..64 {
+        fb.clear()
+        bytes.clear()
+        stops.clear()
+        f.layout(host,font,view.w)
+        f.paint(mut fb,mut bytes,view,"",style,.Visible)
+        if f.append_stops(mut stops) != 10 || f.hit(bet) != 7 || !near(f.ime_cursor(view).x,view.x + alef) {
+            return "warm field geometry"
+        }
+    }
+    if std.perf.heap_allocs() != before { return "warm field heap allocation" }
+
+    // Reconstruct the same displayed line from a shorter committed selection.
+    f.set("ab גד cd")
+    f.select(3,7)
+    f.preedit("אבג",2,2)
+    f.layout(host,font,view.w)
+    stops.clear()
+    if f.append_stops(mut stops) != 0 || f.byte_x(3) is .Some(_) { return "published provisional stops" }
+    let ime = f.ime_cursor(view)
+    if ime.active != 1 || ime.sel_start != 3 || ime.sel_end != 5 ||
+        !near(ime.x,view.x + alef) || ime.y != view.y || ime.h != view.h {
+        return "marked caret or UTF-16 replacement"
+    }
+    fb.clear()
+    bytes.clear()
+    f.paint(mut fb,mut bytes,view,"",style,.Visible)
+    if std.text.from_utf8_lossy(bytes.view_of()) != "ab אבג cd" || fb.quads.len() < 2 {
+        return "preedit text or underline"
+    }
+    let underlined = [false; 3]
+    let edges = [left,bet,alef,right]
+    for i in 0..(fb.quads.len()-1) {
+        let r = std.simd.f32x4.to_array(fb.quads[i].rect)
+        if r[3] <= 0.0 || r[3] >= view.h || !near(r[1]+r[3],view.y+view.h) ||
+            r[0] < view.x+left-0.01 || r[0]+r[2] > view.x+right+0.01 {
+            return "preedit underline bounds"
+        }
+        for j in 0..3 {
+            let mid = view.x + (edges[j]+edges[j+1])*0.5
+            if r[0] <= mid && mid < r[0]+r[2] { underlined[j] = true }
+        }
+    }
+    if !underlined[0] || !underlined[1] || !underlined[2] { return "preedit underline coverage" }
+    let caret = std.simd.f32x4.to_array(fb.quads[fb.quads.len()-1].rect)
+    if !near(caret[0],ime.x) || caret[3] != view.h { return "painted IME caret" }
+
+    f.unmark()
+    f.set("é👩‍💻x")
+    f.layout(host,font,view.w)
+    if f.append_stops(mut stops) != 4 || stops[0].byte != 0 || stops[1].byte != 3 ||
+        stops[2].byte != 14 || stops[3].byte != 15 { return "grapheme stop boundaries" }
+    if !inside(f,stops[0].x,stops[1].x,0,3) || !inside(f,stops[1].x,stops[2].x,3,14) {
+        return "combining or ZWJ hit"
+    }
+    f.select(1,10)
+    if f.selected() != "é" { return "selection inside graphemes" }
+    ""
+}
+
+pub fn main() -> u8 {
+    provide { ui.WindowHost, std.sys.Host } {
+        if (std.sys.Env.var("PRIVATE_FIELD") ?? "") != "1" { return 1 }
+        let w = ui.Window.open(600.0,100.0,"Mixed field probe",.Dark,.Standard {})
+        if !w.is_open() || w.host_handle() == 0 { return 2 }
+        defer w.close()
+        let failure = check_field(w.host_handle())
+        if failure.len > 0 {
+            std.sys.Stdio.eprintln(failure)
+            return 3
+        }
+        std.sys.Stdio.eprintln("Mixed field passed. Measured 0 additional Blood heap allocations over 64 warm redraws.")
+        0
+    }
+}

@@ -59,6 +59,8 @@ field_steps = {
     'blurred': (edited, -1, None),
     'refocused': (edited, 5, None),
     'unchanged': (edited, 5, None),
+    'bidi': ('ab אבג cd', 9, None),
+    'split': ('ab אבג cd', 4, (1, 4)),
 }
 
 
@@ -140,6 +142,7 @@ def action_checks():
             # The bridge may already have unregistered the defunct object.
             assert state(node, Atspi.StateType.DEFUNCT), error
 
+    sp.run([sys.executable, "-B", Path(__file__).with_name("values.py")], check=True, timeout=25)
     press(buttons()['Button'])
     page = buttons()
     add = page['Add item']
@@ -229,6 +232,12 @@ def check_entry(step):
     assert state(entry, Atspi.StateType.FOCUSED) == (step != 'blurred')
     if selection:
         assert text.get_text(entry, *span) == value[slice(*span)]
+    if step in ('bidi', 'split'):
+        x, y, w, h = box(entry)
+        assert 0 <= x < x + w <= 820 and 0 <= y < y + h <= 486
+        if step == 'split':
+            assert text.get_text(entry, *span) == 'b א'
+            assert any(e[0] == 'text-selection-changed' for e in field_events)
     if step == 'unicode':
         assert [text.get_character_at_offset(entry, i) for i in range(length)] == list(map(ord, value))
         assert text.get_text(entry, 1, 3) == 'é🚀'
@@ -249,15 +258,30 @@ def check_entry(step):
 
 
 def capture(step):
-    if step in ('forward', 'error', 'locked') and (theme := os.environ.get('PLASMA_ATSPI_CAPTURE')):
+    if step in ('forward', 'error', 'locked', 'split') and (theme := os.environ.get('PLASMA_ATSPI_CAPTURE')):
         from PIL import ImageGrab
         assert theme in ('dark', 'light')
         out = Path('docs/screenshots/bridge')
         out.mkdir(parents=True, exist_ok=True)
         frame = ImageGrab.grab(bbox=(0, 0, 820, 486), xdisplay=os.environ['DISPLAY'])
         assert frame.getpixel((1, 1))[:3] == ((11, 11, 11) if theme == 'dark' else (244, 245, 247))
-        name = {'forward': 'selection', 'error': 'validation', 'locked': 'switches'}[step]
+        name = {'split': 'bidi', 'forward': 'selection', 'error': 'validation', 'locked': 'switches'}[step]
         frame.save(out / f'{theme}-{name}.png')
+        if step == 'split':
+            # Above the ink, blue selection must cover b+space and alef,
+            # leaving the two intervening Hebrew letters unselected.
+            from itertools import groupby
+            x, y, width, height = box(entry)
+            band = frame.crop((x + 4, y + 4, x + width - 4, y + 5))
+            spans = []
+            left = 0
+            for selected, pixels in groupby((band.getpixel((i, 0)) for i in range(band.width)), lambda rgb: rgb[2] - rgb[0] > 24):
+                length = len(list(pixels))
+                if selected and length >= 4:
+                    spans.append((left, left + length))
+                left += length
+            print('Selection bands', spans, flush=True)
+            assert len(spans) == 2 and spans[1][0] - spans[0][1] >= 4, spans
 
 
 def check(step):

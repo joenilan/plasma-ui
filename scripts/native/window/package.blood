@@ -1,0 +1,12 @@
+Package {
+    name: "probe"
+    version: "0.2.0"
+    caps: [.Stdio, .Env]
+    deps: [
+        Dep { name: "ui", allow_ffi: true }
+        Dep { name: "ui.tokens" }
+        Dep { name: "plasma" }
+        Dep { name: "plasma.desktop", allow_ffi: true }
+    ]
+    entry: "probe.main"
+}

@@ -164,6 +164,7 @@ const SAMPLE_NS: u64 = 450_000_000
 const IDLE_MS: u64 = 2000
 
 pub struct DemoClock {
+    desktop: PlatformSession = PlatformSession {}
     alert: AlertClock = AlertClock {}
     interval: plasma.Interval = plasma.Interval.new()
     generation: u64 = 0
@@ -190,6 +191,8 @@ pub fn DemoClock.advance(mut timer: DemoClock, mut s: State, now: u64) -> bool {
 pub fn prepare(mut state: State, mut window: ui.Window, mut scene: ui.Scene<Msg>,
     mut appearance: Appearance, mut timer: DemoClock, mut schedule: plasma.WindowSchedule, now: u64) -> bool
     needs { AppearanceHost, ui.WindowHost, plasma.typeset.Host } {
+    timer.desktop.prepare(mut state,mut window,mut schedule,now)
+    if state.shows_speech() { schedule.invalidate(state.more.speech.speech.expire(now) is .Some(_)) }
     schedule.invalidate(appearance.sync(mut state,mut window))
     schedule.invalidate(settle_share(mut state,now,{ text => window.clipboard_write(text) }))
     schedule.invalidate(state.more.talk.advance(now))
@@ -215,9 +218,9 @@ pub fn prepare(mut state: State, mut window: ui.Window, mut scene: ui.Scene<Msg>
 
 pub fn poll_delay(state: State, appearance: Appearance, timer: DemoClock,
     schedule: plasma.WindowSchedule, now: u64) -> u64 {
-    let visual = state.motion.slide.wakeup().join(state.motion.knob.wakeup()).join(timer.interval.wakeup()).join(timer.alert.wakeup()).join(state.surfaces.wakeup())
+    let visual = state.more.speech.speech.wakeup().join(state.motion.slide.wakeup()).join(state.motion.knob.wakeup()).join(timer.interval.wakeup()).join(timer.alert.wakeup()).join(state.surfaces.wakeup())
         .join(state.notifications.queue.wakeup()).join(state.loading.clock.wakeup()).join(state.inputs.share_wakeup()).join(state.more.code.block.copy.wakeup()).join(state.more.talk.wakeup()).join(slides_wakeup(state)).join(finds_wakeup(state)).join(palette_wakeup(state))
-    appearance.wait_ms(schedule.wakeup(visual).wait_ms(now,IDLE_MS))
+    appearance.wait_ms(schedule.wakeup(visual,timer.desktop.wakeup()).wait_ms(now,IDLE_MS))
 }
 
 /// Scroll keyboard highlights and carets into view after a layout. Host
@@ -255,7 +258,9 @@ pub fn run() -> u8 needs { plasma.typeset.Host, plasma.desktop.WindowHost, plasm
     let timer = DemoClock {}
     let events = [ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 }; 32]
     let schedule = plasma.WindowSchedule.new()
+    let drops = false
     loop {
+        if !drops && state.shows_files() { drops = plasma.desktop.drop_ready(window) }
         if prepare(mut state,mut window,mut scene,mut appearance,mut timer,mut schedule,std.perf.now_ns()) {
             let kind = scene.step_host_with_deferred(state,mut window,draw)
             settle_scroll(mut state,mut scene)
@@ -275,9 +280,11 @@ pub fn run() -> u8 needs { plasma.typeset.Host, plasma.desktop.WindowHost, plasm
         }
         let after = std.perf.now_ns()
         let wait = poll_delay(state,appearance,timer,schedule,after)
-        if state.inputs.active || state.notifications.active || state.surfaces.active || state.page == 8 || state.shows_menus() || state.shows_bars() || state.shows_picker() || state.shows_palette() || state.shows_nav() || state.shows_prompt() || state.shows_commands() || (state.page == FOCUS && (state.root.depth() > 0 || state.focus.placement.active || state.focus.view.active)) {
+        if drops || state.inputs.active || state.notifications.active || state.surfaces.active || state.page == 8 || state.shows_platform() || state.shows_speech() || state.shows_menus() || state.shows_bars() || state.shows_picker() || state.shows_palette() || state.shows_nav() || state.shows_prompt() || state.shows_commands() || (state.page == FOCUS && (state.root.depth() > 0 || state.focus.placement.active || state.focus.view.active)) {
             let count = window.poll_window(wait,mut events,mut scene,ui.OutlineText {})
             for i in 0..count {
+                if drops && state.file_input(window,mut scene,events[i]) { continue }
+                if timer.desktop.filter(mut state,mut scene,mut window,events[i]) { continue }
                 if state.inputs.active && filter_inputs(mut state,mut scene,window,events[i]) { continue }
                 if filter_prompt(mut state,mut scene,mut window,events[i]) { continue }
                 if filter_layer(mut state,mut scene,events[i]) { continue }
@@ -296,4 +303,25 @@ fn announce(mut root: plasma.RootView, window: ui.Window, kind: plasma.Announcem
     let event = root.notify(owner,kind,message)
     if event is .Silent { return false }
     window.a11y_announce_bytes(std.bytes.of_str(message),event is .Polite)
+}
+
+pub fn value_message(s: State, scene: ui.Scene<Msg>, id: ui.Id, value: f64) -> Option<Msg> {
+    if s.shows_desk() {
+        let split = more_root().child("desk").child("work").child("split")
+        let rows = split.child("pane").index(1).child("body").child("rows")
+        if id == plasma.resize_id(rows,0) && plasma.splitter_value(scene,rows,0,value) is .Some(e) {
+            return .Some(.More(.Workspace(.Nested(0,e))))
+        }
+        for i in 0..2u64 {
+            if id == plasma.resize_id(split,i) && plasma.splitter_value(scene,split,i,value) is .Some(e) {
+                return .Some(.More(.Workspace(.Split(i,e))))
+            }
+        }
+    }
+    if id == gain_id() && s.inputs.channels.len() == 1 && scene.a11y.node(id) is .Some(_) {
+        if move s.inputs.channels[0].gain.value_change(value) is .Some(edit) {
+            return .Some(.Inputs(.Channel(.Gain(move edit))))
+        }
+    }
+    plasma.slider_value(scene,s,id,value,draw)
 }

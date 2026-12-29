@@ -1,5 +1,17 @@
 # Plasma gallery screenshots
 
+## Desktop and speech
+
+[Private Xvfb checks](../desktop-integration.md) on Blood 0.0.26. The Speech
+provider and Browse paths are offline samples. Each folder contains both
+widths and densities in each theme.
+
+| Example | Dark regular | Light compact | High contrast regular |
+| --- | --- | --- | --- |
+| Platform | [wide](platform/dark-wide-regular-ready.png) · [narrow](platform/dark-narrow-regular-ready.png) | [wide](platform/light-wide-compact-ready.png) · [narrow](platform/light-narrow-compact-ready.png) | [wide](platform/contrast-wide-regular-ready.png) · [narrow](platform/contrast-narrow-regular-ready.png) |
+| Speech | [wide](speech/dark-wide-regular-listening.png) · [narrow](speech/dark-narrow-regular-listening.png) | [wide](speech/light-wide-compact-listening.png) · [narrow](speech/light-narrow-compact-listening.png) | [wide](speech/contrast-wide-regular-listening.png) · [narrow](speech/contrast-narrow-regular-listening.png) |
+| File Drop | [wide](file-drop/dark-wide-regular-accepted.png) · [narrow](file-drop/dark-narrow-regular-accepted.png) | [wide](file-drop/light-wide-compact-accepted.png) · [narrow](file-drop/light-narrow-compact-accepted.png) | [wide](file-drop/contrast-wide-regular-accepted.png) · [narrow](file-drop/contrast-narrow-regular-accepted.png) |
+
 ## Labels, type and links
 
 The [Labels gallery](../labels.md) runs on private Xvfb. Each pair shows 820 × 486 and 480 × 470 windows.
@@ -311,11 +323,13 @@ The [private Xvfb test](../motion.md#gallery-and-reader) used 96 dpi and 1× on 
 
 ## Text and font metrics
 
-The [private reproduction](../text.md#reproduction) shows the stock Linux renderer. The gallery uses dark Regular and light Compact. Images were captured on a 1280 × 1024 private Xvfb display at 96 dpi and 1×. The 150% setting enlarges the example text, leaving the window scale fixed.
+The [private reproduction](../text.md#reproduction) and the [staged host](../text.md#shared-linux-layout) use the same logical text. See also [high contrast](text/fixture-contrast.png). The gallery uses dark Regular and light Compact. Images were captured on a 1280 × 1024 private Xvfb display at 96 dpi and 1×. The 150% setting enlarges the example text, leaving the window scale fixed.
 
 | Case | Dark | Light |
 | --- | --- | --- |
-| Stock labels, 480 × 210 | [![Stock labels, 480 × 210, dark](text/fixture-dark.png)](text/fixture-dark.png) | [![Stock labels, 480 × 210, light](text/fixture-light.png)](text/fixture-light.png) |
+| Stock labels, 480 × 210 | [![Stock labels, 480 × 210, dark](text/stock-dark.png)](text/stock-dark.png) | [![Stock labels, 480 × 210, light](text/stock-light.png)](text/stock-light.png) |
+| Staged Linux labels | [Dark](text/fixture-dark.png) | [Light](text/fixture-light.png) |
+| Disjoint field selection | [Dark](bridge/dark-bidi.png) | [Light](bridge/light-bidi.png) |
 | Text field before, 820 × 486 | [![Text field before, 820 × 486, dark](text/before-dark.png)](text/before-dark.png) | [![Text field before, 820 × 486, light](text/before-light.png)](text/before-light.png) |
 | Text field after, 820 × 486 | [![Text field after, 820 × 486, dark](text/after-dark.png)](text/after-dark.png) | [![Text field after, 820 × 486, light](text/after-light.png)](text/after-light.png) |
 | Prepared labels at 100%, 820 × 486 | [![Prepared labels at 100%, 820 × 486, dark](text/regular-dark.png)](text/regular-dark.png) | [![Prepared labels at 100%, 820 × 486, light](text/regular-light.png)](text/regular-light.png) |

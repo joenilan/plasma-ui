@@ -134,7 +134,7 @@ The [client](../scripts/native/atspi/client.py) runs this part before starting t
 
 **Measured host boundary.** In Blood 0.0.24, `pkg/ui/a11y.blood` sends a 64-byte `UiA11yNode` with UTF-8 label and value slices. Neither caret nor anchor is present. A selection-only change can leave the semantic tree untouched. The [publisher](../linux/atspi/bridge.blood) reads the focused field after presentation and skips identical field, value and selection snapshots. The [entry adapter](../linux/atspi/entry.h) translates byte offsets to character indices and emits the changed portion of a replacement. Only entry nodes advertise Text. The [native tests](../scripts/native/atspi/entry_test.c) reject stale IDs, out-of-bounds positions and offsets inside multibyte characters. They also verify that a retained field handle loses its contents if its ID is reused for a button.
 
-**Visual gap.** In the [dark](screenshots/bridge/dark-selection.png) and [light](screenshots/bridge/light-selection.png) captures the rocket appears as a box. Libatspi returned U+1F680 for the same position. Fontconfig listed Symbola, Noto Emoji and Noto Color Emoji as covering it. Blood's Linux text renderer in `pkg/ui/linux/text_linux.c` chooses a single fallback face, preferring DejaVu Sans. **Inferred** from the captures and renderer source, fallback coverage needs a separate investigation. The test keeps the failing glyph visible.
+**Measured on 2026-12-29.** The original stock-host captures showed a missing-glyph box for U+1F680 even though the reader returned the rocket. The [staged fallback](text.md#staged-symbol-fallback) now paints it in the [dark](screenshots/bridge/dark-selection.png) and [light](screenshots/bridge/light-selection.png) captures. A private AT-SPI client read the same selection at scalar offsets 1–3 in both runs. The [shared Linux layout](text.md#shared-linux-layout) also preserves logical mixed-direction text and paints a selection in separate visual runs.
 
 **Field limits.** The reader covers committed single-line text, including empty values. It does not implement assistive editing, word or line navigation, character geometry or IME preedit. The [platform suite](#external-checks) now covers multiple windows.
 
@@ -245,3 +245,17 @@ flock --close "$lock" scripts/native/idle/run --bridge --gallery build/native/ac
 flock --close "$lock" scripts/native/idle/run --no-bus --gallery build/native/accessible --home-only --seconds 5
 flock --close "$lock" ./scripts/test-overlay
 ```
+
+## Context menu input on Linux
+
+The temporary Blood 0.0.26 host maps Menu to 0x110000, outside Unicode.
+On a focused context target it opens at the logical start below the row.
+Repeat is ignored. Escape restores focus. Shift+F10 remains portable.
+
+One finger acts as a pointer. Holding within eight logical points for
+500 ms cancels the primary press and sends a secondary press and release.
+Lifting then leaves the menu open. Moving farther disarms the timer.
+Cancellation or a second finger clears the press without clicking.
+Mouse holds do not start this timer. The optional X11 path requires
+XI 2.2 and xcb-xinput headers. Without them, core pointer emulation stays
+in place. The Wayland path listens to the compositor's touch seat.

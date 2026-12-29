@@ -2,9 +2,48 @@ namespace plasma.desktop
 
 pub extern service DropHost {
     fn drop_ready(handle: u64) -> u32 = "plasma_desktop_drop_ready"
+    fn next(handle: u64, mut xy: [f32]) -> u32 = "plasma_desktop_drop_next"
+    fn read(handle: u64, mut bytes: [u8]) -> u64 = "plasma_desktop_drop_read"
+    fn finish(handle: u64, ok: u32) = "plasma_desktop_drop_finish"
 }
 
-/// True when the running host can deliver files from other applications.
+/// Opt in once on the window thread. False on a stock or headless host.
 pub fn drop_ready(window: ui.Window) -> bool needs { DropHost } {
     window.host_handle() != 0 && DropHost.drop_ready(window.host_handle()) != 0
+}
+
+pub const DROP_WAKE: u32 = 0x504446u32
+pub const DROP_BYTES: u64 = 65536
+
+@derive(Copy, Eq)
+pub enum DropKind { Enter, Move, Leave, Drop, Cancel, Error }
+
+@derive(Copy)
+pub struct DropEvent { kind: DropKind, point: ui.canvas.Pt }
+
+/// Take once per DROP_WAKE on the window thread. X11 enters before it
+/// knows the coordinates, with (-1,-1). Move carries the first position.
+pub fn drop_next(window: ui.Window) -> Option<DropEvent> needs { DropHost } {
+    let xy = [0.0f32;2]
+    let kind = match DropHost.next(window.host_handle(),mut xy) {
+        1 => DropKind.Enter
+        2 => DropKind.Move
+        3 => DropKind.Leave
+        4 => DropKind.Drop
+        5 => DropKind.Cancel
+        6 => DropKind.Error
+        _ => return .None
+    }
+    .Some(DropEvent { kind,point: ui.canvas.Pt { x: xy[0],y: xy[1] } })
+}
+
+/// On Drop, copy the complete text/uri-list for plasma.file_uris. Zero
+/// means unavailable or too small. No file is opened.
+pub fn drop_read(window: ui.Window, mut bytes: [u8]) -> u64 needs { DropHost } {
+    DropHost.read(window.host_handle(),mut bytes)
+}
+
+/// Reply during Drop dispatch, even on parse failure. Only copy is supported.
+pub fn drop_finish(window: ui.Window, accepted: bool) needs { DropHost } {
+    DropHost.finish(window.host_handle(),if accepted { 1u32 } else { 0u32 })
 }

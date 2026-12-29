@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Private compositor, private D-Bus, no access to the desktop input session.
+set -euo pipefail
+cd "$(dirname "$0")/../../.."
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+cat >"$tmp/bus.conf" <<BUS
+<busconfig>
+  <type>session</type><listen>unix:tmpdir=$tmp</listen><auth>EXTERNAL</auth>
+  <policy context="default">
+    <allow send_destination="*"/><allow receive_sender="*"/><allow own="*"/>
+  </policy>
+</busconfig>
+BUS
+mkdir -p "$tmp/config"
+cat >"$tmp/config/kwinrulesrc" <<RULES
+[General]
+count=2
+rules=source,target
+[source]
+position=0,0
+positionrule=2
+noborder=true
+noborderrule=2
+title=Drop source
+titlematch=1
+[target]
+position=450,0
+positionrule=2
+noborder=true
+noborderrule=2
+title=Drop target
+titlematch=1
+RULES
+env -i PLASMA_PRIVATE_DROP=1 PATH=/usr/bin:/bin LANG=C.UTF-8 HOME="$tmp" XDG_RUNTIME_DIR="$tmp" \
+    XDG_CONFIG_HOME="$tmp/config" XDG_DATA_HOME="$tmp/data" XDG_CACHE_HOME="$tmp/cache" \
+    KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 XDG_SESSION_TYPE=wayland QT_FORCE_STDERR_LOGGING=1 \
+    dbus-run-session --config-file="$tmp/bus.conf" -- bash -eu <<'SESSION'
+kwin_wayland --virtual --no-lockscreen --no-global-shortcuts --no-kactivities \
+    --width 960 --height 720 --socket private-drop >"$HOME/kwin.log" 2>&1 &
+wm=$!
+cleanup() {
+    for pid in ${src:-} ${dst:-}; do kill "$pid" 2>/dev/null || true; wait "$pid" || true; done
+    kill "$wm" 2>/dev/null || true
+    wait "$wm" || true
+}
+trap cleanup EXIT
+export WAYLAND_DISPLAY=private-drop
+for i in {1..100}; do
+    [[ -S "$HOME/$WAYLAND_DISPLAY" ]] && break
+    kill -0 "$wm"
+    sleep .1
+done
+timeout 6 wayland-info > "$HOME/globals"
+grep -E "interface: '(org_kde_kwin_fake_input|wl_data_device_manager|wl_seat)'" "$HOME/globals"
+timeout 12 build/drop/probe &
+dst=$!
+QT_QPA_PLATFORM=wayland timeout 12 build/drop/qt-source &
+src=$!
+sleep 1
+timeout 4 build/drop/pointer
+wait "$src"
+unset src
+wait "$dst"
+unset dst
+SESSION

@@ -1,0 +1,121 @@
+namespace gallery.tests
+
+test "speech asks once and ignores callbacks after cancellation or retry" {
+    let s = plasma.Speech.new()
+    let f = ui.TextField { value: "Original" }
+    let first = s.ask(12) ?? 0
+    assert first > 0 && s.ask(13) is .None && s.phase() == .Asking
+    assert s.cancel() == .Some(first)
+    assert !s.permission(first,.Allow)
+    let second = s.ask(14) ?? 0
+    assert second > first && s.permission(second,.Deny)
+    assert s.phase() == .Denied && s.wakeup() is .Idle
+    assert !s.commit(second,"No",mut f)
+    let third = s.ask(15) ?? 0
+    assert s.permission(third,.Unavailable) && s.phase() == .Unavailable
+    let live = s.ask(16) ?? 0
+    assert s.permission(live,.Allow) && !s.permission(live,.Deny)
+    assert !s.partial(first,"Stale",0.2)
+    assert s.partial(live,"Current",0.3) && s.partial(live,"New",1.1)
+    assert s.partial_text() == "New" && f.value == "Original"
+    assert s.pause(live) && !s.partial(live,"Paused",0.0)
+    assert s.pause(live) && s.finish(live)
+    assert s.cancel() == .Some(live) && !s.commit(live,"Late",mut f)
+    assert s.wakeup() is .Idle && s.partial_text().len == 0 && f.value == "Original"
+}
+
+test "one speech result replaces the selection as a single undo step" {
+    let s = plasma.Speech.new()
+    let f = ui.TextField { value: "one two three" }
+    f.select(4,7)
+    let id = s.ask(1) ?? 0
+    assert s.permission(id,.Allow) && s.finish(id)
+    assert s.commit(id,"new words",mut f)
+    assert !s.commit(id,"duplicate",mut f) && f.value == "one new words three"
+    let _ = f.apply_change(ui.FieldChange { operation: .Undo,selection: f.selection })
+    assert f.value == "one two three" && f.selected() == "two"
+    let next = s.ask(2) ?? 0
+    f.preedit("draft",0,5)
+    assert s.permission(next,.Allow) && !s.commit(next,"no",mut f)
+    assert s.phase() == .Failed && f.marked_line.len > 0
+}
+
+test "speech stops on loss, oversize input and deadline even when paused" {
+    let s = plasma.Speech.new()
+    let id = s.ask(1) ?? 0
+    assert s.permission(id,.Allow) && s.fail(id) && !s.fail(id)
+    assert s.phase() == .Failed && s.wakeup() is .Idle
+    let next = s.ask(2) ?? 0
+    let text = ""
+    for _ in 0..410u64 { text.push("0123456789") }
+    assert s.permission(next,.Allow) && !s.partial(next,text,0.2)
+    assert s.phase() == .Failed
+    let last = s.ask(3) ?? 0
+    assert s.permission(last,.Allow) && s.pause(last)
+    assert s.expire(120_000_000_002) is .None
+    assert s.expire(120_000_000_003) == .Some(last) && s.session() is .None
+}
+
+test "spoken sentences advance in order and cancellation stops output" {
+    let s = plasma.Speech.new()
+    assert s.read(0,0) is .None
+    let id = s.read(0,2) ?? 0
+    assert s.current_sentence() == .Some(0) && s.ask(1) is .None
+    assert !s.spoken(id,1) && s.spoken(id,0) && !s.spoken(id,0)
+    assert s.pause(id) && !s.spoken(id,1) && s.pause(id)
+    assert s.spoken(id,1) && s.phase() == .Done
+    let other = s.read(2,1) ?? 0
+    assert s.cancel() == .Some(other) && !s.spoken(other,0)
+    assert s.current_sentence() is .None && s.wakeup() is .Idle
+}
+
+test "the sample cancels on blur and page exit without changing the prompt" {
+    let s = gallery.State { page: 14,more: gallery.MoreDemo { active: true,page: .Speech } }
+    let w = ui.Scene.new<gallery.Msg>(820.0,486.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s,mut sh,ui.OutlineText {},gallery.draw)
+    for kind in [ui.engine.EV_BLUR,ui.EV_HIDDEN,ui.engine.EV_KEY] {
+        ui.dispatch_with(mut w,mut s,.More(.Speech(.Control(.Start))),gallery.draw,gallery.on)
+        ui.dispatch_with(mut w,mut s,.More(.Speech(.Answer(true))),gallery.draw,gallery.on)
+        let _ = w.step_with(s,mut sh,ui.OutlineText {},gallery.draw)
+        assert s.more.speech.speech.phase() == .Listening
+        let ev = ui.engine.HostEvent { kind,a: 27,b: 0,mods: 0,t_ns: 10 }
+        assert gallery.filter_layer(mut s,mut w,ev) == (kind == ui.engine.EV_KEY)
+        assert s.more.speech.speech.phase() == .Idle && s.more.speech.draft.value == ""
+    }
+    ui.dispatch_with(mut w,mut s,.More(.Speech(.Control(.Read))),gallery.draw,gallery.on)
+    ui.dispatch_with(mut w,mut s,.More(.Back),gallery.draw,gallery.on)
+    assert s.more.speech.speech.session() is .None
+}
+
+test "speech controls stay in bounds and redraw without allocation while listening" {
+    for mode in [plasma.ThemeMode.Dark,.Light,.HighContrast] {
+        for density in [plasma.Density.Regular,.Compact] {
+            let p = plasma.Theme { mode,density }.palette()
+            let speech = plasma.Speech.new()
+            let id = speech.ask(0) ?? 0
+            assert speech.permission(id,.Allow) && speech.partial(id,"Listening",0.4)
+            let w = ui.Scene.new<plasma.SpeechAction>(270.0,185.0)
+            let sh = ui.FakeShell {}
+            let before = 0u64
+            for i in 0..112u64 {
+                if i == 12 { before = std.perf.heap_allocs() }
+                w.invalidate()
+                let _ = w.step_with(speech,mut sh,ui.OutlineText {},{ s,mut v =>
+                    let rtl = plasma.direction_style(mut v,if density == .Compact { .RightToLeft } else { .LeftToRight })
+                    let root = v.open_col("root",ui.Box { w: .Fill,style: rtl })
+                    s.controls(mut v,"speech",270.0,p,{ action => action })
+                    v.end(move root)
+                })
+            }
+            assert std.perf.heap_allocs() == before
+            let row = ui.key("root").child("speech").child("actions")
+            for key in ["listen","pause","finish"] {
+                let button = plasma.button_id(row.child(key))
+                let r = w.rect_of(button) ?? ui.Rect.zero()
+                assert r.w > 0.0 && r.x >= 0.0 && r.right() <= 270.0
+                assert w.a11y.node(button) is .Some(n) && n.role is .Button
+            }
+        }
+    }
+}

@@ -149,7 +149,7 @@ fn menus_example(demo: MenusDemo, root: plasma.RootView, mut v: ui.View<Msg>, p:
         plasma.rule(mut v,"line",p)
         v.text("lists","CONTEXT MENU",label)
         v.describe_heading()
-        v.text("how","Right click a note, or press Shift+F10 on it.",hint)
+        v.text("how","Right click, hold, or press Menu or Shift+F10.",hint)
         v.col("notes",ui.Box { gap: p.tokens.space.mini }) { mut v =>
             let names = note_names()
             let row = v.style(ui.Style { bg: .Some(plasma.ink(p.surface)),hover_bg: .Some(plasma.ink(p.hover)),

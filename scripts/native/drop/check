@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Run under the shared Blood lock. Private X server and compositor only.
+set -euo pipefail
+cd "$(dirname "$0")/../../.."
+dir=scripts/native/drop
+out=build/drop
+"$dir/build"
+clang -Wall -Wextra -Werror "$dir/source.c" -lX11 -o "$out/source"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+env -i PLASMA_PRIVATE_DROP=1 PATH=/usr/bin:/bin LANG=C.UTF-8 HOME="$tmp" XDG_RUNTIME_DIR="$tmp" \
+    xvfb-run -a -s '-screen 0 960x720x24 -nolisten tcp' bash -eu <<'X11'
+timeout 15 build/drop/probe &
+pid=$!
+trap 'kill "$pid" 2>/dev/null || true; wait "$pid" || true' EXIT
+sleep 1.5
+if command -v import >/dev/null; then timeout 2 import -window "Drop target" build/drop/target.png || true; fi
+timeout 12 build/drop/source
+wait "$pid"
+trap - EXIT
+X11
+xml=scripts/native/ime/fake-input.xml
+wayland-scanner client-header "$xml" "$tmp/fake-input-client.h"
+wayland-scanner private-code "$xml" "$tmp/fake-input.c"
+clang -Wall -Wextra -Werror -I"$tmp" "$dir/pointer.c" "$tmp/fake-input.c" -lwayland-client -o "$out/pointer"
+clang++ -std=c++17 "$dir/source.cpp" $(pkg-config --libs --cflags Qt6Widgets) -o "$out/qt-source"
+"$dir/wayland"

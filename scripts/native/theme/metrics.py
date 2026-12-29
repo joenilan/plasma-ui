@@ -17,14 +17,16 @@ def fixture(h):
     output = h.out.parent/"text"
     output.mkdir(exist_ok=True)
     Atspi.init()
-    for mode, code in [("dark",1000),("light",1101)]:
+    for mode, code in [("dark",1000),("light",1101),("contrast",1200)]:
         h.path.parent.mkdir(parents=True,exist_ok=True)
         h.path.write_text(f"{code}\n")
         with h.launch(Path("build/native/text-fixture")):
             root = h.until(h.app,"registration")
             h.drain(.45)
-            for text in ["Launch 🚀","קיצורים · Shortcuts","Shortcuts"]:
-                label(h,root,text)
+            launch, mixed, latin = [label(h, root, text) for text in
+                                     ["Launch 🚀", "קיצורים · Shortcuts", "Shortcuts"]]
+            assert mixed.width > latin.width and mixed.y >= launch.y + launch.height
+            assert mixed.y + mixed.height <= latin.y and mixed.x + mixed.width <= 480
             h.grab((0,0,480,210)).save(output/f"fixture-{mode}.png")
         h.until(lambda: not h.app(),"close")
     Atspi.exit()

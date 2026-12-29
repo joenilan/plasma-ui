@@ -1,8 +1,10 @@
 # Text and font metrics
 
+The [shared Linux layout](#shared-linux-layout) covers ordinary labels and fields in the staged gallery. The [prepared label](#prepared-labels) remains available for color textures and explicit line fitting. The original stock-host diagnosis follows.
+
 ## Reproduction
 
-**Measured with Blood 0.0.24 on Linux.** The [small fixture](../scripts/native/text/fixture.blood) declares three plain text labels in the default 20 pt face. The [native test](../scripts/native/theme/metrics.py) ran an independent AT-SPI client and captured [dark](screenshots/text/fixture-dark.png) and [light](screenshots/text/fixture-light.png) windows at 480 × 210, 96 dpi, 1× on private Xvfb. All three names reached the client intact.
+**Measured with Blood 0.0.24 on Linux.** The [small fixture](../scripts/native/text/fixture.blood) declares three plain text labels in the default 20 pt face. The [native test](../scripts/native/theme/metrics.py) ran an independent AT-SPI client and captured [dark](screenshots/text/stock-dark.png) and [light](screenshots/text/stock-light.png) windows at 480 × 210, 96 dpi, 1× on private Xvfb. All three names reached the client intact.
 
 The [probe](../scripts/native/text/probe.c) calls the pinned SDK's width function and the actual internal shaping function used by the Linux renderer. Both resolved Noto Sans for the primary **and** reserve face on this host. The results in logical points were the same at backing scales 1× and 2×.
 
@@ -107,3 +109,127 @@ Save the previous plain and accessible binaries before rebuilding. Under the sam
 The local working-tree consumer passed all 67 tests and its private offline demo. A separate `scripts/test-package HEAD --native` run verified the frozen Git dependency, compiled the gallery and checked running, stopped and idle states at the earlier commit `4e9fd11a471a`. That commit predates `plasma.typeset`. The optional package was built from this workspace. It has no verified Git pin yet.
 
 The stock Linux field still needs the [host fix](#host-boundary). Neither IME composition nor mixed-direction editing was repaired by the static-label API. No real display, physical GPU latency or automatic desktop font scaling claim follows from the private window tests.
+
+## Staged symbol fallback
+
+The first Blood 0.0.26 staging experiment tried an extra scalable symbol
+face. It drew the rocket but still lost Hebrew and reversed the English
+word. The [shared layout](#shared-linux-layout) replaces that experiment.
+The stock host and the Input Overlay checkout remain unchanged.
+
+## Shared Linux layout
+
+The [Linux staging scripts](../linux/desktop/host/README.md) run on a
+temporary Blood 0.0.26 copy. Run the gallery with `./run.sh` or
+`./run.sh --accessible`. Importing the pure Plasma package alone does
+not change a consumer's renderer. The host requires the PangoCairo
+development files and installed fonts covering the scripts in use.
+
+The [layout helper](../linux/desktop/host/text-layout.inc) uses the
+resolved family, weight and quarter-pixel size for measurement, drawing
+and editing. Basic Latin and Latin-1 stay on the original HarfBuzz path.
+For complex single lines, Pango orders runs and selects a font per run.
+[Glyph records](../linux/desktop/host/text-shape.inc) keep the logical
+UTF-8 cluster offset. The [rasterizer](../linux/desktop/host/text-raster.inc)
+uses that run's font and caches coverage in Blood's monochrome atlas.
+The prepared-label path remains appropriate for full-color emoji and
+paragraph wrapping. Fonts are supplied by the system.
+
+Each window keeps up to eight recent grapheme maps for lines up to
+4,096 bytes. The key includes the text, byte boundaries, size, face and
+scale. Font registration, scale changes and teardown release the maps.
+The staged probe repeated 1,000 reads at each scale, checked every
+returned coordinate, confirmed no cache replacement and rejected an
+invalid offset inside a Hebrew scalar.
+
+The [field path](../linux/desktop/host/field-geometry.inc) keeps a strong
+caret at each grapheme boundary and both visual edges of each selectable
+grapheme. The [scene path](../linux/desktop/host/scene-runs.inc) stores these
+edges with the frame's pointer routes. Preedit has a separate temporary
+map. Logical selection, revision, clipboard and accessibility offsets
+stay in text order. A selection across runs may paint more than one
+rectangle. The disposable package extends its internal glyph stops, so
+build its UI and authority packages from the same stage.
+
+**Measured on 2026-12-29.** One stock run and one staged run of the
+[Linux probe](../scripts/native/text/probe.c) at 20 pt. The earlier probe
+used 16 units per point for drawing. Blood uses 64. Both paths now use
+the same size. The seven missing Hebrew glyphs fell to zero at each
+scale. The visual Latin sequence changed from `stuctrohS` to `Shortcuts`.
+The probe checks each Hebrew cluster in visual order, a separate Latin
+control, missing glyphs and agreement within 0.01 pt.
+
+| Scale | Stock mixed, pt | Staged mixed, pt | Staged Launch with rocket, pt | Latin control, both, pt |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 189.438 | 165.001 | 98.483 | 89.672 |
+| 1.25 | 189.450 | 165.001 | 98.483 | 89.688 |
+| 2 | 189.438 | 165.000 | 98.482 | 89.672 |
+
+The [editable fixture](../scripts/native/text/field.blood) checks Latin
+and Hebrew hits, caret order, disjoint selection coverage, preedit
+underline, UTF-16 replacement range, IME position, combining accents and
+a joined emoji. **Measured** in a private Xvfb release process, 64 warm
+layout, paint, stop and hit checks made zero additional Blood heap
+allocations. This excludes native font lookup and rasterization on
+cache misses.
+
+Run the following from the project root under the shared build lock.
+Each step uses a private display when a window is needed.
+
+```sh
+scripts/native/text/probe
+scripts/native/text/probe --staged
+scripts/native/text/field
+scripts/native/build text-fixture
+scripts/native/theme/check --text-fixture
+scripts/native/build accessible
+PLASMA_ORCA=1 scripts/native/atspi/check dark
+scripts/native/atspi/check light
+scripts/native/theme/check --text
+```
+
+### Linux host cost
+
+**Measured** on private Linux Xvfb, Blood 0.0.26. In one run per theme,
+the [plain labels](screenshots/README.md#text-and-font-metrics) exposed
+165 × 28 window pixels for the mixed heading in dark, light and high
+contrast. The external AT-SPI client read the original logical name.
+The [field driver](../scripts/native/drive.c) pasted mixed text and used
+Shift+Right through a direction boundary. The [reader](../scripts/native/atspi/client.py)
+returned scalar offsets 1–4 and the caret at 4 in both dark and light.
+A pixel check measured two highlighted bands separated by 14 pixels
+in each theme. The first implementation passed direct field tests but
+drew a single band through intervening letters in the gallery. Testing
+the separate declared-field paint path exposed that regression.
+
+**Measured** in one release run of the [prepared-label bench](../scripts/native/typebench.blood)
+per density. After 20 warm-ups, 1,000 cached redraws averaged 54.802 µs
+Regular and 55.304 µs Compact. A further 100 line-limit changes per
+density averaged 357.222 µs and 319.857 µs respectively. Each timed loop
+recorded zero Blood heap allocations. These scene steps exclude native
+presentation. The separate Typography window checks recorded no
+presentations or failures in a three-second idle sample per theme.
+
+The working-tree Input Overlay on Blood 0.0.25 passed 67 tests and the
+private offline demo. It does not inherit the staged host. These checks
+exclude physical input devices, other font installations, platform IME
+candidate panels, Windows and macOS. Preedit was supplied to the editor
+through its public API.
+
+**Measured** against the local 152-capability Linux build with the
+earlier symbol fallback. One matched pair of three-second home-page
+idle samples on private Xvfb, using the plain release. The executable
+grew from 3,676,704 to 3,684,896 bytes. RSS was 236,196 and 236,156 KiB.
+Process CPU was 0.00642% and 0.00644% of one core. Both recorded zero
+presentations, zero failures and two poll timeouts. The accessible
+release grew from 3,746,400 to 3,758,688 bytes. **Inferred** from the
+sample size, the idle measurements cannot establish a performance trend.
+
+**Verification on 2026-12-29.** One gallery invocation aborted with a
+Blood SIGABRT before it reported any test results. All 667 tests passed
+with `BLOOD_JOBS=1` and all 667 passed again with normal parallelism
+and `BLOOD_NO_VERDICT_CACHE=1`. The abort was not reproduced and its
+cause is unknown. A separate staged run of the C text probe passed with
+Clang AddressSanitizer and UndefinedBehaviorSanitizer enabled. Leak
+detection was disabled. The workspace check and six lints passed with
+one existing argument-order advisory in `plasma/button.blood`.

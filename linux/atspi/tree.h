@@ -13,6 +13,9 @@ typedef struct {
     GPtrArray *children;  // borrowed, the node table owns each entry
     AtkStateSet *states;
     uint64_t id, parent_id, host;
+    Tree *tree;
+    bool pending;
+    double proposal;
     gchar *name;
     GHashTable *live;  // borrowed until retirement
     uint64_t described_by, label_for, labelled_by;
@@ -158,9 +161,47 @@ struct Tree {
     PlasmaNode *frame;
     uint64_t focus, host;
     bool active;
+    guint pending;
     const uint64_t *notes;  // borrowed for the duration of one update
 };
 
+
+// Called synchronously inside the UI thread's GLib pump. The existing
+// one-shot fd watch already woke the application for this D-Bus batch.
+static bool writable_value(PlasmaNode *n) {
+    AtkRole role = atk_object_get_role(ATK_OBJECT(n));
+    return n->tree && n->host && n->id && n->w > 0 && n->h > 0 &&
+        (role == ATK_ROLE_SLIDER || role == ATK_ROLE_SPIN_BUTTON) &&
+        atk_object_get_parent(ATK_OBJECT(n)) &&
+        atk_state_set_contains_state(n->states, ATK_STATE_ENABLED) &&
+        !atk_state_set_contains_state(n->states, ATK_STATE_READ_ONLY);
+}
+
+static void propose_value(AtkValue *obj, double value) {
+    PlasmaNode *n = (PlasmaNode *)obj;
+    if (!isfinite(value) || !writable_value(n)) return;
+    if (!n->pending) n->tree->pending++;
+    n->pending = true;
+    n->proposal = value;
+}
+
+static void cancel_value(PlasmaNode *n) {
+    if (n->pending) n->tree->pending--;
+    n->pending = false;
+}
+
+static inline uint64_t take_value(Tree *tree, double *value) {
+    if (!tree || !tree->pending) return 0;
+    for (guint i = 0; i < tree->order->len; i++) {
+        PlasmaNode *n = tree->order->pdata[i];
+        if (!n->pending) continue;
+        cancel_value(n);
+        if (!writable_value(n)) continue;
+        *value = n->proposal;
+        return n->id;
+    }
+    return 0;
+}
 
 static bool set_selection(Tree *a, uint64_t id, uint32_t anchor, uint32_t caret) {
     if (!a || !id || id != a->focus) return false;
@@ -195,6 +236,8 @@ static GType node_type(AtkRole role) {
 
 static PlasmaNode *create_typed_node(GType type, AtkRole role, const char *name) {
     PlasmaNode *node = g_object_new(type, NULL);
+    // The spin editor retains its Text interface and shares the slider queue.
+    if (type == plasma_spin_get_type()) ATK_VALUE_GET_IFACE(node)->set_value = propose_value;
     atk_object_initialize(ATK_OBJECT(node), NULL);
     atk_object_set_role(ATK_OBJECT(node), role);
     node->name = g_strdup(name);
@@ -361,6 +404,8 @@ static void set_active(Tree *a, bool active) {
 // A retained object must never keep readable text or actions after removal.
 // An ATK interface cannot be revoked in place if a key changes role.
 static void retire_node(Tree *a, PlasmaNode *node) {
+    cancel_value(node);
+    node->tree = NULL;
     node->host = 0;
     node->live = NULL;
     node->row = node->column = 0;
@@ -462,6 +507,10 @@ static bool update_tree(Tree *a, const UiA11yNode *nodes, uint64_t count,
             g_hash_table_insert(a->nodes, &node->id, node);
             if (slot != G_MAXUINT) g_ptr_array_insert(a->order, slot, node);
         }
+        if (node->parent_id != n->parent || n->flags & (UI_A11Y_FLAG_DISABLED | UI_A11Y_FLAG_READ_ONLY) ||
+            n->w <= 0 || n->h <= 0 || atk_object_get_role(ATK_OBJECT(node)) != node_role(n))
+            cancel_value(node);
+        node->tree = a;
         node->parent_id = n->parent;
         node->live = a->nodes;
         const bool was_alert = node->alert;
@@ -471,7 +520,7 @@ static bool update_tree(Tree *a, const UiA11yNode *nodes, uint64_t count,
         uint64_t related = ((uint64_t)n->set_size << 32) | n->pos_in_set;
         node->label_for = n->role == PLASMA_LABEL_FOR ? related : 0;
         node->panel_of = n->role == PLASMA_TAB_PANEL ? related : 0;
-        node->described_by = field ? related : (a->notes ? a->notes[i] : 0);
+        node->described_by = n->role == PLASMA_SLIDER_ROLE ? 0 : field ? related : (a->notes ? a->notes[i] : 0);
         const bool table = n->role == PLASMA_DAY || (n->role >= PLASMA_TABLE_CELL && n->role <= PLASMA_TABLE);
         const bool header = n->role == PLASMA_TABLE_HEADER;
         node->row = table && !header ? MIN(n->pos_in_set, (uint32_t)G_MAXINT) : 0;
@@ -501,6 +550,8 @@ static bool update_tree(Tree *a, const UiA11yNode *nodes, uint64_t count,
             if (n->role == PLASMA_NUMBER) spin_update((PlasmaSpin *)node, n);
             value = NULL;
         } else if (ATK_IS_VALUE(node)) {
+            ((PlasmaSlider *)node)->increment = n->role == PLASMA_SLIDER_ROLE && a->notes ?
+                slider_number((uint32_t)a->notes[i]) : 0;
             slider_update((PlasmaSlider *)node, n, g_steal_pointer(&value));
         } else {
             describe(a, node, mixed ? "" : value);

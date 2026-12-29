@@ -2,7 +2,15 @@
 
 `TitleBar` draws a window title, window buttons and a drag area. Open **Slider & Toggle → More → Title Bar**, or read the [demo](../../examples/gallery/title_bar.blood).
 
-**Keep the system title bar for now.** Blood 0.0.25 has no public call to move, minimize or maximize a window. The bar reports what was asked for and your application decides what to do. The gallery simulates it.
+The gallery uses a simulated window so its Close button stays inside the example. The [native fixture](../../scripts/native/window/main.blood) uses a real surface. Keep the system title bar when the host cannot supply window controls.
+
+## Linux host
+
+Provide `plasma.desktop.WindowHost` in the application. Read `window_state(window)` on the UI thread and copy its capability flags, active, maximized and fullscreen state into the bar. If decorations are supported, request `set_decorated(window,false)`. Keep `native: true` until the reported state says undecorated. The X11 flag reflects the Motif hint. A window manager can ignore it.
+
+Dispatch Move to `begin_move` while the original button is still down. The host injects a release when the compositor takes over the pointer. Map the other requests to `minimize`, `maximize`, `restore` and `system_menu`. Wayland requires a current input serial for move and menu. Each call returns Queued, Unavailable or Failed. Confirm changes from the next state snapshot. The application decides whether to close.
+
+The [staging scripts](../../linux/desktop/host/README.md) install the host entry points only in a temporary Linux SDK. A stock host and a bare X server report unavailable capabilities.
 
 ## In a view
 

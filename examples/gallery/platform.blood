@@ -1,0 +1,126 @@
+namespace gallery
+
+@derive(Copy, Eq)
+pub enum PlatformEvent { Zoom, Hide, Protect }
+
+@derive(Copy)
+pub struct PlatformDemo {
+    services: plasma.Platform = plasma.Platform {}
+    loaded: bool = false
+    zoom: f32 = 1.0
+    pending: Option<PlatformEvent> = .None
+    failed: bool = false
+    protect: bool = false
+}
+
+fn PlatformDemo.handle(mut d: PlatformDemo, e: PlatformEvent) {
+    if !d.loaded || (e == .Zoom && d.services.scale != .Available) { return }
+    if e == .Protect { d.protect = !d.protect; return }
+    d.pending = .Some(e)
+}
+
+priv fn platform_row<Msg>(mut v: ui.View<Msg>, key: str, label: str, status: str, p: plasma.Palette) {
+    v.row(key,ui.Box { w: .Fill,align: .Center }) { mut v =>
+        plasma.typography(mut v,"label",label,.Body,p)
+        v.spacer("space",.Fill,.Fixed(1.0))
+        plasma.typography(mut v,"status",status,.Caption,p)
+    }
+}
+
+fn PlatformDemo.draw<Msg>(d: PlatformDemo, mut v: ui.View<Msg>, width: f32, p: plasma.Palette,
+    send: |PlatformEvent| -> Msg) {
+    let box = v.open_col("platform",ui.Box { w: .Fixed(width),gap: p.metrics().gap })
+    plasma.typography(mut v,"title","Window services",.Heading,p)
+    platform_row(mut v,"menu","Menu bar","In window",p)
+    platform_row(mut v,"keys","Global shortcuts",if d.services.hotkeys == .Available { "Available" } else { "Unavailable" },p)
+    platform_row(mut v,"display","Display bounds",if d.services.display == .Available { "Available" } else { "Unavailable" },p)
+    platform_row(mut v,"scale","UI scale",if d.services.scale != .Available { "Unavailable" }
+        else if d.zoom == 1.0 { "100%" } else if d.zoom == 1.25 { "125%" } else { "Custom" },p)
+    let tools = v.open_row("tools",ui.Box { gap: p.metrics().gap })
+    plasma.Button { disabled: d.services.scale != .Available,focus: .Strong }.render(mut v,"zoom",
+        if d.zoom == 1.0 { "Set 125%" } else { "Set 100%" },p,send(.Zoom))
+    plasma.Button { disabled: !d.loaded,focus: .Strong }.render(mut v,"hide","Hide for 2 s",p,send(.Hide))
+    v.end(move tools)
+    plasma.setting(mut v,"protect","Refuse next close",d.protect,p,send(.Protect))
+    if d.failed { plasma.typography(mut v,"error","Window request failed",.Body,p) }
+    v.end(move box)
+}
+
+/// Keep the return deadline outside the page so Reset or a page change
+/// cannot strand a hidden window. Only a user-requested hide arms it.
+@derive(Copy)
+pub struct PlatformSession {
+    life: plasma.WindowLife = plasma.WindowLife.new()
+    return_at: u64 = 0
+}
+
+pub fn PlatformSession.wakeup(d: PlatformSession) -> ui.Wakeup {
+    if d.return_at == 0 { .Idle } else { .At { deadline_ns: d.return_at } }
+}
+
+pub fn PlatformSession.prepare(mut session: PlatformSession, mut s: State, mut window: ui.Window,
+    mut schedule: plasma.WindowSchedule, now: u64) needs { ui.WindowHost } {
+    if session.return_at != 0 && now >= session.return_at {
+        session.return_at = 0
+        window.set_visible(true)
+        session.life.show(true)
+    }
+    if s.page == SLIDER && s.more.active && s.more.page == .Platform {
+        if !s.more.platform.loaded {
+            s.more.platform.services = plasma.Platform.read(window)
+            s.more.platform.loaded = true
+            schedule.invalidate()
+        }
+        if s.more.platform.pending is .Some(event) {
+            s.more.platform.pending = .None
+            s.more.platform.failed = false
+            if event == .Zoom {
+                let target = if window.ui_scale() == 1.0 { 1250u64 } else { 1000u64 }
+                s.more.platform.failed = s.more.platform.services.set_scale(mut window,target) != .Applied
+            } else {
+                window.set_visible(false)
+                session.life.show(false)
+                session.return_at = now.saturating_add(2_000_000_000u64)
+            }
+            schedule.invalidate()
+        }
+        let zoom = window.ui_scale()
+        schedule.invalidate(s.more.platform.zoom != zoom)
+        s.more.platform.zoom = zoom
+    } else { s.more.platform.pending = .None }
+    schedule.set_visible(session.life.visible)
+    if !session.life.visible { return }
+    let scale = window.ui_scale()
+    if session.life.metrics(scale,.None) || s.ui_scale != session.life.scale {
+        s.ui_scale = session.life.scale
+        let _ = window.set_min_size(480.0,470.0)
+        s.artwork.prepared = false
+        schedule.invalidate()
+    }
+    schedule.invalidate(session.life.take_refresh())
+}
+
+fn State.shows_platform(s: State) -> bool { s.page == SLIDER && s.more.active && s.more.page == .Platform }
+
+/// A single-window close can be vetoed once. Never suppress application quit.
+pub fn PlatformSession.filter(mut session: PlatformSession, mut s: State, mut scene: ui.Scene<Msg>,
+    mut window: ui.Window, ev: ui.engine.HostEvent) -> bool needs { ui.WindowHost } {
+    session.life.observe(ev.kind)
+    if ev.kind == ui.EV_REOPEN {
+        session.return_at = 0
+        window.set_visible(true)
+    }
+    if session.life.pending_close {
+        if s.shows_platform() && s.more.platform.protect && (ev.mods & ui.QUIT_APP) == 0 {
+            session.life.decide(.Refuse)
+            s.more.platform.protect = false
+            scene.invalidate()
+            return true
+        }
+        session.life.decide(.Accept)
+    }
+    if ev.kind == ui.engine.EV_RESIZE || ev.kind == ui.EV_REOPEN {
+        let _ = session.life.metrics(window.ui_scale(),window.window_display())
+    }
+    false
+}

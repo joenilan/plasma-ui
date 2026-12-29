@@ -4,35 +4,25 @@
 
 <!-- summary -->
 
-**Measured on 2026-12-29** · **30 of 36 milestones complete** · **146 of 153 capabilities verified** · 6 partial · 1 missing
-
-**In progress** · [6.4 Desktop workspaces](PARITY.md#64-desktop-workspaces) · 1 of 5 checks complete for Platform integration
-
-**Up next** · Speech
-
-**[On hold](#on-hold)** · Drag and drop, Context Menu, Title Bar, Slider, Text and font metrics
+**Measured on 2026-12-29** · **36 of 36 milestones complete** · **153 of 153 capabilities verified** · 0 partial · 0 missing
 
 <!-- /summary -->
 
-## Now · Platform integration
+## Now · None
 
-**Goal** · An application can use the platform services Blood offers through one small, documented interface.
+All audited capabilities have passed the local framework checks. This milestone covers the staged Linux host. Windows and macOS remain unverified for these changes. Release approval is separate.
 
-- [x] Run one optional Linux host beside the plain package. [Guide](semantics.md#linux-package-verification).
-- [ ] List what Blood 0.0.26 offers for native menus, window lifecycle, scale changes and platform services on each platform.
-- [ ] Handle a scale change and a window that closes, hides and returns, with tests.
-- [ ] Offer the native services that Blood exposes and record the ones it does not.
-- [ ] Check in private windows, measure costs and verify the Input Overlay consumer.
+## Completed · Text and font metrics
 
-**What follows** · Speech has not started.
+- [x] Verify [prepared labels, grapheme boundaries and reader bounds](text.md#private-gallery-checks).
+- [x] Compare [stock and staged hosts](text.md#shared-linux-layout) at three scales.
+- [x] Use the same font choices and visual order for [drawing, measurement and field stops](../linux/desktop/host/text-layout.inc).
+- [x] Verify [disjoint selection, preedit and pointer hits](../scripts/native/text/field.blood), including combining accents and joined emoji. Check [actual gallery highlights](screenshots/README.md#text-and-font-metrics).
+- [x] Verify [theme, scale, performance and consumer compatibility](text.md#linux-host-cost).
 
 ## On hold
 
-- **Drag and drop** · Moves between lists [passed](desktop-checks.md) by pointer and keyboard. Blood 0.0.26 has [no working file drop](components/item-transfer.md#limits). Resume when a release delivers files from other applications to a window.
-- **Context Menu** · A right press and Shift+F10 [passed](semantics.md#menus). The Blood 0.0.26 Linux host drops the Menu key before an application sees it, and its Linux, macOS and Windows hosts report no touch. Resume when a release delivers the Menu key or touch presses.
-- **Title Bar** · The bar, its requests and the system fallback [passed](desktop-checks.md). Resume when Blood has public calls to [move, minimize and maximize a window](components/title-bar.md).
-- **Slider** · The two-thumb interval passed. Blood has [no way to deliver a value set by assistive technology](range-slider.md#accessibility-and-limits). Resume when the SDK or the local bridge can send a numeric value to the application.
-- **Text and font metrics** · The [static-label checks](text.md#private-gallery-checks) passed. Blood still renders plain fields through [one guessed direction and one fallback](text.md#host-boundary). Resume when the host exposes a shared shaping path or a pinned SDK fixes it. Recheck the [editable rocket](semantics.md#unicode-field-access), mixed text, grapheme movement, selection, composition, reader offsets and scaling before promotion.
+No other capability is on hold.
 
 The [versioned package](consumer.md#verified-git-dependency) predates the local mixer controls and drag sessions. Input Overlay keeps its existing snapshot until a separate migration.
 
@@ -64,6 +54,10 @@ Newest first. Each entry records the work verified at that point. Completing or 
 
 | Date | What changed | Evidence |
 | --- | --- | --- |
+| 2026-12-29 | Text and font metrics closed 1.4. Measured on the staged Linux host, 152 HAVE / 1 PARTIAL / 0 MISSING became 153 / 0 / 0 and 35 of 36 milestones became 36 of 36. The matching mixed line went from seven missing Hebrew glyphs and reversed English to zero missing and correct visual order at all three scales. The separate gallery selection path now paints disjoint ranges. | [Native checks](text.md#shared-linux-layout) · [Measurements](text.md#linux-host-cost) · [Captures](screenshots/README.md#text-and-font-metrics) |
+| 2026-12-29 | Text stays partial in 1.4. The optional Linux symbol fallback eliminated the missing rocket at three scales. Seven Hebrew glyphs are still absent and the English word is reversed in a mixed field sample. | [Matched probes](text.md#staged-symbol-fallback) |
+| 2026-12-29 | Measured in the working tree, 146 HAVE / 6 PARTIAL / 1 MISSING became 152 / 1 / 0. Milestones rose from 30 to 35 of 36. Speech closed 7.3 with a scripted provider. Platform integration and Title Bar closed 6.4. The stock Linux host still needs the optional desktop adapter for window actions. | [Services](platform.md) · [Speech](speech.md) · [Window checks and costs](desktop-integration.md) |
+| 2026-12-29 | Slider closed 4.4 with independent AT-SPI writes. Drag and drop closed 5.2 with external X11 and Wayland file offers. Context Menu closed 5.3 with Menu and touch hold on the staged host. | [Native exercises and limits](desktop-integration.md#evidence) · [Gallery captures](screenshots/README.md#desktop-and-speech) |
 | 2026-12-29 | Calendar passed in the working tree. The Linux bridge gives screen readers the month as a table with weekday headings and days that can be pressed. Six more languages have their own month and day names, first weekday, dates, numbers and plurals, compared with ICU 78. The audit moved from 145 HAVE / 7 PARTIAL / 1 MISSING to 146 / 6 / 1. All 648 gallery tests, private windows in three themes, Orca and Input Overlay passed. A redraw with the calendar open took 164,247–176,081 ns, against 157,188–173,325 ns before, with no allocations (three runs of 3,000, headless release build). An edit on the Languages page took 2–9% longer. The gallery grew by 40 KiB. Platform integration is next. | [Roles and checks](semantics.md#calendars), [formats](localization.md#format-boundaries), [captures](screenshots/README.md#localization) |
 | 2026-12-29 | Menu passed in the working tree. The Linux bridge now gives screen readers menus with menu, check and radio items. A menu can open from inside a dialog, where Escape closes the submenu, the menu and then the dialog. The audit moved from 144 HAVE / 8 PARTIAL / 1 MISSING to 145 / 7 / 1. Milestones stay at 29 of 36, because Context Menu still holds 5.3 open. It is now on hold, because Blood delivers neither the Menu key nor touch. All 646 gallery tests, private windows in three themes, Orca and Input Overlay passed. A redraw of the Menus page costs the same as before within noise, 86,936–94,272 ns against 83,094–99,565 ns (three runs of 3,000, headless release build). Calendar is next. | [Roles and checks](semantics.md#menus), [captures](screenshots/README.md#menus) |
 | 2026-12-29 | Keyboard focus in Data Grid no longer draws a white box around every row. The ring sits inside the current cell, and Table and `data_table` gained the same ring. All 642 gallery tests, private windows in three themes, Orca and Input Overlay passed. A Data Table redraw took 101,257–104,206 ns, against 107,346–114,432 ns before in the same session, with no allocations (three runs of 1,200, headless release build). The difference is within the noise between sessions. Menu is still next. | [Focus tests](../examples/gallery/focus_ring_tests.blood), [captures](screenshots/README.md#data-table) |
@@ -258,13 +252,13 @@ Each link opens the exact acceptance criteria in the audit. Verified counts incl
 
 | Phase | Milestones done | Verified | Partial | Missing |
 |---|---:|---:|---:|---:|
-| [1. Focus, theme and host contracts](PARITY.md#1-focus-theme-and-host-contracts) | 5/6 | 15/16 | 1 | 0 |
+| [1. Focus, theme and host contracts](PARITY.md#1-focus-theme-and-host-contracts) | 6/6 | 16/16 | 0 | 0 |
 | [2. Layers, placement and feedback](PARITY.md#2-layers-placement-and-feedback) | 5/5 | 16/16 | 0 | 0 |
 | [3. Visual and interaction building blocks](PARITY.md#3-visual-and-interaction-building-blocks) | 6/6 | 30/30 | 0 | 0 |
-| [4. Editing and forms](PARITY.md#4-editing-and-forms) | 3/4 | 16/17 | 1 | 0 |
-| [5. Collections and navigation](PARITY.md#5-collections-and-navigation) | 2/4 | 20/22 | 2 | 0 |
-| [6. Composite workflows and desktop layout](PARITY.md#6-composite-workflows-and-desktop-layout) | 3/4 | 16/18 | 2 | 0 |
-| [7. Content, media and communication](PARITY.md#7-content-media-and-communication) | 2/3 | 13/14 | 0 | 1 |
+| [4. Editing and forms](PARITY.md#4-editing-and-forms) | 4/4 | 17/17 | 0 | 0 |
+| [5. Collections and navigation](PARITY.md#5-collections-and-navigation) | 4/4 | 22/22 | 0 | 0 |
+| [6. Composite workflows and desktop layout](PARITY.md#6-composite-workflows-and-desktop-layout) | 4/4 | 18/18 | 0 | 0 |
+| [7. Content, media and communication](PARITY.md#7-content-media-and-communication) | 3/3 | 14/14 | 0 | 0 |
 | [8. Specialized compositions](PARITY.md#8-specialized-compositions) | 4/4 | 20/20 | 0 | 0 |
 
 | Milestone | Status | Verified | Next capability |
@@ -272,7 +266,7 @@ Each link opens the exact acceptance criteria in the audit. Verified counts incl
 | [1.1 Focus and keyboard](PARITY.md#11-focus-and-keyboard) | Complete | 3/3 | — |
 | [1.2 Accessible controls and screen readers](PARITY.md#12-accessible-controls-and-screen-readers) | Complete | 2/2 | — |
 | [1.3 Themes and density](PARITY.md#13-themes-and-density) | Complete | 3/3 | — |
-| [1.4 Languages, text and motion](PARITY.md#14-languages-text-and-motion) | On hold | 3/4 | — |
+| [1.4 Languages, text and motion](PARITY.md#14-languages-text-and-motion) | Complete | 4/4 | — |
 | [1.5 Responsive layout and performance](PARITY.md#15-responsive-layout-and-performance) | Complete | 3/3 | — |
 | [1.6 Versioned package](PARITY.md#16-versioned-package) | Complete | 1/1 | — |
 | [2.1 Layer ownership and dismissal](PARITY.md#21-layer-ownership-and-dismissal) | Complete | 5/5 | — |
@@ -289,18 +283,18 @@ Each link opens the exact acceptance criteria in the audit. Verified counts incl
 | [4.1 Labeled inputs](PARITY.md#41-labeled-inputs) | Complete | 5/5 | — |
 | [4.2 Specialized inputs and forms](PARITY.md#42-specialized-inputs-and-forms) | Complete | 4/4 | — |
 | [4.3 Editing, IME and clipboard](PARITY.md#43-editing-ime-and-clipboard) | Complete | 5/5 | — |
-| [4.4 Value pickers](PARITY.md#44-value-pickers) | On hold | 2/3 | — |
+| [4.4 Value pickers](PARITY.md#44-value-pickers) | Complete | 3/3 | — |
 | [5.1 Scrolling and virtual lists](PARITY.md#51-scrolling-and-virtual-lists) | Complete | 6/6 | — |
-| [5.2 Collection interactions](PARITY.md#52-collection-interactions) | On hold | 4/5 | — |
-| [5.3 Menus](PARITY.md#53-menus) | On hold | 4/5 | — |
+| [5.2 Collection interactions](PARITY.md#52-collection-interactions) | Complete | 5/5 | — |
+| [5.3 Menus](PARITY.md#53-menus) | Complete | 5/5 | — |
 | [5.4 Navigation and wayfinding](PARITY.md#54-navigation-and-wayfinding) | Complete | 6/6 | — |
 | [6.1 Search and selection](PARITY.md#61-search-and-selection) | Complete | 4/4 | — |
 | [6.2 Date entry and settings](PARITY.md#62-date-entry-and-settings) | Complete | 5/5 | — |
 | [6.3 Tables and trees](PARITY.md#63-tables-and-trees) | Complete | 3/3 | — |
-| [6.4 Desktop workspaces](PARITY.md#64-desktop-workspaces) | **In progress** | 4/6 | Platform integration |
+| [6.4 Desktop workspaces](PARITY.md#64-desktop-workspaces) | Complete | 6/6 | — |
 | [7.1 Charts and galleries](PARITY.md#71-charts-and-galleries) | Complete | 3/3 | — |
 | [7.2 Editors and code](PARITY.md#72-editors-and-code) | Complete | 4/4 | — |
-| [7.3 Messages and media](PARITY.md#73-messages-and-media) | Planned | 6/7 | Speech |
+| [7.3 Messages and media](PARITY.md#73-messages-and-media) | Complete | 7/7 | — |
 | [8.1 Conversation workflows](PARITY.md#81-conversation-workflows) | Complete | 5/5 | — |
 | [8.2 Context and prompts](PARITY.md#82-context-and-prompts) | Complete | 5/5 | — |
 | [8.3 Agent activity and sources](PARITY.md#83-agent-activity-and-sources) | Complete | 5/5 | — |

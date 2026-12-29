@@ -1,0 +1,73 @@
+namespace gallery.tests
+
+test "close is a request, hidden windows refresh only once on return" {
+    let life = plasma.WindowLife.new()
+    life.observe(ui.engine.EV_FOCUS)
+    life.decide(.Accept)
+    assert life.visible && life.focused
+    life.observe(ui.engine.EV_QUIT)
+    assert life.pending_close && !life.closing
+    life.decide(.Refuse)
+    assert life.focused && life.visible && !life.pending_close
+    life.observe(ui.engine.EV_QUIT)
+    life.decide(.Hide)
+    life.observe(ui.engine.EV_FOCUS)
+    assert !life.focused && !life.visible && !life.closing
+    assert life.metrics(1.25,.None) && !life.take_refresh()
+    life.observe(ui.EV_REOPEN)
+    life.observe(ui.EV_REOPEN)
+    assert life.visible && life.take_refresh() && !life.take_refresh()
+    life.observe(ui.EV_HIDDEN)
+    assert !life.visible
+    life.observe(ui.engine.EV_QUIT)
+    life.decide(.Accept)
+    life.observe(ui.EV_REOPEN)
+    assert life.closing && !life.visible && !life.take_refresh()
+}
+
+test "display geometry and scale coalesce without allocations" {
+    let life = plasma.WindowLife.new()
+    let display = ui.DisplayMetrics.zero()
+    display.scale = 2.0
+    assert life.metrics(1.25,.Some(display))
+    assert !life.metrics(1.25,.Some(display))
+    display.visible = std.simd.f32x4.from_array([0.0,0.0,720.0,540.0])
+    assert life.metrics(1.25,.Some(display))
+    assert life.take_refresh() && !life.take_refresh()
+    for bad in [0.0f32,0.5,3.0,1000.0] { assert !life.metrics(bad,.None) }
+    assert life.scale == 1.25 && life.backing == 2.0
+    let before = std.perf.heap_allocs()
+    for _ in 0..100u64 { assert !life.metrics(1.25,.Some(display)) }
+    assert std.perf.heap_allocs() == before
+}
+
+priv fn platform_key(cmd: plasma.MenuCommand) -> Option<ui.KeyChord> {
+    if cmd.entry == 0 { .Some(ui.cmd("n")) } else { .None }
+}
+
+test "native menu snapshots preserve nesting and disabled ancestors" {
+    let demo = gallery.BarsDemo.new(ui.key("host"),ui.key("bar"))
+    let menu = demo.titles.native_menu(platform_key)
+    assert menu.item_count() == 7 && !menu.overflowed()
+    assert menu.is_enabled(1u32) && !menu.is_enabled(4u32)
+    assert menu.take(2u32) is .Some(c) && c.panel == 0 && c.entry == 2
+    assert menu.take(2u32) is .None
+    assert menu.take(5u32) is .Some(c) && c.panel == 2 && c.entry == 0
+}
+
+test "platform actions require a live host and ignore detached events" {
+    let s = gallery.State { page: 14,more: gallery.MoreDemo { active: true,page: .Platform } }
+    let w = ui.Scene.new<gallery.Msg>(820.0,486.0)
+    let shell = ui.FakeShell {}
+    let _ = w.step_with(s,mut shell,ui.OutlineText {},gallery.draw)
+    ui.dispatch_with(mut w,mut s,.More(.Platform(.Zoom)),gallery.draw,gallery.on)
+    assert s.more.platform.pending is .None
+    s.more.platform.loaded = true
+    s.more.platform.services.scale = .Available
+    ui.dispatch_with(mut w,mut s,.More(.Platform(.Zoom)),gallery.draw,gallery.on)
+    assert s.more.platform.pending is .Some(.Zoom)
+    s.more.platform.pending = .None
+    ui.dispatch_with(mut w,mut s,.More(.Back),gallery.draw,gallery.on)
+    ui.dispatch_with(mut w,mut s,.More(.Platform(.Hide)),gallery.draw,gallery.on)
+    assert s.more.platform.pending is .None
+}

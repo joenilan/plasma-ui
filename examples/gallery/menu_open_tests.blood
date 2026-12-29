@@ -1,0 +1,53 @@
+namespace gallery.tests
+
+priv fn menu_open_step(mut w: ui.Scene<gallery.Msg>, mut s: gallery.State) {
+    let sh = ui.FakeShell {}
+    for _ in 0..4u64 {
+        let _ = w.step_with(s,mut sh,ui.OutlineText {},gallery.draw)
+        gallery.settle_menus(mut s,mut w)
+    }
+}
+
+test "Menu opens below the focused note, ignores repeats and restores focus" {
+    let key = ui.engine.mac_key(0x110000)
+    assert key == (ui.KeyIn.Char { ch: 0x110000u32 })
+    for theme in [0u64,1u64] {
+        for compact in [false,true] {
+            let s = gallery.State { page: 1,theme,compact }
+            s.menus.active = true
+            let w = ui.Scene.new<gallery.Msg>(900.0,640.0)
+            menu_open_step(mut w,mut s)
+            let id = gallery.menu_opener(2,1)
+            w.input_with(mut s,.Focus(id),gallery.draw,gallery.on)
+            let ev = ui.Input.Key { key }
+            let meta = ui.engine.InputMeta { repeat: true }
+            let (drive,first) = ui.engine.InputDriver.begin_input_with_meta(mut w,ev,1,meta)
+            let pump = first
+            loop {
+                match move pump {
+                    .Done => break
+                    .Draw => { gallery.draw(s,mut w.draft); pump = drive.after_draw(mut w) }
+                    .On { msg } => {
+                        let sink = ui.dispatch_prepare(mut w)
+                        ui.dispatch_enqueue(mut w,gallery.on(mut s,move msg,move sink))
+                        ui.start_refresh_draft(mut w)
+                        pump = .Draw
+                    }
+                }
+            }
+            menu_open_step(mut w,mut s)
+            assert s.menus.state.current() is .None
+            w.input_with(mut s,.Key { key },gallery.draw,gallery.on)
+            menu_open_step(mut w,mut s)
+            let row = w.rect_of(id) ?? ui.Rect.zero()
+            let menu = gallery.gallery_menu(2,1,1.0)
+            let panel = w.rect_of(menu.panel()) ?? ui.Rect.zero()
+            let entries = gallery.menu_entries(s.menus,2)
+            assert panel.w > 0.0 && panel.y >= row.bottom()-1.5
+            assert w.focused() == menu.item_id(entries.view_of(),0)
+            w.input_with(mut s,.Key { key: .Escape },gallery.draw,gallery.on)
+            menu_open_step(mut w,mut s)
+            assert w.focused() == id && s.menus.state.current() is .None
+        }
+    }
+}

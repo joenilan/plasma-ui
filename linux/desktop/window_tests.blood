@@ -1,0 +1,17 @@
+namespace plasma.desktop
+
+test "headless windows have no native title services" {
+    provide { WindowHost } {
+        let w = ui.Window.headless(.Dark)
+        let p = ui.canvas.Pt.new(4.0,5.0)
+        let state = window_state(w)
+        assert !window_ready(w) && !state.movable && !state.menu && !state.decorations
+        assert !state.minimize && !state.maximize && !state.restore
+        assert begin_move(w,p) is .Unavailable
+        assert minimize(w) is .Unavailable
+        assert maximize(w) is .Unavailable
+        assert restore(w) is .Unavailable
+        assert system_menu(w,p) is .Unavailable
+        assert set_decorated(w,false) is .Unavailable
+    }
+}

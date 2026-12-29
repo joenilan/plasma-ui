@@ -143,6 +143,11 @@ pub fn State.feedback(s: State) -> (plasma.AnnouncementKind,str) {
     if s.inputs.active { return s.inputs.feedback() }
     if s.loading.active { return s.loading.feedback() }
     if s.notifications.active { return s.notifications.feedback() }
+    if s.shows_files() {
+        let kind = if s.more.files.files.refused { plasma.AnnouncementKind.Validation } else { plasma.AnnouncementKind.Status }
+        return (kind,s.more.files.files.notice.clone())
+    }
+    if s.shows_speech() { return (.Status,s.more.speech.speech.status()) }
     if s.more.active && s.more.page == .Status { return (.Status,s.more.status.feedback()) }
     if s.more.active && s.more.page == .Code { return (.Status,s.more.code.feedback()) }
     if s.more.active && s.more.page == .Chat { return (.Status,s.more.chat.feedback()) }

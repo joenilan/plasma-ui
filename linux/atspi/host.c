@@ -259,3 +259,8 @@ uint32_t plasma_atspi_announce(uint64_t host,const uint8_t *bytes,uint64_t len,u
     Slot *s = find_slot(host);
     return s && s->tree && announce(s->tree,bytes,len,polite != 0);
 }
+
+uint64_t plasma_atspi_take(uint64_t host, double *out, uint64_t count) {
+    Slot *s = find_slot(host);
+    return s && count ? take_value(s->tree, out) : 0;
+}

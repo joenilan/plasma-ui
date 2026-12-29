@@ -141,8 +141,7 @@ static void chord(const char *modifier, const char *name) {
 
 // Own CLIPBOARD only on the test display. Serve the actual X11 paste request
 // so the field, selection and change event travel through the native editor.
-static void paste_fixture(void) {
-    static const char sample[] = "Aé🚀e\u0301Z";
+static void paste_fixture(const char *sample) {
     Atom clip = XInternAtom(d, "CLIPBOARD", False);
     Atom utf8 = XInternAtom(d, "UTF8_STRING", False);
     Window owner = XCreateSimpleWindow(d, DefaultRootWindow(d), 0, 0, 1, 1, 0, 0, 0);
@@ -159,7 +158,7 @@ static void paste_fixture(void) {
     XSelectionRequestEvent *r = &req.xselectionrequest;
     assert(r->target == utf8 && r->selection == clip && r->property != None);
     XChangeProperty(d, r->requestor, r->property, utf8, 8, PropModeReplace,
-                    (const unsigned char *)sample, sizeof(sample)-1);
+                    (const unsigned char *)sample, (int)strlen(sample));
     XEvent reply = {.xselection = {
         .type = SelectionNotify, .requestor = r->requestor, .selection = clip,
         .target = utf8, .property = r->property, .time = r->time
@@ -222,7 +221,7 @@ static void accessible_steps(void) {
     checkpoint("corrected");
     chord("Control_L", "a");
     settle();
-    paste_fixture();
+    paste_fixture("Aé🚀e\u0301Z");
     checkpoint("unicode");
     key("Home");
     key("Right");
@@ -243,6 +242,14 @@ static void accessible_steps(void) {
     checkpoint("refocused");
     key("Right");
     checkpoint("unchanged");
+    chord("Control_L", "a");
+    settle();
+    paste_fixture("ab אבג cd");
+    checkpoint("bidi");
+    key("Home");
+    key("Right");
+    for (int i = 0; i < 3; ++i) chord("Shift_L", "Right");
+    checkpoint("split");
     click(68,283);
     checkpoint("status");
     click(775,20);

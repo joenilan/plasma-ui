@@ -208,3 +208,29 @@ flock --close "$lock" ./scripts/test-overlay
 **Inferred.** Clearing the meters saved about 5.0 ms of worker CPU per submission relative to the moving sample, or 6.6% in this run. This isolates the complete meter ink in that scene, including any changed overdraw. It cannot assign the difference to a particular shader. No library renderer change follows from that result.
 
 **Measured by LinX in the background comparison.** On that same software-rendered setup, painting only the exposed header, footer, margins and three gaps reduced summed llvmpipe CPU from 75.983 to 54.326 ms per submission. LinX reported 302 successful active frames per version and byte-identical fixed-reading Sway PNGs. **Inferred.** Skipping background paint behind the four opaque strips saved 28.5% of worker CPU in this scene. This was an application painting change. Plasma Level and Blood stayed unchanged.
+
+## Numeric requests
+
+The optional Linux bridge accepts AT-SPI Value writes for sliders and
+spin buttons. Pump and publish before draining `bridge.take_value()`.
+On the UI thread, validate the visible scene and route the proposal
+through `plasma.slider_value(scene,state,id,value,draw)`. Dispatch the
+returned message and invalidate the schedule before waiting again.
+See the [accessible loop](../examples/accessible/main.blood) and
+[gallery routing](../examples/gallery/main.blood).
+
+The bridge coalesces writes per live node. It discards nonfinite requests,
+disabled or read-only targets, invalid bounds and retired objects.
+Numeric proposals never change the accessibility snapshot directly.
+Only a subsequent publish of the application's accepted value changes
+the reader's value. The existing GLib wake handles delivery.
+
+The slider route uses a temporary input probe to recover the application's
+callback, including the thumb's gap constraint. This is a write-time
+cost. It uses an internal cancellation event with negative width to
+distinguish proposals from normal input. A real cancel never proposes a
+value. `splitter_value` maps an absolute size to a resize event.
+`NumberInput.value_change` proposes a formatted draft, still subject to
+application commit. The gallery routes workspace splitters and channel
+gain. Rating, dock dividers, grid resize handles, scrollbars and time
+fields have no added write route.

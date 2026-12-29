@@ -1,0 +1,170 @@
+namespace plasma
+
+/// The application owns audio, permission prompts and recognition. Keep one
+/// controller for the provider's lifetime, even while its view is unmounted.
+@derive(Copy, Eq)
+pub enum SpeechPhase { Idle, Asking, Denied, Unavailable, Listening, Paused, Finishing, Speaking, Done, Failed }
+
+@derive(Copy, Eq)
+pub enum SpeechPermission { Allow, Deny, Unavailable }
+
+@derive(Copy, Eq)
+pub enum SpeechAction { Start, Pause, Finish, Cancel, Read }
+
+pub struct Speech {
+    priv serial: u64 = 0
+    priv state: SpeechPhase = .Idle
+    priv until: u64 = 0
+    priv output: bool = false
+    priv preview: str = ""
+    priv amplitude: f32 = 0.0
+    priv sentence: u64 = 0
+    priv count: u64 = 0
+}
+
+pub fn Speech.new() -> Speech { Speech {} }
+
+pub fn Speech.phase(s: Speech) -> SpeechPhase { s.state }
+pub fn Speech.partial_text(s: Speech) -> view str from { s } { s.preview }
+pub fn Speech.current_sentence(s: Speech) -> Option<u64> {
+    if s.output { .Some(s.sentence) } else { .None }
+}
+pub fn Speech.session(s: Speech) -> Option<u64> {
+    if s.until == 0 { .None } else { .Some(s.serial) }
+}
+
+priv fn Speech.end(mut s: Speech, state: SpeechPhase) {
+    s = Speech { serial: s.serial,state }
+}
+
+/// Stop the provider identified by the returned token, including a pending
+/// permission request. Its callbacks can no longer edit the document.
+pub fn Speech.cancel(mut s: Speech) -> Option<u64> {
+    let old = s.session()
+    s.end(.Idle)
+    old
+}
+
+priv fn Speech.start(mut s: Speech, now_ns: u64, count: u64) -> Option<u64> {
+    if s.until != 0 || s.serial == std.u64.MAX || now_ns == std.u64.MAX { return .None }
+    s = Speech { serial: s.serial+1,until: now_ns.saturating_add(120_000_000_000u64),
+        state: if count == 0 { .Asking } else { .Speaking },output: count > 0,count }
+    .Some(s.serial)
+}
+
+/// Call only from a user action. Cancel existing output before asking.
+pub fn Speech.ask(mut s: Speech, now_ns: u64) -> Option<u64> { s.start(now_ns,0) }
+
+/// Sentence text and boundaries belong to the application's immutable queue.
+pub fn Speech.read(mut s: Speech, now_ns: u64, count: u64) -> Option<u64> {
+    if count == 0 || count > 1024 { return .None }
+    s.start(now_ns,count)
+}
+
+pub fn Speech.spoken(mut s: Speech, id: u64, sentence: u64) -> bool {
+    if s.serial != id || s.state != .Speaking || s.sentence != sentence { return false }
+    s.sentence += 1
+    if s.sentence == s.count { s.end(.Done) }
+    true
+}
+
+pub fn Speech.permission(mut s: Speech, id: u64, result: SpeechPermission) -> bool {
+    if s.serial != id || s.state != .Asking { return false }
+    match result {
+        .Allow => s.state = .Listening
+        .Deny => s.end(.Denied)
+        .Unavailable => s.end(.Unavailable)
+    }
+    true
+}
+
+pub fn Speech.pause(mut s: Speech, id: u64) -> bool {
+    if s.serial != id { return false }
+    if s.state == .Paused { s.state = if s.output { .Speaking } else { .Listening }; return true }
+    if !(s.state is .Speaking | .Listening) { return false }
+    s.state = .Paused
+    s.amplitude = 0.0
+    true
+}
+
+pub fn Speech.fail(mut s: Speech, id: u64) -> bool {
+    if s.serial != id || s.until == 0 { return false }
+    s.end(.Failed)
+    true
+}
+
+/// The controller never starts a timer. Join its one deadline into the host
+/// wait and expire it before draining provider callbacks.
+pub fn Speech.wakeup(s: Speech) -> ui.Wakeup {
+    if s.until == 0 { .Idle } else { .At { deadline_ns: s.until } }
+}
+
+pub fn Speech.expire(mut s: Speech, now_ns: u64) -> Option<u64> {
+    if s.until == 0 || now_ns < s.until { return .None }
+    s.end(.Failed)
+    .Some(s.serial)
+}
+
+pub fn Speech.partial(mut s: Speech, id: u64, text: str, level: f32) -> bool {
+    if s.serial != id || s.state != .Listening { return false }
+    if text.len > 4096 { s.end(.Failed); return false }
+    if s.preview != text { s.preview = text.clone() }
+    s.amplitude = if std.f32.is_finite(level) { ui.clamp01(level) } else { 0.0 }
+    true
+}
+
+pub fn Speech.finish(mut s: Speech, id: u64) -> bool {
+    if s.serial != id || s.output || !(s.state is .Listening | .Paused) { return false }
+    s.state = .Finishing
+    s.amplitude = 0.0
+    true
+}
+
+/// A final result is one edit at the current selection. Never replace an
+/// active input method composition or accept another final for this session.
+pub fn Speech.commit(mut s: Speech, id: u64, text: str, mut field: ui.TextField) -> bool {
+    if id != s.serial || !(s.state is .Listening | .Finishing) { return false }
+    if field.read_only || field.marked_line.len != 0 || text.len == 0 || text.len > 4096 {
+        s.end(.Failed)
+        return false
+    }
+    let changed = field.paste(text) is .Changed
+    s.end(.Done)
+    changed
+}
+
+pub fn Speech.status(s: Speech) -> str {
+    match s.state {
+        .Idle => "Ready"
+        .Asking => "Waiting for permission"
+        .Denied => "Permission denied. Retry to ask again."
+        .Unavailable => "Speech unavailable"
+        .Listening => "Listening"
+        .Paused => "Paused"
+        .Finishing => "Finishing"
+        .Speaking => "Reading aloud"
+        .Done => "Finished"
+        .Failed => "Speech stopped. Try again."
+    }
+}
+
+/// Stable primary control keeps focus through permission and completion.
+/// Only announce status transitions, never individual level samples.
+pub fn Speech.controls<Msg>(s: Speech, mut v: ui.View<Msg>, key: str, width: f32, p: Palette,
+    send: |SpeechAction| -> Msg) {
+    let wrap = v.open_col(key,ui.Box { w: .Fixed(width),gap: p.metrics().gap })
+    typography(mut v,"state",s.status(),.Body,p)
+    level(mut v,"level",s.amplitude,LevelSpec { length: width },p)
+    let row = v.open_row("actions",ui.Box { gap: p.metrics().gap })
+    let active = s.until != 0
+    let retry = s.state is .Denied | .Failed | .Unavailable
+    let button = Button { focus: .Strong }
+    button.render(mut v,"listen",if active { "Cancel" } else if retry { "Retry" } else { "Dictate" },
+        p,send(if active { .Cancel } else { .Start }))
+    if s.state is .Listening | .Paused | .Speaking {
+        button.render(mut v,"pause",if s.state == .Paused { "Resume" } else { "Pause" },p,send(.Pause))
+        if !s.output { button.render(mut v,"finish","Finish",p,send(.Finish)) }
+    } else if !active { button.render(mut v,"read","Read aloud",p,send(.Read)) }
+    v.end(move row)
+    v.end(move wrap)
+}

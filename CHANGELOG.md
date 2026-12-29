@@ -54,9 +54,14 @@ This is a short record of changes that affect Blood applications. The [activity 
 - [`TextView`](docs/components/text-view.md) shows Markdown or HTML that people can select and copy.
 - [`CommandPages`](docs/components/command-pages.md) searches commands with late results and nested pages. `CommandPalette.announcement` lets a screen reader follow the highlighted command.
 - [`DataGrid`](docs/components/data-grid.md) shows thousands of rows, with sorting, resizable and hidden columns, row selection and copying.
-- [`TitleBar`](docs/components/title-bar.md) draws a title and window buttons. Blood 0.0.26 cannot move or resize the window from them yet.
+- [`TitleBar`](docs/components/title-bar.md) draws a title and window buttons. The staged Linux host can move, minimize, maximize and restore an application window.
+- [Platform services](docs/platform.md) cover scale, visibility, close handling, menu export and optional desktop notifications.
+- [Speech](docs/speech.md) manages application-owned dictation and readback, including permission, cancellation and timeout.
+- The [Linux host](docs/desktop-integration.md) supports external file drops, Menu and touch hold. The accessibility bridge accepts numeric requests from readers.
 
 ### Fixed
+
+- The optional [Linux text host](docs/text.md#shared-linux-layout) resolves missing glyphs and lays out mixed-direction labels and editable fields in visual order.
 
 - With the Linux bridge, tables report their size, rows, cells and column headers, and Orca speaks every move between similar rows.
 - Focusing a tall text no longer scrolls the buttons above it out of view.
