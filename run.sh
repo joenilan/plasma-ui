@@ -10,6 +10,18 @@ if [[ ${1:-} == --rebuild ]]; then
 else
     force=0
 fi
+desktop=0
+launcher=main
+if [[ ${1:-} == --panes ]]; then
+    out="$PWD/build/panes-gallery"
+    launcher=panes
+    desktop=1
+    shift
+elif [[ ${1:-} == --desktop ]]; then
+    out="$PWD/build/desktop-gallery"
+    desktop=1
+    shift
+fi
 launch() {
     if [[ ${1:-} != --headless-* && -z ${DISPLAY:-} && -z ${WAYLAND_DISPLAY:-} ]]; then
         echo "Plasma UI needs a desktop session. DISPLAY and WAYLAND_DISPLAY are both unset." >&2
@@ -45,18 +57,26 @@ fi
 # wrapper also discovers PangoCairo headers for the typeset package.
 export BLOOD_CC="${BLOOD_CC:-$PWD/scripts/wgpu-cc}"
 if [[ -x $out && $force == 0 && ${1:-} != --test && ${1:-} != --build && $out -nt run.sh && $out -nt scripts/blood-env && $out -nt package.lock && $out -nt scripts/wgpu-cc &&
-      -z $(find examples/gallery examples/launcher plasma linux/typeset linux/desktop workspace.blood \( -name '*.blood' -o -name '*.c' -o -name '*.inc' -o -name '*.py' \) -newer "$out" -print -quit) ]]; then
+      -z $(find examples/gallery examples/launcher examples/desktop plasma linux/typeset linux/desktop linux/atspi examples/accessible workspace.blood \( -name '*.blood' -o -name '*.c' -o -name '*.inc' -o -name '*.h' -o -name '*.py' \) -newer "$out" -print -quit) ]]; then
     launch "$@"
 fi
 src=$(plasma_sdk)
 staging=$(mktemp -d)
 trap 'rm -r -- "$staging"' EXIT
-plasma_stage_gallery "$src" "$staging"
+entry=launcher
+if (( desktop )); then
+    entry=accessible
+    plasma_stage_gallery "$src" "$staging" accessible
+    cp "examples/desktop/$launcher.blood" "$staging/accessible/main.blood"
+    export PLASMA_TEST_CC="$BLOOD_CC" BLOOD_CC="$PWD/scripts/native/atspi/cc" PLASMA_UI_INCLUDE="$staging/pkg/ui"
+else
+    plasma_stage_gallery "$src" "$staging"
+fi
 if [[ ${1:-} == --test ]]; then
     (cd "$staging" && blood --db "$PWD/.blood" test gallery)
 else
     echo "Building Plasma UI with $(blood --version) ..." >&2
-    (cd "$staging" && blood --db "$PWD/.blood" build launcher.main -o "$out")
+    (cd "$staging" && blood --db "$PWD/.blood" build "$entry.main" -o "$out")
     rm -r -- "$staging"
     trap - EXIT
     if [[ ${1:-} != --build ]]; then launch "$@"; fi

@@ -1,0 +1,106 @@
+namespace plasma
+
+// Linux readers count the mounted children of a list. Identify this
+// virtual viewport separately so overscan is never announced as its size.
+priv const MARK_ACTION_VIEWPORT: u8 = 227u8
+
+/// Use the same keys and index lookup as VirtualList.sync. The children of
+/// each keyed row are ordinary controls with independent focus and actions.
+/// A wheel at either end passes to the outer viewport.
+@inline
+pub fn VirtualList.actions<Msg: std.Storable>(s: VirtualList, mut v: ui.View<Msg>, key: str, label: str,
+    rows: VirtualRows, spec: VirtualSpec, wheel: |f32| -> Msg,
+    item: |u64| -> VirtualItem, body: |mut ui.View<Msg>,u64| -> ()) {
+    if scroll_length(spec.viewport) == 0.0 { return }
+    let range = rows.range(s.offset,spec.viewport,spec.overscan)
+    let at = range.at
+    let style = v.style(ui.Style { clip_children: true })
+    let list = v.open_list(key,ui.Box { w: .Fill,h: .Fixed(spec.viewport),style },at)
+    mark_grid(mut v,MARK_ACTION_VIEWPORT,0)
+    v.describe(0u8,label)
+    for i in at.first..at.end {
+        let row = v.open_col_ix(item(i).key,ui.Box { w: .Fill,h: .Fixed((rows.top(i+1)-rows.top(i)).to_f32()),style })
+        body(mut v,i)
+        v.end(move row)
+    }
+    v.end(move list)
+    v.describe_pane_title(label)
+    let limit = rows.top(rows.len())-spec.viewport.to_f64()
+    v.on_input(|move e| match e.kind {
+        .Wheel { dy,.. } => if std.f32.is_finite(dy) && ((dy < 0.0 && range.offset > 0.0) ||
+            (dy > 0.0 && range.offset < limit)) { .Send(wheel(dy)) } else { .Pass }
+        _ => .Pass
+    })
+}
+
+/// Resolve a focus target after row edits. Never transfer an old action to
+/// the replacement row. If the old key vanished, use its next enabled sibling,
+/// or the previous one at the end. The caller chooses a new safe control.
+pub fn recover_row(count: u64, old_key: u64, position: u64,
+    item: |u64| -> VirtualItem, index: |u64| -> u64) -> Option<u64> {
+    let at = index(old_key)
+    if at < count {
+        let current = item(at)
+        if current.key == old_key && !current.disabled && !current.heading { return .Some(at) }
+    }
+    let next = std.num.min<u64>(position,count)
+    for i in next..count {
+        let candidate = item(i)
+        if !candidate.disabled && !candidate.heading { return .Some(i) }
+    }
+    while next > 0 {
+        next -= 1
+        let candidate = item(next)
+        if !candidate.disabled && !candidate.heading { return .Some(next) }
+    }
+    .None
+}
+
+/// Keep manual pause, transient hover and text selection independent.
+@derive(Copy)
+pub struct ReadingHold {
+    manual: bool = false
+    hover: bool = false
+    selecting: bool = false
+    away: bool = false
+}
+
+pub fn ReadingHold.following(h: ReadingHold) -> bool {
+    !h.manual && !h.hover && !h.selecting && !h.away
+}
+
+pub fn ReadingHold.latest(mut h: ReadingHold) {
+    h.manual = false
+    h.away = false
+}
+
+/// Store a child ID before its row leaves the materialized range. Only
+/// restore that exact child when it comes back and focus is still vacant.
+/// An intervening Tab or click anywhere else cancels the pending return.
+@derive(Copy)
+pub struct ActionFocus {
+    saved: ui.Id = ui.Id.none()
+}
+
+pub fn ActionFocus.settle<Msg>(mut f: ActionFocus,mut w: ui.Scene<Msg>,root: ui.Id) -> bool {
+    let current = w.focused()
+    if !current.is_none() && w.slab.v.decl.find(current) is .Some(ix) {
+        f.saved = if contains_focus(w,root,[],ix) { current } else { ui.Id.none() }
+        return false
+    }
+    if !f.saved.is_none() && w.slab.v.decl.find(f.saved) is .Some(ix) && contains_focus(w,root,[],ix) {
+        if w.eph.focus_to(f.saved) { w.invalidate(); return true }
+    }
+    false
+}
+
+/// After changing the data, sync the reading anchor, then call this only
+/// for a displaced keyboard target. Return the stable key so the caller can
+/// focus a safe child after layout. Empty and all-disabled lists return None.
+pub fn VirtualList.recover_action(mut s: VirtualList, rows: VirtualRows, viewport: f32,
+    old_key: u64, position: u64, item: |u64| -> VirtualItem, index: |u64| -> u64) -> Option<u64> {
+    let .Some(i) = recover_row(rows.len(),old_key,position,item,index) else { return .None }
+    let key = item(i).key
+    s.reveal(rows,viewport,key,item,index)
+    .Some(key)
+}

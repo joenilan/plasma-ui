@@ -1,0 +1,58 @@
+namespace gallery
+
+pub struct ChangedPath {
+    path: str
+    added: bool
+    selected: bool = false
+    diff: plasma.Diff
+}
+
+pub struct ChangeBrowser {
+    paths: Vec<ChangedPath> = []
+    current: u64 = 0
+}
+
+pub fn ChangeBrowser.refresh(mut b: ChangeBrowser,move next: Vec<ChangedPath>) {
+    let current = 0u64
+    for i in 0..next.len() {
+        next[i].selected = false
+        for j in 0..b.paths.len() {
+            if next[i].path != b.paths[j].path { continue }
+            if j == b.current { current = i }
+            if next[i].added == b.paths[j].added { next[i].selected = b.paths[j].selected }
+            break
+        }
+    }
+    b.current = current
+    b.paths = move next
+}
+
+fn ChangeBrowser.load(mut b: ChangeBrowser,more: bool) {
+    let next: Vec<ChangedPath> = []
+    if more { next.push(ChangedPath { path: "audio/room",added: true,diff: plasma.Diff.new("","Room tone") }) }
+    next.push(ChangedPath { path: "mix/main",added: false,diff: plasma.Diff.new("Level 4","Level 6") })
+    next.push(ChangedPath { path: "mix/cue",added: false,diff: plasma.Diff.new("Mic 1","Mic 2") })
+    next.push(ChangedPath { path: "audio/send",added: true,diff: plasma.Diff.new("","Return bus") })
+    b.refresh(move next)
+}
+
+fn change_paths(b: ChangeBrowser,mut v: ui.View<PaneStudioEvent>,p: plasma.Palette,width: f32,height: f32) {
+    for group in 0..2u64 {
+        let row = v.open_row_ix(group,ui.Box { w: .Fill,h: .Fixed(30.0),gap: 8.0,align: .Center })
+        let label = v.open_col("name",ui.Box { w: .Fixed(78.0) })
+        plasma.typography(mut v,"kind",if group == 0 { "Modified" } else { "Added" },.Caption,p)
+        v.end(move label)
+        for i in 0..b.paths.len() {
+            let path = b.paths[i]
+            if path.added != (group == 1) { continue }
+            let item = v.open_row_ix(i,ui.Box { w: .Hug,gap: 8.0,align: .Center })
+            plasma.Chip { label: path.path.clone(),selected: b.current == i,height: 28.0 }.render(mut v,"inspect",p,.Project(.Inspect(i)))
+            plasma.Button { size: .Small }.render_for(mut v,"toggle",if path.selected { "Remove" } else { "Include" },path.path,p,.Project(.Stage(i)))
+            v.end(move item)
+        }
+        v.end(move row)
+    }
+    if b.current < b.paths.len() {
+        b.paths[b.current].diff.render(mut v,"changes",width,height,p,|e| .Project(.Diff(e)))
+    }
+}

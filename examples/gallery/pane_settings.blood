@@ -1,0 +1,108 @@
+namespace gallery
+
+const SETTING_NAMES: [str;3] = ["Input device","Noise reduction","Color preview"]
+const SETTING_PATHS: [str;3] = ["Audio / Capture / Input device","Audio / Processing / Noise reduction","Workspace / Appearance / Color preview"]
+const SETTING_KEYS: [str;3] = ["microphone recording sound","gate microphone filter audio input device","accent theme palette contrast"]
+const SETTING_DEP: [u64;3] = [3,0,3]
+
+pub struct PaneSettings {
+    visible: bool = false
+    query: str = ""
+    results: [bool;3] = [true;3]
+    selected: u64 = 3
+    enabled: [bool;3] = [false;3]
+    draft: plasma.ThemeOverride = plasma.ThemeOverride {}
+}
+
+pub enum SettingsEvent { Show,Back,Search(str),Reveal(u64),Results,Toggle(u64),Preview(bool),Cancel }
+
+pub fn PaneSettings.unlocked(s: PaneSettings,i: u64) -> bool {
+    i < 3 && (SETTING_DEP[i] == 3 || s.enabled[SETTING_DEP[i]])
+}
+
+pub fn PaneSettings.update(mut s: PaneSettings,move e: SettingsEvent,mut cmds: ui.Cmds<PaneStudioEvent>) {
+    let root = ui.key("studio").child("settings")
+    if !s.visible && !(e is .Show) { return }
+    match move e {
+        .Show => { s.visible = true; cmds.focus(root.child("search")) }
+        .Back => { s.visible = false; s.selected = 3; s.draft = plasma.ThemeOverride {} }
+        .Search(text) => {
+            s.query = move text
+            let term = std.text.lower(s.query)
+            for i in 0..3u64 {
+                s.results[i] = term.len == 0 || std.text.contains(std.text.lower(SETTING_PATHS[i]),term) || std.text.contains(SETTING_KEYS[i],term)
+            }
+        }
+        .Reveal(i) => if i < 3 && s.results[i] {
+            s.selected = i
+            cmds.focus(root.child("context").child("return"))
+        }
+        .Results => if s.selected < 3 {
+            cmds.focus(root.index(s.selected).child("reveal"))
+            s.selected = 3
+            s.draft = plasma.ThemeOverride {}
+        }
+        .Toggle(i) => if i < 2 && s.unlocked(i) { s.enabled[i] = !s.enabled[i] }
+        .Preview(light) => if s.selected == 2 {
+            s.draft = plasma.ThemeOverride { mode: .Some(if light { .Light } else { .HighContrast }),accent: .Some(.Mint) }
+        }
+        .Cancel => { s.draft = plasma.ThemeOverride {}; cmds.focus(root.child("options").child("light")) }
+    }
+}
+
+pub fn PaneSettings.preview(s: PaneSettings,theme: plasma.Theme) -> plasma.Palette {
+    theme.scoped(s.draft).palette()
+}
+
+fn pane_settings(s: PaneSettings,mut v: ui.View<PaneStudioEvent>,p: plasma.Palette) {
+    let root = v.open_col("settings",ui.Box { w: .Fill,h: .Fill,gap: 14.0,pad: ui.Insets.all(16.0),
+        style: v.style(ui.Style { bg: .Some(plasma.ink(p.background)) }) })
+    v.key(.Escape,ui.Mods {},if s.selected == 3 { .Settings(.Back) } else { .Settings(.Results) })
+    let bar = v.open_row("bar",ui.Box { w: .Fill,gap: 8.0,align: .Center })
+    plasma.status_dot(mut v,"title","PREFERENCES",p.accent,p)
+    v.spacer("space",.Fill,.Fixed(1.0))
+    pane_chip(mut v,"back","Back",p,.Settings(.Back))
+    v.end(move bar)
+    if s.selected == 3 {
+        let style = plasma.field_style(mut v,p)
+        v.field("search","Search sections, keywords or dependencies",s.query,ui.FieldSpec { w: .Fill,h: .Fixed(34.0),style },{ move text => .Settings(.Search(move text)) })
+        let found = false
+        for i in 0..3u64 {
+            if !s.results[i] { continue }
+            found = true
+            let row = v.open_row_ix(i,ui.Box { w: .Fill,gap: 16.0,align: .Center })
+            pane_chip(mut v,"reveal",SETTING_NAMES[i],p,.Settings(.Reveal(i)))
+            plasma.typography(mut v,"path",SETTING_PATHS[i],.Body,p)
+            v.end(move row)
+        }
+        if !found { plasma.typography(mut v,"empty","No settings found",.Body,p) }
+    } else {
+        let context = v.open_row("context",ui.Box { w: .Fill,align: .Center,gap: 10.0 })
+        pane_chip(mut v,"return","Results",p,.Settings(.Results))
+        plasma.typography(mut v,"path",SETTING_PATHS[s.selected],.Body,p)
+        v.end(move context)
+        if s.selected < 2 {
+            for i in 0..2u64 {
+                let row = v.open_row_ix(i,ui.Box { w: .Fill,gap: 12.0,align: .Center })
+                plasma.status_dot(mut v,"label",SETTING_NAMES[i],if i == s.selected { p.accent } else { p.muted },p)
+                pane_chip(mut v,"toggle",if s.enabled[i] { "Disable" } else { "Enable" },p,.Settings(.Toggle(i)),!s.unlocked(i))
+                if !s.unlocked(i) { plasma.typography(mut v,"why","Requires input device",.Caption,p) }
+                v.end(move row)
+            }
+        } else {
+            let options = v.open_row("options",ui.Box { w: .Fill,gap: 10.0 })
+            pane_chip(mut v,"light","Preview light",p,.Settings(.Preview(true)))
+            pane_chip(mut v,"high","Preview contrast",p,.Settings(.Preview(false)))
+            pane_chip(mut v,"cancel","Cancel preview",p,.Settings(.Cancel))
+            v.end(move options)
+            let q = if s.draft.mode is .Some { s.preview(plasma.Theme {}) } else { p }
+            let preview = v.open_col("sample",ui.Box { w: .Fill,gap: 12.0,pad: ui.Insets.all(18.0),
+                style: v.style(ui.Style { bg: .Some(plasma.ink(q.surface)),radius: q.tokens.corners.row }) })
+            plasma.status_dot(mut v,"label",if s.draft.mode is .None { "Current theme" } else if s.draft.mode is .Some(.Light) { "Light preview" } else { "Contrast preview" },q.accent,q)
+            plasma.typography(mut v,"text","Studio microphone   /   Input 1",.Body,q)
+            plasma.typography(mut v,"help","This sample inherits its own palette.",.Caption,q)
+            v.end(move preview)
+        }
+    }
+    v.end(move root)
+}

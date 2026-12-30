@@ -1,0 +1,124 @@
+namespace plasma
+
+/// Scoped to a single layout. A close from an earlier window cannot consume
+/// the ticket for a later window showing the same panel.
+@derive(Copy, Eq)
+pub struct DockTicket { id: u64, priv revision: u64 }
+
+@derive(Copy)
+struct DockSlot {
+    ticket: DockTicket
+    before: u64 = 0
+    after: u64 = 0
+    neighbors: u64 = 0
+    index: u8 = 0
+    split: bool = false
+    leading: bool = false
+    cut: DockCut = DockCut {}
+}
+
+pub fn DockLayout.tab_count(d: DockLayout,group: u64) -> u64 {
+    if group < 16 { d.nodes[group].count } else { 0 }
+}
+
+pub fn DockLayout.tab_at(d: DockLayout,group: u64,index: u64) -> u64 {
+    if index < d.tab_count(group) { d.nodes[group].tabs[index] } else { 0 }
+}
+
+pub fn DockLayout.floating(d: DockLayout) -> Option<DockTicket> {
+    if d.away is .Some(slot) { .Some(slot.ticket) } else { .None }
+}
+
+// Catalog bits, never node indices. A split may be removed and its node
+// reused by another operation while the companion window is open.
+fn DockLayout.panel_mask(d: DockLayout,node: u64) -> u64 {
+    let n = d.nodes[node]
+    if n.a != 0 { return d.panel_mask(n.a) | d.panel_mask(n.b) }
+    let mask = 0u64
+    for j in 0..n.count { mask = mask | (1u64 << d.find(n.tabs[j])) }
+    mask
+}
+
+fn DockLayout.container(d: DockLayout,mask: u64) -> u64 {
+    let here = d.root
+    if mask == 0 { return d.current }
+    while d.nodes[here].a != 0 {
+        let a = d.nodes[here].a
+        let b = d.nodes[here].b
+        if (d.panel_mask(a) & mask) == mask { here = a }
+        else if (d.panel_mask(b) & mask) == mask { here = b }
+        else { break }
+    }
+    here
+}
+
+/// Reserve a return position for one native companion. The app owns window
+/// creation and must redock on open failure as well as on close.
+pub fn DockLayout.undock(mut d: DockLayout,id: u64) -> Option<DockTicket> {
+    let g = d.group_of(id)
+    if g == 0 || d.away is .Some || d.catalog[d.find(id)].locked { return .None }
+    let n = d.nodes[g]
+    let ticket = DockTicket { id,revision: d.serial+1 }
+    let slot = DockSlot { ticket }
+    if n.count > 1 {
+        for j in 0..n.count {
+            if n.tabs[j] != id { continue }
+            slot.index = j.to_u8()
+            if j > 0 { slot.before = n.tabs[j-1] }
+            if j+1 < n.count { slot.after = n.tabs[j+1] }
+        }
+        slot.neighbors = d.panel_mask(g)
+    } else if g != d.root {
+        for i in 1u64..16u64 {
+            let parent = d.nodes[i]
+            if parent.a != g && parent.b != g { continue }
+            slot.split = true
+            slot.leading = parent.a == g
+            slot.cut = d.cuts[i]
+            slot.neighbors = d.panel_mask(if slot.leading { parent.b } else { parent.a })
+            break
+        }
+    }
+    d.detach(g,id,false)
+    d.away = .Some(slot)
+    d.serial += 1
+    .Some(ticket)
+}
+
+/// Return by surviving neighbors. When the last tab in a split left, restore
+/// its side and weight around the smallest subtree containing its old siblings.
+/// If the entire destination closed, put the panel in the foreground group.
+pub fn DockLayout.redock(mut d: DockLayout,ticket: DockTicket) -> bool {
+    let .Some(slot) = d.away else { return false }
+    if slot.ticket != ticket || d.group_of(ticket.id) != 0 { return false }
+    let mask = slot.neighbors & d.panel_mask(d.root)
+    let group = d.container(mask)
+    let at = slot.index.to_u64()
+    if slot.split && mask != 0 {
+        let branch = 0u64
+        let leaf = 0u64
+        for i in 1u64..16u64 {
+            if d.nodes[i].count != 0 || d.nodes[i].a != 0 { continue }
+            if branch == 0 { branch = i } else { leaf = i; break }
+        }
+        if leaf == 0 { return false }
+        d.replace_node(group,branch)
+        d.nodes[branch] = DockNode { a: if slot.leading { leaf } else { group },b: if slot.leading { group } else { leaf } }
+        d.cuts[branch] = slot.cut
+        group = leaf
+    } else {
+        if d.nodes[group].a != 0 { group = d.current }
+        for id in [slot.after,slot.before] {
+            let g = d.group_of(id)
+            if g == 0 { continue }
+            group = g
+            for j in 0..d.nodes[g].count {
+                if d.nodes[g].tabs[j] == id { at = if id == slot.after { j } else { j+1 }; break }
+            }
+            break
+        }
+    }
+    d.insert_tab(group,ticket.id,std.num.min<u64>(at,d.tab_count(group)))
+    d.away = .None
+    true
+}

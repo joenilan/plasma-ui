@@ -28,3 +28,16 @@ the pinned SDK's source layout. `scripts/test-package REV --native` runs
 them from the fetched package, even when the local checkout is newer.
 A stock host can still link the weak window and drop entry points, which
 return unavailable. The gallery sample remains usable on a bare X server.
+
+The staged `70-tray.py` patch adds XEmbed docking to the XCB loop. The
+window owns its icon and pending activation. Manager loss removes the icon
+without quitting the window. A new manager requires a fresh request.
+Compact mode saves one geometry snapshot for restoration. Placement is
+best effort under a window manager. See the [private manager test](../../../scripts/native/panes.py)
+and [keyboard fallback](../../../docs/desktop-example.md#compact-window).
+
+The staged `80-preview.py` hook creates a single XEmbed socket for a
+cooperative guest. It follows a content rectangle, forwards focus changes
+and unmaps the guest while a dialog owns focus. The [offline VTE example](../../../docs/desktop-example.md#external-preview)
+requires GTK 3, VTE 2.91, Xlib and Python GI in the test environment.
+Embedding is X11-only. Always close the slot before closing the window.

@@ -1,0 +1,134 @@
+namespace gallery
+
+const INSIGHT_TIMES: [str;10] = ["12:00","12:01","12:02","12:03","12:04","12:05","12:06","12:07","12:08","12:09"]
+const DESK_COUNTS: [plasma.TimedCount;6] = [
+    plasma.TimedCount { time: 0,value: 4 },plasma.TimedCount { time: 2,value: 0 },
+    plasma.TimedCount { time: 4,value: 9 },plasma.TimedCount { time: 6,value: 3 },
+    plasma.TimedCount { time: 8,value: 7 },plasma.TimedCount { time: 9,value: 10 }
+]
+const GUEST_COUNTS: [plasma.TimedCount;5] = [
+    plasma.TimedCount { time: 0,value: 2 },plasma.TimedCount { time: 3,value: 6 },
+    plasma.TimedCount { time: 5,value: 1 },plasma.TimedCount { time: 6,value: 8 },
+    plasma.TimedCount { time: 8,value: 0 }
+]
+
+fn insight_at(points: [plasma.TimedCount], time: u64) -> Option<u64> {
+    for point in points { if point.time == time { return .Some(point.value) } }
+    .None
+}
+
+fn insight_row(name: str, points: [plasma.TimedCount]) -> [plasma.HeatCell;5] {
+    [plasma.HeatCell.prepare(name,INSIGHT_TIMES[0],insight_at(points,0),8),
+     plasma.HeatCell.prepare(name,INSIGHT_TIMES[2],insight_at(points,2),8),
+     plasma.HeatCell.prepare(name,INSIGHT_TIMES[4],insight_at(points,4),8),
+     plasma.HeatCell.prepare(name,INSIGHT_TIMES[6],insight_at(points,6),8),
+     plasma.HeatCell.prepare(name,INSIGHT_TIMES[8],insight_at(points,8),8)]
+}
+
+fn desk_cells() -> [plasma.HeatCell;5] { insight_row("Desk",DESK_COUNTS) }
+fn guest_cells() -> [plasma.HeatCell;5] { insight_row("Guest",GUEST_COUNTS) }
+
+pub struct PaneInsights {
+    visible: bool = false
+    available: u64 = 8
+    brush: plasma.TimeBrush = plasma.TimeBrush { first: 0,last: 8,cursor: 4 }
+    summary: str = ""
+    desk: str = ""
+    guest: str = ""
+    desk_heat: [plasma.HeatCell;5] = desk_cells()
+    guest_heat: [plasma.HeatCell;5] = guest_cells()
+}
+
+@derive(Copy)
+pub enum InsightsEvent { Show,Back,Range(u64,u64),Recent,Reset,Append,Pick(u64),Cell(u64,u64) }
+
+pub fn insights_root() -> ui.Id { ui.key("studio").child("insights") }
+
+fn insight_readout(name: str,b: plasma.TimeBrush,points: [plasma.TimedCount]) -> str {
+    let time = INSIGHT_TIMES[b.cursor]
+    let .Some(point) = b.nearest(points) else { return "${name}   /   Cursor ${time}   •   No readings in range" }
+    let at = INSIGHT_TIMES[point.time]
+    "${name}   /   Cursor ${time}   •   Nearest ${point.value} at ${at}"
+}
+
+pub fn PaneInsights.update(mut s: PaneInsights,move e: InsightsEvent,mut cmds: ui.Cmds<PaneStudioEvent>) {
+    if !s.visible && !(e is .Show) { return }
+    let root = insights_root()
+    let picking = e is .Pick
+    match move e {
+        .Show => {
+            s.visible = true
+            cmds.focus(plasma.range_thumb_id(root.child("tools").child("range"),false))
+        }
+        .Back => {
+            s.visible = false
+            return
+        }
+        .Range(a,b) => if !s.brush.select(a,b,s.available) { return }
+        .Recent => { let _ = s.brush.recent(s.available,4) }
+        .Reset => { let _ = s.brush.select(0,s.available,s.available) }
+        .Append => {
+            if s.available == 9 { return }
+            s.available = 9
+            cmds.focus(root.child("tools").child("reset"))
+            return
+        }
+        .Pick(t) => {
+            if t < s.brush.first || t > s.brush.last || t == s.brush.cursor { return }
+            s.brush.cursor = t
+        }
+        .Cell(row,col) => {
+            if row < 2 && col < 5 { cmds.focus(plasma.heat_cell_id(root.child("heat"),row,col)) }
+            return
+        }
+    }
+    let b = s.brush
+    if !picking {
+        let start = INSIGHT_TIMES[b.first]
+        let end = INSIGHT_TIMES[b.last]
+        s.summary = plasma.count_summary("Desk   /   ${start}–${end}",insight_at(DESK_COUNTS,b.first),insight_at(DESK_COUNTS,b.last))
+    }
+    s.desk = insight_readout("Desk",b,DESK_COUNTS)
+    s.guest = insight_readout("Guest",b,GUEST_COUNTS)
+}
+
+fn pane_insights(s: PaneInsights,mut v: ui.View<PaneStudioEvent>,p: plasma.Palette) {
+    let root = v.open_col("insights",ui.Box { w: .Fill,h: .Fill,pad: ui.Insets.all(16.0),gap: 8.0,
+        style: v.style(ui.Style { bg: .Some(plasma.ink(p.background)) }) })
+    v.key(.Escape,ui.Mods {},.Insights(.Back))
+    let bar = v.open_row("bar",ui.Box { w: .Fill,h: .Fixed(30.0),align: .Center,gap: 14.0 })
+    plasma.status_dot(mut v,"title","INSIGHTS",p.accent,p)
+    plasma.typography(mut v,"summary",s.summary,.Body,p)
+    pane_chip(mut v,"back","Back",p,.Insights(.Back))
+    v.end(move bar)
+    let b = s.brush
+    let width = v.width()-32.0
+    let tools = v.open_row("tools",ui.Box { w: .Fill,h: .Fixed(36.0),gap: 8.0,align: .Center })
+    plasma.range_slider(mut v,"range",
+        plasma.RangeThumb { label: "Interval start",formatted: INSIGHT_TIMES[b.first].clone(),value: b.first.to_f32() },
+        plasma.RangeThumb { label: "Interval end",formatted: INSIGHT_TIMES[b.last].clone(),value: b.last.to_f32() },
+        1.0,plasma.SliderSpec { max: s.available.to_f32(),step: 1.0,length: std.num.max<f32>(80.0,width-390.0) },
+        p,{ a,z => .Insights(.Range(a.to_u64(),z.to_u64())) })
+    pane_chip(mut v,"recent","Last 4 min",p,.Insights(.Recent))
+    pane_chip(mut v,"reset","Reset",p,.Insights(.Reset))
+    pane_chip(mut v,"append",if s.available == 9 { "12:09 added" } else { "Add 12:09" },p,.Insights(.Append),s.available == 9)
+    v.end(move tools)
+    b.plot(mut v,"desk","Desk history",s.desk,DESK_COUNTS,10,width,p,{ t => .Insights(.Pick(t)) })
+    b.plot(mut v,"guest","Guest history",s.guest,GUEST_COUNTS,10,width,p,{ t => .Insights(.Pick(t)) })
+    plasma.rule(mut v,"divider",p)
+    plasma.typography(mut v,"legend","DROPPED PACKETS   /   12:00–12:08 snapshot      !  High (8 or more)      —  Missing      0  None dropped",.Caption,p)
+    let heat = v.open_col("heat",ui.Box { w: .Fill,gap: 5.0 })
+    let header = v.open_row("header",ui.Box { w: .Fill,gap: 6.0 })
+    v.spacer("name",.Fixed(74.0),.Fixed(1.0))
+    for i in 0..5u64 {
+        let slot = v.open_col_ix(i,ui.Box { w: .Fill,align: .Center })
+        plasma.typography(mut v,"time",INSIGHT_TIMES[i*2],.Caption,p)
+        v.end(move slot)
+    }
+    v.end(move header)
+    plasma.heat_row(mut v,0,2,"Desk",s.desk_heat,p,{ r,c => .Insights(.Cell(r,c)) })
+    plasma.heat_row(mut v,1,2,"Guest",s.guest_heat,p,{ r,c => .Insights(.Cell(r,c)) })
+    v.end(move heat)
+    plasma.typography(mut v,"help","Drag either stop to zoom. Use Left and Right on a plot, or arrow keys in the heatmap. Esc returns.",.Caption,p)
+    v.end(move root)
+}

@@ -1,0 +1,27 @@
+namespace plasma.desktop
+
+pub extern service AlertHost {
+    fn action(op: u32,text: [u8],quiet: u32) -> u32 = "plasma_desktop_alert"
+}
+
+@derive(Copy, Eq)
+pub enum AlertDelivery { Waiting, Activated, Closed, Failed }
+
+/// One active request per window thread. Supply already-redacted text.
+/// End with stop_alert when the owner goes away or a deadline expires.
+pub fn send_alert(text: str,quiet: bool) -> bool needs { AlertHost } {
+    AlertHost.action(0,std.bytes.of_str(text),if quiet { 1 } else { 0 }) == 1
+}
+
+pub fn poll_alert() -> AlertDelivery needs { AlertHost } {
+    match AlertHost.action(1,[],0) {
+        0 => .Waiting
+        1 => .Activated
+        2 => .Closed
+        _ => .Failed
+    }
+}
+
+pub fn stop_alert() needs { AlertHost } {
+    let _ = AlertHost.action(2,[],0)
+}

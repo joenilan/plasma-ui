@@ -1,0 +1,37 @@
+namespace plasma.desktop
+
+/// A cooperative XEmbed guest can hand Tab back to the
+/// application. The owner hides this slot before showing any modal layer.
+@derive(Copy,Eq)
+pub enum PreviewMove { Next, Previous }
+
+pub fn preview_slot(w: ui.Window,rect: ui.Rect) -> u32 needs { WindowHost, ui.WindowHost } {
+    let scale = w.ui_scale()
+    if rect.x < 0.0 || rect.y < 0.0 || rect.w <= 0.0 || rect.h <= 0.0 { return 0 }
+    WindowHost.preview(w.host_handle(),0,(rect.x*scale).to_u32(),(rect.y*scale).to_u32(),
+        (rect.w*scale).to_u32(),(rect.h*scale).to_u32())
+}
+
+pub fn preview_ready(w: ui.Window) -> bool needs { WindowHost } {
+    WindowHost.preview(w.host_handle(),1,0,0,0,0) != 0
+}
+
+pub fn preview_move(w: ui.Window) -> Option<PreviewMove> needs { WindowHost } {
+    match WindowHost.preview(w.host_handle(),2,0,0,0,0) {
+        1 => .Some(.Next)
+        2 => .Some(.Previous)
+        _ => .None
+    }
+}
+
+pub fn preview_focus(w: ui.Window,enter: bool) -> bool needs { WindowHost } {
+    WindowHost.preview(w.host_handle(),if enter { 3 } else { 4 },0,0,0,0) != 0
+}
+
+pub fn preview_cover(w: ui.Window) needs { WindowHost } {
+    let _ = WindowHost.preview(w.host_handle(),5,0,0,0,0)
+}
+
+pub fn preview_close(w: ui.Window) needs { WindowHost } {
+    let _ = WindowHost.preview(w.host_handle(),6,0,0,0,0)
+}

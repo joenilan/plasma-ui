@@ -1,0 +1,59 @@
+namespace plasma
+
+/// Identifiers belong to the device, independently of display order.
+/// Retain a disconnected endpoint with available=false to keep its place.
+pub struct Endpoint {
+    id: u64
+    name: str
+    available: bool = true
+}
+
+pub fn route_id(root: ui.Id, source: u64, bus: u64) -> ui.Id {
+    root.index(source).index(bus).child("switch")
+}
+
+/// One native switch per intersection. Use this for a compact bank of
+/// devices, with a horizontal viewport around wider matrices.
+pub fn routing_matrix<Msg>(mut v: ui.View<Msg>, key: str, sources: [Endpoint], buses: [Endpoint],
+    p: Palette, routed: |u64,u64| -> bool, toggle: |u64,u64| -> Msg) {
+    let root = v.open_col(key,ui.Box { w: .Fill,gap: 6.0 })
+    let caption = type_style(mut v,p.tokens.type_scale.body,ui.FACE_MEDIUM,p.muted)
+    let header = v.open_row("head",ui.Box { w: .Fill,gap: 6.0 })
+    v.text_box("origin","Source",.Fixed(106.0),.Hug,caption)
+    for bus in buses {
+        let slot = v.open_col_ix(bus.id,ui.Box { w: .Fill,align: .Center })
+        v.text("title",bus.name,caption)
+        v.end(move slot)
+    }
+    v.end(move header)
+    for source in sources {
+        let line = v.open_row_ix(source.id,ui.Box { w: .Fill,align: .Center,gap: 6.0 })
+        let label = type_style(mut v,p.tokens.type_scale.body,ui.FACE_MEDIUM,if source.available { p.text } else { p.muted })
+        v.text_box("label",source.name,.Fixed(106.0),.Hug,label)
+        for bus in buses {
+            let cell = v.open_stack_ix(bus.id,ui.Box { w: .Fill,h: .Fixed(p.metrics().control) })
+            let on = routed(source.id,bus.id)
+            let off = !source.available || !bus.available
+            let bg = if off { p.surface } else if on { p.hover } else { p.control }
+            let fg = if off { p.disabled_ink() } else if on { p.text } else { p.muted }
+            let style = v.style(ui.Style { bg: .Some(ink(bg)),color: .Some(ui.Color.clear()),radius: 6.0,
+                hover_bg: .Some(ink(if off { bg } else { p.hover })),border_w: p.tokens.interaction.stroke,
+                border: .Some(ink(if on && !off { p.focus } else { p.border })),
+                font: ui.Font.sized(0.0,ui.FACE_REGULAR),pad: ui.Insets.zero() })
+            v.button_box("switch",source.name,.Fill,.Fill,style,toggle(source.id,bus.id))
+            name_suffix(mut v," → ")
+            name_suffix(mut v,bus.name)
+            v.describe_switch(on)
+            if off { v.describe(ui.DISABLED,"Offline") }
+            let face = v.open_row("face",ui.Box { w: .Fill,h: .Fill,align: .Center,justify: .Center })
+            v.decorative()
+            let font = type_style(mut v,p.tokens.type_scale.body,ui.FACE_MEDIUM,fg)
+            v.text("state",if off { "Offline" } else if on { "On" } else { "Off" },font)
+            v.decorative()
+            v.end(move face)
+            v.end(move cell)
+        }
+        v.end(move line)
+    }
+    v.end(move root)
+}

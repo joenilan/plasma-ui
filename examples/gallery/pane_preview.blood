@@ -1,0 +1,44 @@
+namespace gallery
+
+pub struct PanePreview {
+    id: u32 = 0
+    ready: bool = false
+    status: str = "Opening native surface"
+    enter: bool = false
+    dialog: bool = false
+}
+
+pub fn preview_root() -> ui.Id { ui.key("studio").child("console") }
+
+pub fn PanePreview.refresh(mut d: PanePreview,id: u32,ready: bool) -> bool {
+    if d.id == id && d.ready == ready && d.status != "Opening native surface" { return false }
+    d.id = id
+    d.ready = ready
+    d.status = if id == 0 { "Preview unavailable on this host" }
+        else if ready { "Emulator connected" }
+        else { "Waiting for guest · Socket ${id}" }
+    true
+}
+
+fn pane_preview(d: PanePreview,mut v: ui.View<PaneStudioEvent>,p: plasma.Palette) {
+    plasma.status_dot(mut v,"state",d.status,if d.ready { p.success } else { p.muted },p)
+    let bar = v.open_row("actions",ui.Box { w: .Fill,align: .Center,gap: 8.0 })
+    pane_chip(mut v,"enter","Focus preview",p,.Console(.Enter),!d.ready)
+    pane_chip(mut v,"dialog","Details",p,.Console(.Details(true)))
+    v.end(move bar)
+    v.rect("socket",ui.Box { w: .Fill,h: .Fill,style: v.style(ui.Style { bg: .Some(plasma.ink(p.surface)) }) })
+    plasma.typography(mut v,"help","Tab returns to Details · Shift+Tab returns to Focus preview",.Caption,p)
+}
+
+fn preview_details(mut v: ui.View<PaneStudioEvent>,p: plasma.Palette) {
+    let modal = v.open_col("details",ui.Box { w: .Fill,h: .Fill,align: .Center,gap: 12.0 })
+    v.describe_dialog()
+    v.describe(0u8,"Preview details")
+    v.key(.Escape,ui.Mods {},.Console(.Details(false)))
+    v.spacer("above",.Fixed(1.0),.Fill)
+    plasma.status_dot(mut v,"title","Preview details",p.accent,p)
+    plasma.typography(mut v,"description","Input to the external surface is suspended.",.Body,p)
+    pane_chip(mut v,"done","Return to preview",p,.Console(.Details(false)))
+    v.spacer("below",.Fixed(1.0),.Fill)
+    v.end(move modal)
+}

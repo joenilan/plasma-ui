@@ -1,0 +1,188 @@
+namespace gallery
+
+const LAYER_NAMES: [str;4] = ["Foreground","Caption","Sticker","Background"]
+
+/// IDs are independent of sibling order. Parent zero is the canvas.
+pub struct LayerStack {
+    order: [u64;4] = [1,2,3,4]
+    parents: [u64;4] = [0,1,1,0]
+    locked: [bool;4] = [false;4]
+    hidden: [bool;4] = [false;4]
+    active: u64 = 2
+    flat: [u64;4] = [1,2,3,4]
+    depth: [u64;4] = [0,1,1,0]
+}
+
+fn LayerStack.flatten(mut s: LayerStack) {
+    let pending: Vec<u64> = [0]
+    let n = 0u64
+    while pending.len() > 0 {
+        let parent = pending[pending.len()-1]
+        pending.truncate(pending.len()-1)
+        if parent != 0 {
+            s.flat[n] = parent
+            n += 1
+        }
+        for i in 0..4u64 {
+            let id = s.order[3-i]
+            if s.parents[id-1] != parent { continue }
+            s.depth[id-1] = if parent == 0 { 0 } else { s.depth[parent-1]+1 }
+            pending.push(id)
+        }
+    }
+}
+
+pub fn LayerStack.blocked(s: LayerStack,id: u64,locking: bool) -> bool {
+    let node = id
+    for _ in 0..5u64 {
+        if node == 0 { return false }
+        if node > 4 { return true }
+        if (if locking { s.locked[node-1] } else { s.hidden[node-1] }) { return true }
+        node = s.parents[node-1]
+    }
+    true
+}
+
+pub fn LayerStack.nest(mut s: LayerStack,id: u64,target: u64) -> bool {
+    if id == 0 || s.blocked(id,true) || s.blocked(target,true) { return false }
+    let node = target
+    while node != 0 {
+        if node == id { return false }
+        node = s.parents[node-1]
+    }
+    s.parents[id-1] = target
+    s.active = id
+    s.flatten()
+    true
+}
+
+pub fn LayerStack.shift(mut s: LayerStack,id: u64,up: bool) -> bool {
+    if id == 0 || s.blocked(id,true) { return false }
+    let index = 4u64
+    for i in 0..4u64 {
+        let j = if up { 3-i } else { i }
+        let other = s.order[j]
+        if other == id { index = j; continue }
+        if index == 4 || s.parents[other-1] != s.parents[id-1] { continue }
+        if s.blocked(other,true) { return false }
+        s.order[index] = other
+        s.order[j] = id
+        s.active = id
+        s.flatten()
+        return true
+    }
+    false
+}
+
+pub struct PanePatch {
+    visible: bool = false
+    layers: LayerStack = LayerStack {}
+    bay: plasma.PatchBay = plasma.PatchBay {}
+    master: bool = true
+    notice: str = "Select the microphone to preview a route"
+}
+
+@derive(Copy)
+pub enum PatchEvent { Show,Back,Pick(u64),Move(bool),Nest(u64),Lock,Visibility,Preview,Connect(bool),Undo,Remove }
+
+const MIC_OUT: plasma.SignalPort = plasma.SignalPort { id: 10,kind: 1,output: true }
+
+pub fn PanePatch.update(mut s: PanePatch,move e: PatchEvent,mut cmds: ui.Cmds<PaneStudioEvent>) {
+    if !s.visible && !(e is .Show) { return }
+    let root = ui.key("studio").child("patch")
+    let id = s.layers.active
+    let focus = false
+    let master = plasma.SignalPort { id: 20,kind: 1,available: s.master }
+    match move e {
+        .Show => { s.visible = true; focus = true }
+        .Back => {
+            if s.bay.pending is .Some { s.bay.pending = .None; s.notice = "Connection canceled"; cmds.focus(root.child("ports").child("source")) }
+            else { s.visible = false }
+        }
+        .Pick(key) => if key > 0 && key <= 4 { s.layers.active = key; focus = true }
+        .Move(up) => {
+            s.notice = if s.layers.shift(id,up) { "Layer moved" } else { "Cannot move layer" }
+            focus = true
+        }
+        .Nest(parent) => {
+            s.notice = if s.layers.nest(id,parent) { "Layer placed" } else { "Locked layer or circular hierarchy" }
+            focus = true
+        }
+        .Lock => { s.layers.locked[id-1] = !s.layers.locked[id-1]; focus = true }
+        .Visibility => { s.layers.hidden[id-1] = !s.layers.hidden[id-1]; focus = true }
+        .Preview => {
+            if s.bay.preview(MIC_OUT,master) {
+                s.notice = "Preview · microphone to master"
+                cmds.focus(root.child("ports").child("inputs").child("master"))
+            } else { s.notice = "No available audio destination" }
+        }
+        .Connect(compatible) => {
+            let input = if compatible { master } else { plasma.SignalPort { id: 30,kind: 2 } }
+            s.notice = if s.bay.commit(MIC_OUT,input) { "Connected · microphone to master" } else { "Incompatible or missing route" }
+        }
+        .Undo => if s.bay.undo() { s.notice = "Route removed" }
+        .Remove => {
+            s.master = !s.master
+            if !s.master { s.bay.remove(20) }
+            s.notice = if s.master { "Master restored" } else { "Master disconnected" }
+            cmds.focus(root.child("ports").child("source"))
+        }
+    }
+    if focus { cmds.focus(root.child("layers").index(s.layers.active).child("layer")) }
+}
+
+fn pane_patch(s: PanePatch,mut v: ui.View<PaneStudioEvent>,p: plasma.Palette) {
+    let root = v.open_col("patch",ui.Box { w: .Fill,h: .Fill,pad: ui.Insets.all(16.0),gap: 8.0,
+        style: v.style(ui.Style { bg: .Some(plasma.ink(p.background)) }) })
+    v.key(.Escape,ui.Mods {},.Patch(.Back))
+    let bar = v.open_row("bar",ui.Box { w: .Fill,gap: 10.0,align: .Center })
+    plasma.status_dot(mut v,"label","LAYER STACK",p.accent,p)
+    plasma.typography(mut v,"help","Alt+Up or Alt+Down to reorder siblings",.Caption,p)
+    pane_chip(mut v,"back","Back",p,.Patch(.Back))
+    v.end(move bar)
+    let list = v.open_col("layers",ui.Box { w: .Fill,gap: 6.0 })
+    let layers = s.layers
+    for id in layers.flat {
+        let row = v.open_row_ix(id,ui.Box { w: .Fill,gap: 10.0,align: .Center })
+        if layers.depth[id-1] != 0 { v.spacer("indent",.Fixed(20.0*layers.depth[id-1].to_f32()),.Fixed(1.0)) }
+        plasma.Chip { label: LAYER_NAMES[id-1].clone(),selected: id == layers.active,filled: true,height: 28.0 }.render(mut v,"layer",p,.Patch(.Pick(id)))
+        v.on_key(.Up,ui.Mods { opt: true },.Patch(.Move(true)))
+        v.on_key(.Down,ui.Mods { opt: true },.Patch(.Move(false)))
+        let parent = layers.parents[id-1]
+        plasma.typography(mut v,"parent",if parent == 0 { "Canvas" } else { LAYER_NAMES[parent-1] },.Caption,p,.Fixed(100.0))
+        let hidden = layers.blocked(id,false)
+        plasma.status_dot(mut v,"visibility",if hidden { "Hidden" } else { "Visible" },if hidden { p.muted } else { p.success },p)
+        if layers.blocked(id,true) { plasma.status_dot(mut v,"lock","Locked",p.warning,p) }
+        v.end(move row)
+    }
+    v.end(move list)
+    let edit = v.open_row("edit",ui.Box { gap: 8.0 })
+    pane_chip(mut v,"nest","In foreground",p,.Patch(.Nest(1)))
+    pane_chip(mut v,"group","In caption",p,.Patch(.Nest(2)))
+    pane_chip(mut v,"root","To root",p,.Patch(.Nest(0)))
+    pane_chip(mut v,"lock",if layers.locked[layers.active-1] { "Unlock" } else { "Lock" },p,.Patch(.Lock))
+    pane_chip(mut v,"visible",if layers.hidden[layers.active-1] { "Show" } else { "Hide" },p,.Patch(.Visibility))
+    v.end(move edit)
+    plasma.rule(mut v,"rule",p)
+    let ports = v.open_row("ports",ui.Box { w: .Fill,h: .Fixed(82.0),align: .Center })
+    plasma.Chip { label: "Microphone",width: 120.0,height: 32.0,filled: true }.render(mut v,"source",p,.Patch(.Preview))
+    let width = v.width()-272.0
+    v.canvas_static("wires",ui.Size { w: width,h: 82.0 }) { mut c =>
+        if s.bay.pending is .Some || s.bay.connections.len() > 0 {
+            plasma.patch_path(mut c,ui.canvas.Pt.new(5.0,41.0),ui.canvas.Pt.new(width-5.0,20.0),p,s.bay.pending is .Some)
+        }
+    }
+    v.decorative()
+    let inputs = v.open_col("inputs",ui.Box { gap: 10.0 })
+    plasma.Chip { label: if s.master { "Master audio" } else { "Offline" },width: 120.0,height: 32.0,filled: true,
+        disabled: !s.master }.render(mut v,"master",p,.Patch(.Connect(true)))
+    plasma.Chip { label: "Monitor video",width: 120.0,height: 32.0,filled: true }.render(mut v,"monitor",p,.Patch(.Connect(false)))
+    v.end(move inputs)
+    v.end(move ports)
+    let actions = v.open_row("actions",ui.Box { w: .Fill,gap: 10.0,align: .Center })
+    pane_chip(mut v,"remove",if s.master { "Remove master" } else { "Restore master" },p,.Patch(.Remove))
+    pane_chip(mut v,"undo","Undo route",p,.Patch(.Undo),s.bay.connections.len() == 0)
+    plasma.typography(mut v,"status",s.notice,.Body,p)
+    v.end(move actions)
+    v.end(move root)
+}

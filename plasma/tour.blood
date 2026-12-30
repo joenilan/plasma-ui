@@ -1,0 +1,43 @@
+namespace plasma
+
+/// A tour follows application keys, never cached screen coordinates.
+/// Supply the current enabled targets on every advance, including after
+/// filtering the view. A zero key indicates that the tour has finished.
+@derive(Copy)
+pub struct Tour {
+    target: u64 = 0
+    priv next: u64 = 0
+    priv origin: ui.Id = ui.Id.none()
+}
+
+pub fn Tour.begin(mut t: Tour, origin: ui.Id, steps: [u64], tiles: [SpatialTile]) -> bool {
+    t = Tour { origin }
+    t.advance(steps,tiles)
+}
+
+pub fn Tour.advance(mut t: Tour, steps: [u64], tiles: [SpatialTile]) -> bool {
+    t.target = 0
+    while t.next < steps.len {
+        let key = steps[t.next]
+        t.next += 1
+        for tile in tiles {
+            if tile.key == key && tile.live() { t.target = key; return true }
+        }
+    }
+    false
+}
+
+pub fn Tour.end<Msg>(mut t: Tour, mut cmds: ui.Cmds<Msg>) {
+    if !t.origin.is_none() { cmds.focus(t.origin) }
+    t = Tour {}
+}
+
+pub fn Tour.tip(t: Tour, tiles: [SpatialTile], viewport: ui.Rect, size: ui.Size) -> Option<Placed> {
+    for tile in tiles {
+        if tile.key == t.target && tile.live() {
+            return (Placement { gap: 6.0,align: .Center }).place(tile.rect,viewport,size)
+        }
+    }
+    .None
+}
+pub fn Tour.new() -> Tour { Tour {} }

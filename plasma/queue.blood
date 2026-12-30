@@ -90,3 +90,45 @@ pub fn Queue.render<Msg>(q: Queue, mut v: ui.View<Msg>, key: str, p: Palette, se
         v.end(move row)
     }
 }
+
+/// A drag target is a final zero-based position. Do not cross a locked
+/// item. Call once on drop, leaving the model untouched during a preview.
+pub fn Queue.insert_at(mut q: Queue,key: u64,target: u64) -> bool {
+    let n = q.items.len()
+    if target >= n { return false }
+    let at = for i in 0..n { if q.items[i].key == key { break i } } else { return false }
+    if at == target { return false }
+    for i in std.num.min<u64>(at,target)..std.num.max<u64>(at,target)+1 {
+        if q.items[i].disabled { return false }
+    }
+    while at != target {
+        let next = if at < target { at+1 } else { at-1 }
+        std.slice.swap(mut q.items.slice_mut(0,n),at,next)
+        at = next
+    }
+    true
+}
+
+pub fn Queue.revise(mut q: Queue,key: u64,text: str) -> bool {
+    if text.trim_view().len == 0 { return false }
+    for i in 0..q.items.len() {
+        if q.items[i].key == key && !q.items[i].disabled {
+            q.items[i].title = text.clone()
+            return true
+        }
+    }
+    false
+}
+
+/// Remove by identity only once the application has accepted dispatch.
+pub fn Queue.dispatch(mut q: Queue,key: u64) -> Option<QueueItem> {
+    let n = q.items.len()
+    for i in 0..n {
+        if q.items[i].key != key || q.items[i].disabled { continue }
+        for j in i+1..n { std.slice.swap(mut q.items.slice_mut(0,n),j-1,j) }
+        let found = q.items[n-1].clone()
+        q.items.truncate(n-1)
+        return .Some(move found)
+    }
+    .None
+}

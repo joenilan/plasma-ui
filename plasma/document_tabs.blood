@@ -1,0 +1,285 @@
+namespace plasma
+
+/// A single tab group backed by DockLayout. The application owns document
+/// contents, persistence and the native companion window.
+pub struct DocumentTabs {
+    priv layout: DockLayout
+    priv titles: Vec<str> = []
+    priv pinned: [bool;8] = [false;8]
+    priv dirty: [bool;8] = [false;8]
+    priv drag: DragSession = DragSession {}
+    priv pending: u64 = 0
+    priv expanded: bool = false
+}
+
+@derive(Copy)
+pub enum DocumentEvent {
+    Select(u64), Move(u64,bool), Pin(u64), Close(u64), Confirm(u64), Cancel, List,
+    Pointer(u64,DragInput,u64,u64)
+}
+
+pub fn DocumentTabs.new(items: [DockPanel]) -> DocumentTabs {
+    let tabs = DocumentTabs { layout: DockLayout.new(items) }
+    for panel in tabs.layout.catalog { tabs.titles.push(panel.title.clone()) }
+    move tabs
+}
+
+pub fn DocumentTabs.count(t: DocumentTabs) -> u64 { t.layout.tab_count(1) }
+pub fn DocumentTabs.at(t: DocumentTabs,i: u64) -> u64 { t.layout.tab_at(1,i) }
+pub fn DocumentTabs.active(t: DocumentTabs) -> u64 { t.layout.selected(1) }
+pub fn DocumentTabs.confirming(t: DocumentTabs) -> u64 { t.pending }
+pub fn DocumentTabs.listing(t: DocumentTabs) -> bool { t.expanded }
+pub fn DocumentTabs.floating(t: DocumentTabs) -> Option<DockTicket> { t.layout.floating() }
+
+pub fn DocumentTabs.pinned(t: DocumentTabs,id: u64) -> bool {
+    let i = t.layout.find(id)
+    i < t.titles.len() && t.pinned[i]
+}
+
+pub fn DocumentTabs.dirty(t: DocumentTabs,id: u64) -> bool {
+    let i = t.layout.find(id)
+    i < t.titles.len() && t.dirty[i]
+}
+
+fn DocumentTabs.refresh(mut t: DocumentTabs,i: u64) {
+    let label = t.layout.catalog[i].title
+    let pin = if t.pinned[i] { "• " } else { "" }
+    let edit = if t.dirty[i] { " *" } else { "" }
+    t.titles[i] = "${pin}${label}${edit}"
+}
+
+pub fn DocumentTabs.mark(mut t: DocumentTabs,id: u64,changed: bool) {
+    let i = t.layout.find(id)
+    if i >= t.titles.len() || t.dirty[i] == changed { return }
+    t.dirty[i] = changed
+    t.refresh(i)
+}
+
+fn DocumentTabs.index(t: DocumentTabs,id: u64) -> u64 {
+    for i in 0..t.count() { if t.at(i) == id { return i } }
+    t.count()
+}
+
+fn DocumentTabs.pin_count(t: DocumentTabs) -> u64 {
+    let n = 0u64
+    while n < t.count() && t.pinned(t.at(n)) { n += 1 }
+    n
+}
+
+pub fn DocumentTabs.undock(mut t: DocumentTabs,id: u64) -> Option<DockTicket> {
+    if t.pending != 0 || t.pinned(id) || t.count() <= 1 { return .None }
+    let ticket = t.layout.undock(id)?
+    t.drag.cancel()
+    t.expanded = false
+    .Some(ticket)
+}
+
+pub fn DocumentTabs.redock(mut t: DocumentTabs,ticket: DockTicket) -> bool {
+    if !t.layout.redock(ticket) { return false }
+    t.drag.cancel()
+    t.expanded = false
+    // A neighbor can become pinned while the window is away.
+    let boundary = for i in 0..t.count() {
+        let id = t.at(i)
+        if id != ticket.id && !t.pinned(id) { break i }
+    } else { t.count() }
+    if t.index(ticket.id)+1 < boundary { let _ = t.layout.place(ticket.id,1,.Tab(boundary-1)) }
+    true
+}
+
+fn DocumentTabs.reorder(mut t: DocumentTabs,id: u64,to: u64) -> bool {
+    if to >= t.count() || t.index(id) == to || t.pinned(id) != t.pinned(t.at(to)) { return false }
+    t.layout.place(id,1,.Tab(to))
+}
+
+pub fn document_tab(root: ui.Id,id: u64) -> ui.Id { root.child("strip").child("items").index(id).child("target") }
+
+fn DocumentTabs.pick<Msg>(mut t: DocumentTabs,id: u64,root: ui.Id,mut cmds: ui.Cmds<Msg>) {
+    if !t.layout.activate(id) { return }
+    t.expanded = false
+    cmds.focus(document_tab(root,id))
+}
+
+fn DocumentTabs.ask<Msg>(mut t: DocumentTabs,id: u64,root: ui.Id,mut cmds: ui.Cmds<Msg>) {
+    if t.layout.group_of(id) == 0 || t.pinned(id) || t.layout.catalog[t.layout.find(id)].locked { return }
+    t.drag.cancel()
+    t.expanded = false
+    t.pending = id
+    cmds.focus(root.child("decision").child("keep"))
+}
+
+/// Returns the closed ID only after a matching confirmation. The caller can
+/// discard its local edits then. Selection and navigation never discard text.
+pub fn DocumentTabs.handle<Msg>(mut t: DocumentTabs,event: DocumentEvent,root: ui.Id,mut cmds: ui.Cmds<Msg>) -> Option<u64> {
+    if t.pending != 0 {
+        let id = t.pending
+        if event is .Confirm(key) && key == id && t.layout.close(id) {
+            t.pending = 0
+            t.mark(id,false)
+            if t.count() == 0 { cmds.focus(root.child("strip").child("all")) }
+            else { cmds.focus(document_tab(root,t.active())) }
+            return .Some(id)
+        }
+        if event is .Cancel {
+            t.pending = 0
+            cmds.focus(document_tab(root,t.active()))
+        }
+        return .None
+    }
+    match event {
+        .Select(id) => {
+            if t.layout.group_of(id) == 0 && !t.layout.reopen(id) { return .None }
+            t.pick(id,root,mut cmds)
+        }
+        .List => {
+            t.expanded = !t.expanded
+            if t.expanded && t.active() != 0 { cmds.focus(root.child("list").index(t.active()).child("name")) }
+            else { cmds.focus(root.child("strip").child("all")) }
+        }
+        .Cancel => { t.expanded = false; t.drag.cancel(); cmds.focus(root.child("strip").child("all")) }
+        .Pin(id) => {
+            if t.layout.group_of(id) == 0 { return .None }
+            let i = t.layout.find(id)
+            let pos = if t.pinned[i] { t.pin_count()-1 } else { t.pin_count() }
+            if t.layout.place(id,1,.Tab(pos)) {
+                t.pinned[i] = !t.pinned[i]
+                t.refresh(i)
+                t.pick(id,root,mut cmds)
+            }
+        }
+        .Move(id,later) => {
+            let at = t.index(id)
+            if at < t.count() && t.reorder(id,if later { at+1 } else { at.saturating_sub(1) }) {
+                t.pick(id,root,mut cmds)
+            }
+        }
+        .Close(id) => t.ask(id,root,mut cmds)
+        .Confirm(_) => {}
+        .Pointer(id,input,hit,rev) => {
+            if rev != t.layout.revision() || t.layout.group_of(id) == 0 { t.drag.cancel(); return .None }
+            let click = input.kind is .Release && t.drag.source == .Some(id) && !t.drag.moved && hit == id
+            let target: Option<u64> = if hit == 0 { .None } else { .Some(hit) }
+            match t.drag.route(input,rev,.Some(id),target) {
+                .Middle(key) => t.ask(key,root,mut cmds)
+                .Drop(key,to) => if t.reorder(key,t.index(to)) { t.pick(key,root,mut cmds) }
+                .None => if click { t.pick(id,root,mut cmds) }
+                _ => {}
+            }
+        }
+    }
+    .None
+}
+
+pub fn DocumentTabs.visible_start(t: DocumentTabs,slots: u64) -> u64 {
+    if slots == 0 { return 0 }
+    (t.index(t.active())/slots)*slots
+}
+
+fn DocumentTabs.tab<Msg>(t: DocumentTabs,mut v: ui.View<Msg>,pos: u64,first: u64,end: u64,p: Palette,send: |DocumentEvent| -> Msg) {
+    let id = t.at(pos)
+    let index = t.layout.find(id)
+    let chosen = t.active() == id
+    let hover = t.drag.hover == .Some(id)
+    // The pressed border also covers keyboard focus in Blood. Keep it
+    // inside this tab instead of adding a second ring outside the bounds.
+    let inset = 1.0f32
+    let cell = v.open_col_ix(id,ui.Box { w: .Fill,pad: ui.Insets.xy(inset,0.0) })
+    let fill = if chosen || hover { p.hover } else { p.control }
+    let style = v.style(ui.Style { bg: .Some(ink(fill)),color: .Some(ink(if chosen { p.text } else { p.muted })),
+        font: ui.Font.aligned(p.tokens.type_scale.body,ui.FACE_MEDIUM,.Center),hover_bg: .Some(ink(p.hover)),
+        border: .Some(ink(if hover { p.focus } else { p.outline })),pressed_border: .Some(ink(p.focus)),
+        border_w: p.tokens.interaction.stroke,radius: p.tokens.corners.control })
+    v.button_box("target",t.titles[index],.Fill,.Fixed(32.0),style,send(.Select(id)))
+    let state = if t.pinned[index] && t.dirty[index] { "Pinned, unsaved changes" } else if t.pinned[index] { "Pinned" }
+        else if t.dirty[index] { "Unsaved changes" } else { "Saved" }
+    v.describe(if chosen { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE },state)
+    let rtl = v.rtl()
+    let prev = t.at((pos+t.count()-1)%t.count())
+    let next = t.at((pos+1)%t.count())
+    v.on_key(.Left,ui.Mods {},send(.Select(if rtl { next } else { prev })))
+    v.on_key(.Right,ui.Mods {},send(.Select(if rtl { prev } else { next })))
+    v.on_key(.Left,ui.Mods { opt: true },send(.Move(id,rtl)))
+    v.on_key(.Right,ui.Mods { opt: true },send(.Move(id,!rtl)))
+    v.on_key(.Delete,ui.Mods {},send(.Close(id)))
+    let active = t.drag.source == .Some(id)
+    let rev = t.layout.revision()
+    let order = t.layout.nodes[1].tabs
+    v.on_input(|move e| {
+        let x = if rtl { e.rect.w-e.x } else { e.x }
+        let pitch = e.rect.w+2.0*inset
+        let j = std.f32.floor((x+inset+pos.to_f32()*pitch)/pitch)
+        let hit = if e.y >= 0.0 && e.y < e.rect.h && j >= first.to_f32() && j < end.to_f32() { order[j.to_u64()] } else { 0u64 }
+        if drag_input(move e,active) is .Some(input) && !(input.kind is .Wheel) {
+            return .Send(send(.Pointer(id,input,hit,rev)))
+        }
+        .Pass
+    })
+    tab_marker(mut v)
+    v.rect("line",ui.Box { w: .Fill,h: .Fixed(2.0),style: v.style(ui.Style { bg: .Some(ink(if chosen { p.accent } else { p.surface })) }) })
+    v.decorative()
+    v.end(move cell)
+}
+
+/// Call immediately after opening the active document container.
+pub fn DocumentTabs.panel<Msg>(t: DocumentTabs,mut v: ui.View<Msg>,root: ui.Id) {
+    let id = t.active()
+    if id == 0 || t.expanded || t.pending != 0 { return }
+    node_label(mut v,t.layout.catalog[t.layout.find(id)].title)
+    let tab = document_tab(root,id)
+    mark_grid(mut v,MARK_TAB_PANEL,tab.bits & 0xffffffff,tab.bits >> 32)
+}
+
+pub fn DocumentTabs.render<Msg>(t: DocumentTabs,mut v: ui.View<Msg>,key: str,width: f32,p: Palette,send: |DocumentEvent| -> Msg) {
+    let root = v.open_col(key,ui.Box { w: .Fill,gap: 6.0 })
+    defer v.end(move root)
+    if t.pending != 0 {
+        let row = v.open_row("decision",ui.Box { w: .Fill,gap: 8.0,align: .Center,pad: ui.Insets.all(14.0),
+            style: v.style(ui.Style { bg: .Some(ink(p.control)),border: .Some(ink(p.outline)),
+                border_w: p.tokens.interaction.stroke,radius: p.tokens.corners.control }) })
+        let prompt = v.open_col("prompt",ui.Box { w: .Fill,gap: 4.0 })
+        typography(mut v,"title",t.layout.catalog[t.layout.find(t.pending)].title,.Heading,p)
+        typography(mut v,"ask",if t.dirty(t.pending) { "Discard unsaved changes?" } else { "Close this tab?" },.Body,p)
+        v.describe_live_polite()
+        v.end(move prompt)
+        Chip { label: "Cancel",selected: true }.render(mut v,"keep",p,send(.Cancel))
+        v.on_key(.Escape,ui.Mods {},send(.Cancel))
+        Chip { label: if t.dirty(t.pending) { "Discard" } else { "Close" },color: .Some(p.error) }.render(mut v,"close",p,send(.Confirm(t.pending)))
+        v.on_key(.Escape,ui.Mods {},send(.Cancel))
+        v.end(move row)
+        return
+    }
+    let strip = v.open_row("strip",ui.Box { w: .Fill,h: .Fixed(34.0),align: .Center })
+    let slots = (std.num.clamp<f32>((width-82.0)/112.0,1.0,8.0)).to_u64()
+    let first = t.visible_start(slots)
+    let end = std.num.min<u64>(first+slots,t.count())
+    if first < end {
+        let items = v.open_row("items",ui.Box { w: .Fill,h: .Fill })
+        mark_grid(mut v,MARK_TAB_LIST,0)
+        for pos in first..end { t.tab(mut v,pos,first,end,p,send) }
+        v.end(move items)
+    }
+    Chip { label: "All tabs",width: 82.0,selected: t.expanded }.render(mut v,"all",p,send(.List))
+    v.on_key(.Escape,ui.Mods {},send(.Cancel))
+    v.end(move strip)
+    if t.expanded {
+        let list = v.open_col("list",ui.Box { w: .Fill,gap: 3.0,pad: ui.Insets.all(10.0),
+            style: v.style(ui.Style { bg: .Some(ink(p.surface)),border: .Some(ink(p.outline)),
+                border_w: p.tokens.interaction.stroke,radius: p.tokens.corners.control }) })
+        for j in 0..t.count()+t.titles.len() {
+            let id = if j < t.count() { t.at(j) } else { t.layout.catalog[j-t.count()].id }
+            if j >= t.count() && t.layout.group_of(id) != 0 { continue }
+            let i = t.layout.find(id)
+            let away = t.floating() is .Some(ticket) && ticket.id == id
+            let row = v.open_row_ix(id,ui.Box { align: .Center,gap: 8.0 })
+            Chip { label: t.titles[i].clone(),selected: t.active() == id,disabled: away }.render(mut v,"name",p,send(.Select(id)))
+            if !away { v.on_key(.Escape,ui.Mods {},send(.Cancel)) }
+            let description = if away { "Detached" } else if t.layout.group_of(id) == 0 { "Reopen" }
+                else if t.pinned[i] && t.dirty[i] { "Pinned · Unsaved" }
+                else if t.pinned[i] { "Pinned" } else if t.dirty[i] { "Unsaved" } else { "Saved" }
+            v.spacer("space",.Fill,.Fixed(1.0))
+            status_dot(mut v,"where",description,if t.dirty[i] { p.warning } else { p.muted },p)
+            v.end(move row)
+        }
+        v.end(move list)
+    }
+}

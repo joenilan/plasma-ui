@@ -209,7 +209,14 @@ pub fn prepare(mut state: State, mut window: ui.Window, mut scene: ui.Scene<Msg>
     schedule.invalidate(finds_tick(state,now))
     schedule.invalidate(palette_tick(mut state,now))
     schedule.invalidate(state.prepare_direction(mut window))
-    if state.media.active { schedule.invalidate(state.artwork.prepare(mut window)) }
+    let reader = state.page == SLIDER && state.more.active && state.more.page == .Reader
+    if state.media.active || reader {
+        schedule.invalidate(state.artwork.prepare(mut window))
+        if reader {
+            let cover = state.artwork.cover
+            let _ = state.more.reader.notes.set_inline(11,0,.Picture(cover),66.0,30.0)
+        }
+    }
     else { state.artwork.prepared = false }
     schedule.invalidate(state.prepare_text(mut window,scene))
     schedule.invalidate(state.prepare_reader(window,scene))

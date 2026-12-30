@@ -1,7 +1,9 @@
 namespace gallery
 
 priv fn text_view_notes() -> plasma.TextView {
-    plasma.TextView.new("# Sound check\n**Voice** first, then *music*.\n- [x] Connect mic\n  - Check `gain`\n> Leave room for peaks.\n| Track | Peak |\n| --- | --- |\n| Voice | -6 dB |\n[Mix guide](https://example.org/mix)",.Markdown)
+    let notes = plasma.TextView.new("# Sound check\n**Voice** first, then *music*.\n- [x] Connect mic\n  - Check `gain`\n> Leave room for peaks.\n| Track | Peak |\n| --- | --- |\n| Voice | -6 dB |\n[Mix guide](https://example.org/mix)\n~~~\ngain = -6\n~~~\n![Afterglow](cover)  Afterglow  ![Ready](status)",.Markdown)
+    let _ = notes.set_inline(11,1,.Badge(.Success),68.0,30.0)
+    move notes
 }
 
 pub struct TextViewDemo {

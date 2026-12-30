@@ -1,0 +1,61 @@
+namespace gallery.tests
+
+test "panes design MEDIA-03 snap at negative coordinates and frame an active object" {
+    let s = gallery.PaneDesign { visible: true }
+    let c = ui.Cmds.new<gallery.PaneStudioEvent>()
+    s.update(.Nudge(-12.6,18.0),mut c)
+    assert s.object.x == -16.0 && s.object.y == 16.0
+    s.update(.Frame,mut c)
+    assert s.camera.x == s.object.x && s.camera.y == s.object.y
+    for scale in [0.5f32,1.0f32,3.0f32] {
+        assert s.object.hit(s.object.point(80.0+6.0/scale,0.0),scale) is .Right
+    }
+}
+
+test "panes design MEDIA-04 all edges crop rotate and rollback" {
+    let b = plasma.TransformBox {}
+    let base = ui.canvas.Pt.new(0.0,0.0)
+    for grip in [plasma.BoxGrip.Left,.Right,.Top,.Bottom] {
+        let dx = if grip is .Left || grip is .Top { 10.0f32 } else { -10.0f32 }
+        let changed = b.adjust(grip,base,ui.canvas.Pt.new(dx,dx),true,true,false)
+        assert changed.w < b.w && changed.crop.w < 1.0 && changed.crop.h < 1.0
+        assert changed.w == changed.h*2.0
+    }
+    let rotated = b.adjust(.Rotate,ui.canvas.Pt.new(0.0,-62.0),ui.canvas.Pt.new(62.0,0.0),false,false,false)
+    assert rotated.angle > 1.56 && rotated.angle < 1.58
+    let s = gallery.PaneDesign { visible: true,object: rotated,crop: true }
+    let c = ui.Cmds.new<gallery.PaneStudioEvent>()
+    s.update(.Pointer(plasma.DragInput { kind: .Press,point: ui.canvas.Pt.new(240.0,215.0) }),mut c)
+    s.update(.Pointer(plasma.DragInput { kind: .Motion,point: ui.canvas.Pt.new(240.0,183.0) }),mut c)
+    assert s.object.crop.w < 1.0
+    s.update(.Cancel,mut c)
+    assert s.object.angle == rotated.angle && s.object.w == 160.0 && s.object.crop.w == 1.0
+}
+
+test "panes design MEDIA-13 logical position across aspect and restore" {
+    let s = gallery.PaneDesign { visible: true }
+    let c = ui.Cmds.new<gallery.PaneStudioEvent>()
+    s.update(.MoveLabel(false,true),mut c)
+    s.update(.Save,mut c)
+    s.update(.MoveLabel(true,true),mut c)
+    s.update(.Ratio,mut c)
+    s.update(.Restore,mut c)
+    assert s.size().w == 360.0 && s.output().x == 120.0 && s.output().y == 40.0
+}
+
+test "panes design APP-07 cancel restores selection and commit groups undo" {
+    let s = gallery.PaneDesign { visible: true }
+    let c = ui.Cmds.new<gallery.PaneStudioEvent>()
+    s.field.select(1,4)
+    s.update(.Edit(ui.FieldChange { operation: .Type,text: "x",selection: s.field.selection }),mut c)
+    s.update(.Cancel,mut c)
+    assert s.field.value == "Studio" && s.field.selection.anchor == 1 && s.field.selection.caret == 4
+    for key in ["x","y"] {
+        let change = ui.FieldChange { operation: .Type,text: key.clone(),selection: s.field.selection }
+        s.update(.Edit(move change),mut c)
+    }
+    s.update(.Commit,mut c)
+    assert s.field.value == "Sxyio" && s.history.len() == 1
+    s.update(.Undo,mut c)
+    assert s.field.value == "Studio" && s.history.len() == 0
+}

@@ -1,0 +1,109 @@
+namespace gallery.tests
+
+fn setup_step(a: gallery.DeskDemo,mut w: ui.Scene<gallery.DeskEvent>) {
+    let shell = ui.FakeShell {}
+    let _ = w.step_with(a,mut shell,ui.OutlineText {},gallery.desk_draw)
+}
+
+fn setup_key(mut a: gallery.DeskDemo,mut w: ui.Scene<gallery.DeskEvent>,input: ui.Input) {
+    w.input_with(mut a,input,gallery.desk_draw,gallery.desk_on)
+    setup_step(a,mut w)
+}
+
+fn setup_press(mut a: gallery.DeskDemo,mut w: ui.Scene<gallery.DeskEvent>,target: ui.Id) {
+    setup_key(mut a,mut w,.Focus(target))
+    assert w.focused() == target
+    setup_key(mut a,mut w,.Key { key: .Enter })
+}
+
+test "setup flow wizard focuses invalid fields in order and retains drafts when skipping an account" {
+    let a = gallery.DeskDemo.new()
+    a.selected = 9
+    let w = ui.Scene.new<gallery.DeskEvent>(570.0,470.0)
+    defer w.close()
+    setup_step(a,mut w)
+    let root = gallery.setup_root()
+    let next = root.child("actions").child("continue")
+    setup_press(mut a,mut w,next)
+    assert a.setup.details.phase() is .Invalid && w.focused() == root.child("name")
+    setup_key(mut a,mut w,.Commit { text: "Recording" })
+    setup_press(mut a,mut w,next)
+    assert w.focused() == root.child("folder")
+    setup_key(mut a,mut w,.Commit { text: "Mix" })
+    setup_key(mut a,mut w,.Focus(plasma.checkbox_id(root.child("include"))))
+    setup_key(mut a,mut w,.Key { key: .Space })
+    assert !a.setup.include
+    setup_press(mut a,mut w,next)
+    assert a.setup.step == 2 && w.focused() == a.setup.request.form.focus_id(root.child("request"))
+    setup_press(mut a,mut w,root.child("actions").child("previous"))
+    assert a.setup.step == 0 && a.setup.name == "Recording" && a.setup.folder == "Mix"
+    assert w.focused() == root.child("name")
+}
+
+test "setup flow identity masks avatar label hover description and restores concealment on switching" {
+    let a = gallery.DeskDemo.new()
+    a.selected = 9
+    a.setup.step = 1
+    let w = ui.Scene.new<gallery.DeskEvent>(570.0,470.0)
+    defer w.close()
+    setup_step(a,mut w)
+    let root = gallery.setup_root()
+    let row = root.child("identity")
+    let reveal = row.child("show")
+    let .Some(r) = w.rect_of(reveal) else { assert false; return }
+    setup_key(mut a,mut w,.Move { x: r.x+5.0,y: r.y+5.0 })
+    for id in [row.child("badge"),row.child("label"),reveal,root.child("hint").child("tip")] {
+        assert std.text.contains(w.a11y.speak(id),"Identity hidden")
+    }
+    setup_press(mut a,mut w,reveal)
+    assert std.text.contains(w.a11y.speak(reveal),"studio@example.org")
+    setup_press(mut a,mut w,root.child("accounts").child("second"))
+    assert !a.setup.identity.revealed && a.setup.identity.second
+    for id in [row.child("badge"),row.child("label"),reveal,root.child("hint").child("tip")] {
+        assert !std.text.contains(w.a11y.speak(id),"@")
+    }
+    setup_press(mut a,mut w,reveal)
+    assert std.text.contains(w.a11y.speak(reveal),"river@example.org")
+    let _ = gallery.desk_on(mut a,.Pick(0),ui.Cmds.new<gallery.DeskEvent>())
+    assert !a.setup.identity.revealed
+}
+
+test "setup flow request preserves text on failed validation and rejects repeated and stale replies" {
+    let s = gallery.DeskSetup { step: 2 }
+    let cmds = ui.Cmds.new<gallery.DeskEvent>()
+    let root = gallery.setup_root().child("request")
+    for i in 0..2u64 {
+        let id = s.request.id
+        s.handle(.Answer(id,.Write(ui.FieldChange { operation: .Type,text: "Local check",selection: .{} })),mut cmds)
+        s.handle(.Answer(id,.Next),mut cmds)
+        s.handle(.Answer(id,.Next),mut cmds)
+        assert s.request.form.invalid() && s.request.form.answer(0) == "Local check"
+        s.handle(.Answer(id,.Select(.Activate(s.request.form.focus_id(root)))),mut cmds)
+        s.handle(.Answer(id,.Next),mut cmds)
+        assert s.request.form.phase() is .Review
+        s.handle(.Answer(id-1,.Submit),mut cmds)
+        assert s.request.accepted == i && s.request.form.phase() is .Review
+        s.handle(.Answer(id,.Submit),mut cmds)
+        s.handle(.Answer(id,.Submit),mut cmds)
+        s.handle(.Back,mut cmds)
+        assert s.request.accepted == i+1 && s.request.form.phase() is .Submitted && s.step == 2
+        s.handle(.Restart(id),mut cmds)
+        assert s.step == 0 && s.request.id != id && s.request.form.answer(0) == ""
+        s.step = 2
+    }
+}
+
+test "setup flow previous step invalidates replies and only clears the draft when its subject changes" {
+    let s = gallery.DeskSetup { step: 2 }
+    let cmds = ui.Cmds.new<gallery.DeskEvent>()
+    let original = s.request.id
+    s.handle(.Answer(original,.Write(ui.FieldChange { operation: .Type,text: "Local",selection: .{} })),mut cmds)
+    s.handle(.Back,mut cmds)
+    s.handle(.Continue,mut cmds)
+    s.handle(.Answer(original,.Next),mut cmds)
+    assert s.request.form.current() == 0 && s.request.form.answer(0) == "Local"
+    s.handle(.Back,mut cmds)
+    s.handle(.Switch(true),mut cmds)
+    s.handle(.Continue,mut cmds)
+    assert s.request.form.answer(0) == ""
+}

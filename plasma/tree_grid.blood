@@ -1,0 +1,323 @@
+namespace plasma
+
+/// Stable keys are independent of field order. Store this snapshot in app
+/// preferences. Rebuild it against a changed schema before applying it.
+pub struct GridPreferences {
+    order: Vec<u64> = []
+    widths: Vec<f32> = []
+    sort: Option<TableSort> = .None
+}
+
+pub struct GridFilter {
+    column: u64
+    query: str
+}
+
+/// A child refers to an earlier record. Zero denotes the virtual root.
+pub struct GridBranch {
+    record: DataGridRow
+    parent: u64 = 0
+    open: bool = false
+    detail: str = ""
+    priv depth: u64 = 1
+    priv children: Vec<u64> = []
+    priv label: str = ""
+    priv description: str = ""
+}
+
+pub fn GridBranch.new(move record: DataGridRow,parent: u64 = 0,detail: str = "") -> GridBranch {
+    GridBranch { record: move record,parent,detail: detail.clone() }
+}
+
+pub struct TreeGrid {
+    priv columns: Vec<DataGridColumn> = []
+    priv nodes: Vec<GridBranch> = []
+    priv roots: Vec<u64> = []
+    priv order: Vec<u64> = []
+    priv visible: Vec<u64> = []
+    priv filters: Vec<GridFilter> = []
+    priv sort: Option<TableSort> = .None
+    priv detail: u64 = 0
+    priv active: u64 = 0
+}
+
+pub fn TreeGrid.new(move columns: Vec<DataGridColumn>,move items: Vec<GridBranch>) -> Option<TreeGrid> {
+    if columns.len() == 0 { return .None }
+    let fields = Set.new<u64>()
+    for c in columns {
+        if c.hidden || c.title.trim_view().len == 0 || !fields.insert(c.id) || !std.f32.is_finite(c.max) || !(c.min >= 64.0 && c.min <= c.width && c.width <= c.max) { return .None }
+    }
+    let indices = Map.new<u64,u64>()
+    let roots: Vec<u64> = []
+    for i in 0..items.len() {
+        let id = items[i].record.id
+        if id == 0 || (indices.get(id) ?? std.u64.MAX) != std.u64.MAX || items[i].record.cells.len() != columns.len() { return .None }
+        if items[i].parent == 0 { roots.push(i) }
+        else {
+            let parent = indices.get(items[i].parent) ?? return .None
+            items[i].depth = items[parent].depth+1
+            items[parent].children.push(i)
+        }
+        indices.insert(id,i)
+    }
+    let g = TreeGrid { columns: move columns,nodes: move items,roots: move roots }
+    g.restore(GridPreferences {})
+    .Some(move g)
+}
+
+fn TreeGrid.field(g: TreeGrid,id: u64) -> Option<u64> {
+    for i in 0..g.columns.len() { if g.columns[i].id == id { return .Some(i) } }
+    .None
+}
+
+pub fn TreeGrid.snapshot(g: TreeGrid) -> GridPreferences {
+    let prefs = GridPreferences { sort: g.sort }
+    for i in g.order {
+        prefs.order.push(g.columns[i].id)
+        prefs.widths.push(g.columns[i].width)
+    }
+    move prefs
+}
+
+pub fn TreeGrid.restore(mut g: TreeGrid,prefs: GridPreferences) {
+    let used = Set.new<u64>()
+    g.order.clear()
+    for i in 0..prefs.order.len() {
+        let .Some(j) = g.field(prefs.order[i]) else { continue }
+        if !used.insert(j) { continue }
+        g.order.push(j)
+        if i < prefs.widths.len() && std.f32.is_finite(prefs.widths[i]) {
+            g.columns[j].width = std.num.min<f32>(g.columns[j].max,std.num.max<f32>(g.columns[j].min,prefs.widths[i]))
+        }
+    }
+    for j in 0..g.columns.len() { if used.insert(j) { g.order.push(j) } }
+    g.sort = .None
+    if prefs.sort is .Some(s) && g.field(s.column) is .Some { g.sort = prefs.sort }
+    g.refresh()
+}
+
+pub fn TreeGrid.reorder(mut g: TreeGrid,index: u64,other: u64) -> bool {
+    let n = g.order.len()
+    if index >= n || other >= n { return false }
+    std.slice.swap(mut g.order.slice_mut(0,n),index,other)
+    g.refresh()
+    true
+}
+
+pub fn TreeGrid.resize(mut g: TreeGrid,id: u64,width: f32) -> bool {
+    let .Some(i) = g.field(id) else { return false }
+    if !(width >= g.columns[i].min && width <= g.columns[i].max) { return false }
+    g.columns[i].width = width
+    true
+}
+
+pub fn TreeGrid.filter(mut g: TreeGrid,move filters: Vec<GridFilter>) -> bool {
+    for f in filters { if g.field(f.column) is .None { return false } }
+    for f in filters { if f.query.len > 0 { for i in 0..g.nodes.len() { if g.nodes[i].children.len() > 0 { g.nodes[i].open = true } }; break } }
+    g.filters = move filters
+    g.refresh()
+    true
+}
+
+pub fn TreeGrid.sort_by(mut g: TreeGrid,column: u64,descending: bool) {
+    if g.field(column) is .None { return }
+    g.sort = .Some(TableSort { column,descending })
+    g.refresh()
+}
+
+fn TreeGrid.schedule(g: TreeGrid,group: [u64],mut stack: Vec<u64>) {
+    let siblings: Vec<u64> = []
+    for index in group { siblings.push(index) }
+    if g.sort is .Some(key) && g.field(key.column) is .Some(j) {
+        siblings.sort_by { a,b =>
+            if key.descending { std.text.cmp(g.nodes[b].record.cells[j],g.nodes[a].record.cells[j]) }
+            else { std.text.cmp(g.nodes[a].record.cells[j],g.nodes[b].record.cells[j]) }
+        }
+    }
+    for i in 0..siblings.len() { stack.push(siblings[siblings.len()-1-i]) }
+}
+
+fn TreeGrid.refresh(mut g: TreeGrid) {
+    let keep: Vec<bool> = []
+    for node in g.nodes {
+        let matches = for f in g.filters {
+            if f.query.len == 0 { continue }
+            if g.field(f.column) is .Some(i) && !std.text.contains(std.text.lower(node.record.cells[i]),std.text.lower(f.query)) {
+                break false
+            }
+        } else { true }
+        keep.push(matches)
+    }
+    for k in 0..g.nodes.len() {
+        let i = g.nodes.len()-1-k
+        for j in g.nodes[i].children { if keep[j] { keep[i] = true; break } }
+    }
+    let stack: Vec<u64> = []
+    g.schedule(g.roots.view_of(),mut stack)
+    g.visible.clear()
+    let found = false
+    while stack.len() > 0 {
+        let i = stack[stack.len()-1]
+        stack.truncate(stack.len()-1)
+        if !keep[i] { continue }
+        g.visible.push(i)
+        let open = if g.nodes[i].children.len() == 0 { g.detail == g.nodes[i].record.id } else { g.nodes[i].open }
+        let symbol = if open { "▾ " } else { "▸ " }
+        let state = if open { "expanded" } else { "collapsed" }
+        g.nodes[i].label = "${symbol}${g.nodes[i].record.cells[g.order[0]]}"
+        g.nodes[i].description = "Level ${g.nodes[i].depth}, ${state}"
+        if g.nodes[i].record.id == g.active { found = true }
+        if g.nodes[i].open { g.schedule(g.nodes[i].children.view_of(),mut stack) }
+    }
+    if !found { g.active = if g.visible.len() == 0 { 0 } else { g.nodes[g.visible[0]].record.id } }
+}
+
+pub fn TreeGrid.active(g: TreeGrid) -> u64 { g.active }
+pub fn TreeGrid.count(g: TreeGrid) -> u64 { g.visible.len() }
+pub fn TreeGrid.row(g: TreeGrid,index: u64) -> u64 {
+    if index >= g.visible.len() { return 0 }
+    g.nodes[g.visible[index]].record.id
+}
+
+fn TreeGrid.index(g: TreeGrid,id: u64) -> Option<u64> {
+    for i in 0..g.nodes.len() { if g.nodes[i].record.id == id { return .Some(i) } }
+    .None
+}
+
+pub fn TreeGrid.select(mut g: TreeGrid,id: u64) -> bool {
+    for i in g.visible {
+        if g.nodes[i].record.id == id { g.active = id; return true }
+    }
+    false
+}
+
+/// Close a branch or move up to the parent of a leaf.
+pub fn TreeGrid.collapse(mut g: TreeGrid,id: u64) -> bool {
+    let .Some(i) = g.index(id) else { return false }
+    let key = if g.nodes[i].open { id } else { g.nodes[i].parent }
+    let .Some(j) = g.index(key) else { return false }
+    g.nodes[j].open = false
+    g.active = key
+    g.refresh()
+    true
+}
+
+pub fn TreeGrid.toggle(mut g: TreeGrid,id: u64) {
+    let .Some(i) = g.index(id) else { return }
+    if !g.select(id) { return }
+    if g.nodes[i].children.len() == 0 {
+        g.detail = if g.detail == id { 0 } else { id }
+        g.refresh()
+    } else {
+        g.nodes[i].open = !g.nodes[i].open
+        g.refresh()
+    }
+}
+
+pub fn TreeGrid.details(g: TreeGrid) -> u64 { g.detail }
+
+pub fn TreeGrid.edit(g: TreeGrid,row: u64,column: u64) -> Option<CellEdit> {
+    let i = g.index(row)?
+    let j = g.field(column)?
+    let value = g.nodes[i].record.cells[j]
+    .Some(CellEdit { row,column,before: value.clone(),draft: value.clone() })
+}
+
+/// Compare every row and column before applying any edit. Reverse only if
+/// each value still matches, so rollback cannot clobber a newer draft.
+pub fn TreeGrid.apply(mut g: TreeGrid,edits: [CellEdit],reverse: bool = false) -> bool {
+    if edits.len == 0 { return false }
+    let keys = Set.new<u64>()
+    let targets: Vec<(u64,u64)> = []
+    for e in edits {
+        let .Some(i) = g.index(e.row) else { return false }
+        let .Some(j) = g.field(e.column) else { return false }
+        if !keys.insert(i*g.columns.len()+j) { return false }
+        if g.nodes[i].record.cells[j] != (if reverse { e.draft } else { e.before }) { return false }
+        targets.push((i,j))
+    }
+    for k in 0..targets.len() {
+        let (i,j) = targets[k]
+        g.nodes[i].record.cells[j] = if reverse { edits[k].before.clone() } else { edits[k].draft.clone() }
+    }
+    g.refresh()
+    true
+}
+
+@derive(Copy)
+pub enum TreeGridEvent { Toggle(u64),Select(u64),Collapse(u64),Sort(u64) }
+
+pub fn grid_branch(root: ui.Id,id: u64) -> ui.Id { root.child("body").index(id).child("fields").index(0).child("item") }
+
+pub fn TreeGrid.handle(mut g: TreeGrid,event: TreeGridEvent) {
+    match event {
+        .Select(id) => { let _ = g.select(id) }
+        .Toggle(id) => g.toggle(id)
+        .Collapse(id) => { let _ = g.collapse(id) }
+        .Sort(id) => {
+            let descending = g.sort is .Some(key) && key.column == id && !key.descending
+            g.sort_by(id,descending)
+        }
+    }
+}
+
+/// Render a bounded hierarchy. The first column contains the branch button.
+/// Use a scroll area when the application supplies more rows than fit.
+pub fn TreeGrid.render<Msg>(g: TreeGrid,mut v: ui.View<Msg>,key: str,label: str,p: Palette,send: |TreeGridEvent| -> Msg) {
+    let frame = v.open_col(key,ui.Box { w: .Fill,gap: 4.0 })
+    let root = v.scope_id().child("body")
+    let headers = v.open_row("headers",ui.Box { w: .Fill,gap: 6.0 })
+    for j in 0..g.order.len() {
+        let c = g.columns[g.order[j]]
+        let slot = v.open_col_ix(j,ui.Box { w: .Fixed(c.width) })
+        mark_header(mut v,j,root)
+        Chip { label: c.title.clone(),width: c.width,selected: g.sort is .Some(k) && k.column == c.id,height: 28.0 }.render(mut v,"sort",p,send(.Sort(c.id)))
+        v.end(move slot)
+    }
+    v.end(move headers)
+    if g.count() == 0 { typography(mut v,"empty","No matches",.Body,p); v.end(move frame); return }
+    let body = v.open_col("body",ui.Box { w: .Fill,gap: 5.0 })
+    mark_grid(mut v,MARK_TABLE,g.count(),g.order.len())
+    let active = v.style(ui.Style { bg: .Some(p.selected_fill()),radius: p.tokens.corners.row })
+    let font = type_style(mut v,p.tokens.type_scale.body,ui.FACE_MEDIUM,p.text)
+    for i in 0..g.visible.len() {
+        let node = g.nodes[g.visible[i]]
+        let id = node.record.id
+        let group = v.open_col_ix(id,ui.Box { w: .Fill,gap: 4.0,style: if id == g.active { active } else { ui.StyleId.none() } })
+        mark_grid(mut v,MARK_TABLE_ROW,i)
+        let row = v.open_row("fields",ui.Box { w: .Fill,gap: 6.0,align: .Center })
+        for j in 0..g.order.len() {
+            let col = g.order[j]
+            let w = g.columns[col].width
+            let cell = v.open_row_ix(j,ui.Box { w: .Fixed(w),h: .Fixed(32.0),align: .Center })
+            mark_grid(mut v,MARK_TABLE_CELL,i,j,1)
+            let value = node.record.cells[col]
+            if j == 0 {
+                let branch = node.children.len() > 0
+                let open = if branch { node.open } else { g.detail == id }
+                let pad = std.num.min<f32>(w-50.0,(node.depth-1).to_f32()*16.0)
+                if pad > 0.0 { v.spacer("depth",.Fixed(pad),.Fixed(1.0)) }
+                let style = v.style(ui.Style { color: .Some(ink(if branch { p.accent } else { p.text })),
+                    font: ui.Font.aligned(p.tokens.type_scale.body,ui.FACE_MEDIUM,.Left),radius: p.tokens.corners.row,
+                    hover_bg: .Some(ink(p.hover)),focus_for: v.scope_id().child("item"),clip_children: true,
+                    pad: ui.Insets.xy(8.0,4.0) })
+                v.button_box("item",node.label,.Fill,.Fixed(28.0),style,send(.Toggle(id)))
+                v.describe(if open { ui.EXPANDED } else { 0u8 },node.description)
+                v.on_key(.Left,ui.Mods {},send(.Collapse(id)))
+                if i > 0 { v.on_key(.Up,ui.Mods {},send(.Select(g.row(i-1)))) }
+                if i+1 < g.count() { v.on_key(.Down,ui.Mods {},send(.Select(g.row(i+1)))) }
+            } else { v.text_box("value",value,.Fill,.Hug,font) }
+            v.end(move cell)
+        }
+        v.end(move row)
+        if g.detail == id && node.detail.len > 0 {
+            let detail = v.open_row("detail",ui.Box { w: .Fill,pad: ui.Insets.xy(24.0,5.0) })
+            typography(mut v,"text",node.detail,.Caption,p)
+            v.end(move detail)
+        }
+        v.end(move group)
+    }
+    v.end(move body)
+    v.describe_pane_title(label)
+    v.end(move frame)
+}

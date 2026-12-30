@@ -6,10 +6,6 @@ pub enum TextViewEvent { Select(u64,SelectInput), Activate(u64) }
 @derive(Copy, Eq)
 pub enum TextViewAction { None, Changed, Copy, Open(u64) }
 
-pub fn TextView.selected(d: TextView) -> str {
-    if d.active < d.len() { d.blocks[d.active].selection.selected() } else { "" }
-}
-
 /// A block (or table cell) owns the caret. Ctrl+A selects that block.
 pub fn TextView.handle(mut d: TextView, event: TextViewEvent) -> TextViewAction {
     if d.disabled { return .None }
@@ -17,14 +13,25 @@ pub fn TextView.handle(mut d: TextView, event: TextViewEvent) -> TextViewAction 
         .Activate(i) => if i < d.targets.len() { return .Open(i) }
         .Select(i,input) => if i < d.len() {
             if !(input is .Blur | .Release) && d.active != i {
-                let old = d.active
-                let _ = d.blocks[old].selection.clear()
+                d.clear_selection()
                 d.active = i
             }
+            let spanning = d.remote is .Some
+            if input is .Drag { x,y } {
+                if !d.blocks[i].selection.dragging || i != d.active { return .None }
+                d.remote = d.drag_target(x,y)
+                if d.remote is .Some { return .Changed }
+            }
+            if input is .Key { key,mods } {
+                if spanning && ui.edit_key(key,mods) is .Copy { return .Copy }
+                if mods == (ui.Mods { shift: true }) && key is .Up | .Down && d.extend_block(key is .Down) { return .Changed }
+                d.remote = .None
+            }
+            if input is .Press { .. } { d.remote = .None }
             match d.blocks[i].selection.handle(input) {
                 .Copy => return .Copy
                 .Changed => return .Changed
-                .None => ()
+                .None => if spanning && d.remote is .None { return .Changed }
             }
         }
     }
@@ -120,6 +127,25 @@ pub fn TextView.fit(mut d: TextView, width: f32, scale: f32, p: Palette,
     for i in 0..d.len() {
         if d.blocks[i].fit(width,scale,italic,reset,p,line) { changed = true }
     }
+    let y = 0.0f32
+    let i = 0u64
+    while i < d.len() {
+        let end = std.num.min<u64>(d.len(),i+d.blocks[i].columns)
+        let cell = width/d.blocks[i].columns.to_f32()
+        let height = 1.0f32
+        for j in i..end {
+            if !(d.blocks[j].kind is .Rule) { height = std.num.max<f32>(height,d.blocks[j].selection.height) }
+        }
+        for j in i..end {
+            let b = d.blocks[j]
+            let left = (j-i).to_f32()*cell+(if b.rtl { cell-b.room(width)-b.inset() } else { b.inset() })
+            d.blocks[j].top = y
+            d.blocks[j].left = left
+            d.blocks[j].row_height = height
+        }
+        y += height+p.metrics().stack
+        i = end
+    }
     d.fitted_face = italic
     changed
 }
@@ -199,10 +225,10 @@ priv fn TextView.block<Msg>(d: TextView, mut v: ui.View<Msg>, i: u64, width: f32
     v.text_box("read",s.text,.Fill,.Fill,quiet)
     if b.kind is .Heading { v.describe_heading() }
     let lines = v.open_col("lines",ui.Box { w: .Fill,h: .Fill,gap: 0.0 })
-    let (lo,hi) = s.range()
+    let (lo,hi) = d.block_range(i)
     let k = 0u64
     let name = 0u64
-    let caret = if !d.disabled && s.shows_caret() { s.line_of(s.head,s.upper) } else { s.lines.len() }
+    let caret = if !d.disabled && d.remote is .None && s.shows_caret() { s.line_of(s.head,s.upper) } else { s.lines.len() }
     let y = 0.0f32
     for j in 0..s.lines.len() {
         let l = s.lines[j]
@@ -231,7 +257,9 @@ priv fn TextView.block<Msg>(d: TextView, mut v: ui.View<Msg>, i: u64, width: f32
             if span.face.link > 0 { name += 1 }
             if w <= 0.0 { continue }
             let part = v.open_stack_at("part",r,ui.Box.fixed(w,l.h))
-            if span.face.link > 0 {
+            if span.face.object > 0 && s.fitted is .Some && s.objects[span.face.object-1].width > 0.0 {
+                inline_face(mut v,s.objects[span.face.object-1].content,s.text[start..end],w,l.h,p)
+            } else if span.face.link > 0 {
                 d.fragment(mut v,span,b.kind,s.text[start..end],b.link_names[label],w,l.h,p,send)
             } else { d.fragment(mut v,span,b.kind,s.text[start..end],"",w,l.h,p,send) }
             v.end(move part)
@@ -245,7 +273,7 @@ priv fn TextView.block<Msg>(d: TextView, mut v: ui.View<Msg>, i: u64, width: f32
     v.end(move lines)
     v.end(move area)
     let drag = s.dragging
-    let selected = s.has_selection()
+    let selected = s.has_selection() || (d.active == i && d.remote is .Some)
     v.describe(if d.disabled { ui.DISABLED } else { 0u8 },s.text)
     if !d.disabled && s.text.len > 0 {
         v.on_input(|move e| rich_input(move e,i,drag,selected,rtl,room,send))

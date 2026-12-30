@@ -6,7 +6,7 @@ These checks cover [moving items between lists](components/item-transfer.md), [T
 
 **Measured on 2026-12-29.** All 35 pages behind More passed in dark, light and high contrast. That is 105 private Xvfb windows. Each window covers regular and compact density at 820 × 486 and 480 × 470. The [driver](../scripts/native/theme/more.py) uses real key and pointer events and reads names and states through the Linux accessibility bridge. The Menus page passed in the same themes.
 
-There are [228 captures](screenshots/README.md#desktop-examples) of the six new pages.
+There are [240 captures](screenshots/README.md#desktop-examples) of the six pages. The additional 12 show cross-block selection in Text View. On the follow-up run, both drag directions copied the expected prose, tab-separated cells, link label and code to the private X11 clipboard at both widths and densities in each theme. The driver copied a different heading between gestures to guard against a stale clipboard. Only Text View was rerun for this change.
 
 These windows found one gallery fault. Command Pages ignored every key in a real window, because the gallery blocked its events while a dialog was open. A test now drives it through the whole gallery.
 
@@ -43,6 +43,8 @@ Combobox, the command palette and Command Pages no longer describe the field. Th
 | Text View | 54.783 | 0 | 0.277 | 0.318 | 0.507 |
 | Editor | 66.463 | 0 | 0.287 | 0.305 | 0.358 |
 | Command Pages | 37.661 | 0 | 0.386 | 0.429 | 0.274 |
+
+**Text View follow-up, Linux, Blood 0.0.26.** With the additional code block and inline examples, three headless runs of 1,200 invalidated redraws at 820 × 486 after 60 warmups measured 59.809, 59.965 and 66.885 µs per redraw. The median was 59.965 µs, with zero heap allocations in the timed loops. The earlier 54.783 µs fixture above contained less content. The headless probe excludes image upload, window text preparation and GPU rendering. The private wide regular window recorded 0.252, 0.282 and 1.054 ms of idle CPU time in one three-second sample each for dark, light and high contrast. All three recorded zero presents and allocations.
 
 Prompt measured 53.835 µs in the same runs, against 53.411 µs in the [earlier checks](picker-checks.md#cost).
 

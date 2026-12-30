@@ -139,8 +139,11 @@ priv const MENU_ITEM: u8 = 230u8
 // This matches plasma/calendar.blood.
 priv const DAY: u8 = 229u8
 
-// Marks on a plain container: table parts, a tab list, a tab panel or a menu.
-priv fn box_mark(extra: u8) -> bool { extra >= MENU && extra <= TABLE }
+// This matches plasma/interactive_rows.blood. Only the visible window
+// exists in the access tree, so its child count is not the dataset size.
+priv const ACTION_VIEWPORT: u8 = 227u8
+
+priv fn box_mark(extra: u8) -> bool { extra == ACTION_VIEWPORT || (extra >= MENU && extra <= TABLE) }
 
 priv fn progress_node(d: ui.engine.Decl, i: u64) -> bool {
     let parent = d.parent[i]
@@ -217,12 +220,12 @@ priv fn identify_control(d: ui.engine.Decl, mut node: ui.engine.A11yNode, mut cu
             return
         }
         if box && box_mark(m.extra) {
-            node.role = m.extra
+            node.role = if m.extra == ACTION_VIEWPORT { ui.engine.Role.ScrollView.raw() } else { m.extra }
             node.pos_in_set = m.aux0
             node.set_size = m.aux1
             node.pad = m.aux2
-            // A Data Grid header, a calendar and a menu carry their titles as values.
-            if (m.extra == TABLE_HEADER || m.extra == TABLE || m.extra == MENU) && node.label_len == 0 {
+            // Named containers carry their titles as values.
+            if (m.extra == TABLE_HEADER || m.extra == TABLE || m.extra == MENU || m.extra == ACTION_VIEWPORT) && node.label_len == 0 {
                 node.label_at = node.value_at
                 node.label_len = node.value_len
                 node.value_len = 0u32

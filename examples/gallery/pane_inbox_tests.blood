@@ -1,0 +1,87 @@
+namespace gallery.tests
+
+fn inbox_pointer(kind: plasma.DragKind,x: f32,y: f32) -> plasma.DragInput {
+    plasma.DragInput { kind,point: ui.canvas.Pt.new(x,y) }
+}
+
+test "panes swipe locks the first axis and cancels changed rows" {
+    let s = plasma.SwipeRow.new()
+    let press = inbox_pointer(.Press,100.0,90.0)
+    let _ = s.route(2,press,3)
+    let _ = s.route(2,inbox_pointer(.Motion,97.0,79.0),3)
+    assert s.route(2,inbox_pointer(.Release,12.0,63.0),3) == .Scroll(27.0)
+    assert !s.active(2) && s.pull(2) == 0.0
+    let _ = s.route(2,press,3)
+    let _ = s.route(2,inbox_pointer(.Motion,41.0,88.0),3)
+    assert s.pull(2) == 59.0 && s.route(2,inbox_pointer(.Release,10.0,130.0),3) is .Reveal
+    let _ = s.route(2,press,3)
+    assert s.route(2,inbox_pointer(.Release,12.0,94.0),4) is .None
+    let _ = s.route(2,press,4,true)
+    assert s.route(2,inbox_pointer(.Release,161.0,90.0),4,true) is .Reveal
+    let _ = s.route(2,press,4)
+    assert s.route(2,inbox_pointer(.Cancel,96.0,91.0),4) is .None && !s.active(2)
+}
+
+test "panes inbox preserves history after expiry and focuses a surviving source" {
+    let a = gallery.PaneWorkspace {}
+    let w = ui.Scene.new<gallery.PaneStudioEvent>(540.0,400.0)
+    defer w.close()
+    render_pane(a,mut w)
+    panes_key(mut a,mut w,.Key { key: .Char { ch: 98 },mods: ui.Mods { cmd: true } })
+    let fan = ui.key("studio").child("actions")
+    panes_key(mut a,mut w,.Activate(plasma.fan_button(fan)))
+    panes_key(mut a,mut w,.Activate(plasma.fan_item(fan,2)))
+    assert a.inbox.visible && a.inbox.toast.advance(2_000_000_000)
+    assert a.inbox.at(0) == 1 && w.focused() == gallery.inbox_item(1)
+    panes_key(mut a,mut w,.Key { key: .Left })
+    panes_key(mut a,mut w,.Key { key: .Enter })
+    assert a.inbox.read[0] && a.inbox.menu == 0
+    panes_key(mut a,mut w,.Key { key: .F { n: 10 },mods: ui.Mods { shift: true } })
+    panes_key(mut a,mut w,.Activate(gallery.inbox_root().index(1).child("clear")))
+    assert a.inbox.at(0) == 2 && a.inbox.at(1) == 4 && w.focused() == gallery.inbox_item(2)
+    assert w.rect_of(gallery.inbox_item(1)) is .None
+    panes_key(mut a,mut w,.Activate(gallery.inbox_root().index(2).child("more")))
+    panes_key(mut a,mut w,.Activate(gallery.inbox_root().index(2).child("clear")))
+    assert a.inbox.at(0) == 0 && w.focused() == gallery.inbox_root().child("bar").child("back")
+    panes_key(mut a,mut w,.Key { key: .Escape })
+    assert !a.inbox.visible && w.focused() == plasma.fan_button(fan)
+}
+
+test "panes inbox destinations revalidate graphemes and retain separate queued text" {
+    let a = gallery.PaneWorkspace {}
+    a.board.visible = true
+    a.inbox.visible = true
+    let cmds = ui.Cmds.new<gallery.PaneStudioEvent>()
+    cmds = gallery.pane_update(mut a,.Inbox(.Type("1234567890123")),move cmds)
+    cmds = gallery.pane_update(mut a,.Inbox(.Destination(1)),move cmds)
+    assert !a.inbox.can_queue() && a.inbox.summary == "Over limit by 1"
+    cmds = gallery.pane_update(mut a,.Inbox(.Queue),move cmds)
+    assert a.inbox.pending[1] == ""
+    cmds = gallery.pane_update(mut a,.Inbox(.Destination(0)),move cmds)
+    cmds = gallery.pane_update(mut a,.Inbox(.Queue),move cmds)
+    cmds = gallery.pane_update(mut a,.Inbox(.Destination(1)),move cmds)
+    cmds = gallery.pane_update(mut a,.Inbox(.Type("12345678901é")),move cmds)
+    assert a.inbox.can_queue() && a.inbox.count == 12
+    cmds = gallery.pane_update(mut a,.Inbox(.Queue),move cmds)
+    cmds = gallery.pane_update(mut a,.Inbox(.Destination(0)),move cmds)
+    let _ = gallery.pane_update(mut a,.Inbox(.Restore),move cmds)
+    assert a.inbox.entry == "1234567890123" && a.inbox.pending[1] == "12345678901é"
+}
+
+test "panes announcement burst prioritizes errors and suppresses repeated status" {
+    let b = plasma.AnnouncementBatch.new()
+    b.push(.Status,"Starting",0)
+    b.push(.Validation,"Offline",3)
+    b.push(.Validation,"Offline",4)
+    b.push(.Status,"Finished",5)
+    b.push(.Status,"Finished",12)
+    let (urgent,error) = b.take(13)
+    assert urgent is .Assertive && error == "Offline"
+    let (early,_) = b.take(350_000_004)
+    assert early is .Silent
+    let (late,final_text) = b.take(350_000_005)
+    assert late is .Polite && final_text == "Finished" && b.wakeup() is .Idle
+    b.push(.Status,"Finished",400_000_000)
+    let (duplicate,_) = b.take(900_000_000)
+    assert duplicate is .Silent
+}

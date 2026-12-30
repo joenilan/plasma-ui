@@ -3,6 +3,8 @@
 namespace plasma.desktop
 
 pub extern service WindowHost {
+    fn preview(handle: u64, op: u32, x: u32, y: u32, w: u32, h: u32) -> u32 = "plasma_desktop_preview"
+    fn tray(handle: u64, op: u32, accent: u32, background: u32) -> u32 = "plasma_desktop_tray"
     fn window_caps(handle: u64) -> u32 = "plasma_desktop_window_caps"
     fn request(handle: u64, op: u32, x: f32, y: f32) -> u32 = "plasma_desktop_window_request"
 }

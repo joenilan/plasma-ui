@@ -1,0 +1,86 @@
+namespace plasma
+
+/// The app supplies a window-local handle or a themed badge. No URL is
+/// resolved. Text leaves the Markdown fallback visible and selectable.
+@derive(Copy)
+pub enum InlineContent { Text, Picture(ImageSource), Badge(Tone) }
+
+/// UTF-8 byte ranges in the original Markdown and the displayed block.
+/// The source range includes the complete image markup.
+@derive(Copy, Eq)
+pub struct InlineRange { start: u64, end: u64, first: u64, last: u64 }
+
+@derive(Copy)
+struct InlineSlot {
+    range: InlineRange
+    width: f32 = 0.0
+    height: f32 = 0.0
+    content: InlineContent = .Text
+}
+
+pub fn TextView.inline_range(d: TextView,block: u64,index: u64) -> Option<InlineRange> {
+    if block >= d.len() || index >= d.blocks[block].selection.objects.len() { return .None }
+    .Some(d.blocks[block].selection.objects[index].range)
+}
+
+/// Update by occurrence, never by filename. Refit before the next draw.
+/// A frame change at the same size reuses the layout.
+pub fn TextView.set_inline(mut d: TextView,block: u64,index: u64,content: InlineContent,width: f32,height: f32) -> bool {
+    let .Some(range) = d.inline_range(block,index) else { return false }
+    let fallback = content is .Text
+    if !fallback && (!(width >= 1.0 && width <= ui.MAX_LAYOUT_F32) || !(height >= 1.0 && height <= ui.MAX_LAYOUT_F32)) { return false }
+    if content is .Picture(src) && !src.valid() { return false }
+    let w = if fallback { 0.0f32 } else { width }
+    let h = if fallback { 0.0f32 } else { height }
+    let changed = d.blocks[block].selection.objects[index].width != w || d.blocks[block].selection.objects[index].height != h
+    if changed {
+        d.blocks[block].selection.fitted = .None
+        // Never copy half a description if an image replaces selected text.
+        if !fallback { d.blocks[block].selection.snap_object(range) }
+        if !fallback && d.remote is .Some(end) && end.block == block && end.at > range.first && end.at < range.last {
+            d.remote = .Some(RichEnd { block,at: if block < d.active { range.first } else { range.last } })
+        }
+    }
+    d.blocks[block].selection.objects[index] = InlineSlot { range,width: w,height: h,content }
+    true
+}
+
+fn SelectableText.snap_object(mut s: SelectableText,range: InlineRange) {
+    let reverse = s.head < s.anchor
+    let empty = s.head == s.anchor
+    if s.head > range.first && s.head < range.last { s.head = if reverse { range.first } else { range.last } }
+    if s.anchor > range.first && s.anchor < range.last { s.anchor = if reverse || empty { range.last } else { range.first } }
+    if s.from > range.first && s.from < range.last { s.from = range.first }
+    if s.to > range.first && s.to < range.last { s.to = range.last }
+}
+
+/// Hit test in the same block-local, start-relative coordinates as SelectInput.
+pub fn TextView.inline_hit(d: TextView,block: u64,x: f32,y: f32) -> Option<InlineRange> {
+    if block >= d.len() || !std.f32.is_finite(x) || !std.f32.is_finite(y) { return .None }
+    let s = d.blocks[block].selection
+    if s.fitted is .None { return .None }
+    for l in s.lines {
+        if y < l.y || y >= l.y+l.h { continue }
+        for slot in s.objects {
+            let r = slot.range
+            if slot.width > 0.0 && r.first >= l.start && r.last <= l.end && x >= s.stop(l,r.first) && x < s.stop(l,r.last) {
+                return .Some(r)
+            }
+        }
+    }
+    .None
+}
+
+fn inline_face<Msg>(mut v: ui.View<Msg>, content: InlineContent, fallback: str, w: f32,h: f32,p: Palette) {
+    let label = fallback[8..fallback.len-1]
+    let box = v.open_row("media",ui.Box { w: .Fixed(w),h: .Fixed(h),align: .Center,justify: .Center,
+        style: v.style(ui.Style { clip_children: true }) })
+    // The read node already exposes the entire line including fallback text.
+    v.decorative()
+    match content {
+        .Picture(source) => (Image { source,width: w,height: h }).render(mut v,"picture","",p)
+        .Badge(tone) => badge(mut v,"badge",label,tone,p)
+        .Text => ()
+    }
+    v.end(move box)
+}

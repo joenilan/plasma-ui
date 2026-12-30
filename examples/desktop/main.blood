@@ -1,0 +1,95 @@
+/// Staged in place of the accessible launcher for the desktop example.
+namespace accessible
+
+pub fn main() -> u8 {
+    provide { plasma.typeset.Host, plasma.desktop.WindowHost, ui.WindowHost, plasma.atspi.Host } { run_desktop() }
+}
+
+fn run_desktop() -> u8 needs { ui.WindowHost,plasma.desktop.WindowHost,plasma.atspi.Host } {
+    let a = gallery.DeskDemo.new()
+    if a.threads.len() != 10 { return 3 }
+    let window = ui.Window.open(1360.0,880.0,"Plasma · Desktop",ui.tokens.Theme.Dark,ui.SurfaceMode.Standard {})
+    if !window.is_open() { return 2 }
+    defer window.close()
+    defer a.shelf.close(mut window)
+    defer a.artwork.close(mut window)
+    let bridge = plasma.atspi.Bridge.open(window,"Plasma Desktop","Plasma · Desktop")
+    defer bridge.close()
+    let _ = window.set_min_size(570.0,470.0)
+    let scene = ui.Scene.new<gallery.DeskEvent>(1360.0,880.0)
+    defer scene.close()
+    scene.prefer(.Instant)
+    let events = [ui.engine.HostEvent { kind: 0,mods: 0,a: 0,b: 0,t_ns: 0 }; 32]
+    let host = window.host_text()
+    let last = 0u64
+    loop {
+        if a.copy {
+            a.copied = window.clipboard_write(gallery.DESK_CODE)
+            a.copy = false
+            if !a.copied { a.notice = "Clipboard unavailable" }
+            scene.invalidate()
+        }
+        if a.command == 3 { return 0 }
+        if a.command == 1 { let _ = plasma.desktop.minimize(window) }
+        if a.command == 2 {
+            if plasma.desktop.window_state(window).maximized { let _ = plasma.desktop.restore(window) }
+            else { let _ = plasma.desktop.maximize(window) }
+        }
+        a.command = 0
+        bridge.pump()
+        a.clock = std.perf.now_ns()
+        let clock = a.clock
+        let holding = a.advance_hold(mut scene,clock)
+        let art_wait = a.media_wait(mut window,clock)
+        let face_wait = a.font_wait(mut window,clock)
+        let media = std.num.min<u64>(std.num.min<u64>(art_wait,face_wait),a.preset_wait(clock))
+        if media == 0 { scene.invalidate() }
+        let ticking = a.selected == 3 && a.running
+        if ticking && std.perf.now_ns()-last >= 40000000 {
+            a.sample()
+            last = std.perf.now_ns()
+            scene.invalidate()
+        }
+        let focused = scene.focused() == gallery.desk_field()
+        if a.focused != focused { a.focused = focused; scene.invalidate() }
+        let kind = scene.step_host_with_deferred(a,mut window,gallery.desk_draw)
+        let again = false
+        if !(kind is .Idle) {
+            if !a.browsing && a.selected == 1 { again = a.settle_history(mut scene) }
+            if !a.browsing && (a.selected == 0 || (a.selected >= 5 && a.selected < 8)) {
+                let p = plasma.composer_palette(a.colors())
+                again = a.threads[a.selected].draft.settle(mut scene,gallery.desk_field(),window.ui_scale(),p,{ f,b,at,n => host.line(f,b,at,n) })
+            }
+            window.encode(scene,kind)
+        }
+        if !(kind is .Idle) || window.has_pending_submit() { let _ = window.present(mut scene,kind,scene.wants_frame()) }
+        bridge.publish(window,scene,!(kind is .Idle))
+        if a.settle_threads(mut scene) { again = true }
+        if a.jump is .Some(to) && scene.scroll_range_of(gallery.desk_port()) is .Some(r) {
+            let delta = r.most*to.to_f32()*0.5-scene.scroll_of(gallery.desk_port())
+            let _ = scene.eph.scroll_by(gallery.desk_port(),delta,r.most,scene.now_ns)
+            a.jump = .None
+            a.active = to
+            scene.invalidate()
+            again = true
+        }
+        if a.finish_paste(mut scene) { again = true }
+        if a.refocus {
+            a.refocus = false
+            let _ = scene.eph.focus_to(gallery.desk_field())
+            scene.invalidate()
+            again = true
+        }
+        if again { continue }
+        let wait = if scene.wants_frame() { 8u64 } else if holding { 16u64 } else if ticking { 40u64 } else { 2000u64 }
+        let count = window.poll_window(bridge.wait_ms(std.num.min<u64>(wait,media)),mut events,mut scene,ui.OutlineText {})
+        for i in 0..count {
+            let ev = events[i]
+            bridge.observe(ev)
+            if ev.kind == ui.engine.EV_RESIZE { a.viewport(ev.a.to_f32()/16.0,ev.b.to_f32()/16.0) }
+            if gallery.desk_input(mut a,mut scene,window,ev) { continue }
+            if !window.route_event_with(ev,mut scene,mut a,gallery.desk_draw,gallery.desk_on) { return 0 }
+        }
+    }
+    0
+}

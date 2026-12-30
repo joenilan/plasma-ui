@@ -1,0 +1,99 @@
+namespace gallery.tests
+
+test "panes find previews file choices and skips stale replacements" {
+    let p = gallery.PaneProject {}
+    let cmds = ui.Cmds.new<gallery.PaneStudioEvent>()
+    p.update(.Show,mut cmds)
+    assert p.reviews.len() == 3 && p.files[0].starts_with("mic")
+    p.update(.Select(1),mut cmds)
+    p.update(.Toggle,mut cmds)
+    p.update(.Select(2),mut cmds)
+    p.update(.Change,mut cmds)
+    p.update(.Apply,mut cmds)
+    assert p.files[0].starts_with("bus") && p.files[0].ends_with("bus right\nend")
+    assert p.files[1] == "mic center\nfade" && p.files[2] == "check mic\nexternal edit"
+    assert p.status == "Updated 1 · Skipped 1"
+    p.update(.Query(""),mut cmds)
+    p.update(.Preview,mut cmds)
+    assert p.reviews[0].diff.hunks.len() == 0
+    p.update(.Query("bus"),mut cmds)
+    assert p.reviews.len() == 0
+}
+
+test "panes merge preserves comments across layouts and requires review" {
+    let r = plasma.DiffReview.new(11,4,plasma.Diff.new("old\nshared\nlast","new\nshared\nmore\n"))
+    assert r.result(11,4) is .None
+    r.choose(.Original)
+    r.comment("keep first")
+    r.diff.handle(.Next)
+    assert r.note() == "" && r.result(11,4) is .None
+    r.choose(.Incoming)
+    r.comment("take last")
+    r.diff.handle(.Split)
+    assert r.note() == "take last"
+    assert r.result(12,4) is .None && r.result(11,5) is .None
+    assert r.result(11,4) is .Some(value) && value == "old\nshared\nmore\n"
+    r.diff.handle(.Previous)
+    assert r.note() == "keep first" && r.choice() is .Original
+}
+
+test "panes recover blocks a second change before saving or reloading" {
+    let p = gallery.PaneProject {}
+    let cmds = ui.Cmds.new<gallery.PaneStudioEvent>()
+    p.update(.Compare,mut cmds)
+    p.update(.Draft("local"),mut cmds)
+    p.update(.Change,mut cmds)
+    p.update(.Save,mut cmds)
+    assert p.draft == "local" && p.disk != "local" && p.compared == p.version
+    p.update(.Change,mut cmds)
+    p.update(.Reload,mut cmds)
+    assert p.draft == "local" && p.compared == p.version
+    p.update(.Keep,mut cmds)
+    p.update(.Change,mut cmds)
+    p.update(.Save,mut cmds)
+    assert p.disk != "local" && p.draft == "local"
+    p.update(.Keep,mut cmds)
+    p.update(.Save,mut cmds)
+    assert p.disk == "local"
+    p.update(.Change,mut cmds)
+    p.update(.Save,mut cmds)
+    p.update(.Reload,mut cmds)
+    assert p.draft == p.disk && p.draft != "local"
+}
+
+test "panes path refresh keeps checked paths and excludes arrivals" {
+    let p = gallery.PaneProject {}
+    let cmds = ui.Cmds.new<gallery.PaneStudioEvent>()
+    p.update(.Browse,mut cmds)
+    p.update(.Inspect(1),mut cmds)
+    p.update(.Stage(0),mut cmds)
+    p.update(.Stage(2),mut cmds)
+    p.update(.Refresh,mut cmds)
+    assert p.browser.paths.len() == 4 && p.browser.current == 2
+    assert p.browser.paths[2].path == "mix/cue"
+    assert !p.browser.paths[0].selected && p.browser.paths[1].selected
+    assert !p.browser.paths[2].selected && p.browser.paths[3].selected
+}
+
+test "panes split toggle retains the visible row away from the active change" {
+    let a = gallery.PaneWorkspace {}
+    let cmds = ui.Cmds.new<gallery.PaneStudioEvent>()
+    a.script.visible = true
+    a.project.update(.Show,mut cmds)
+    let w = ui.Scene.new<gallery.PaneStudioEvent>(930.0,480.0)
+    defer w.close()
+    let p = a.theme.palette()
+    a.project.update(.Diff(.Context),mut cmds)
+    render_pane(a,mut w)
+    let _ = a.project.settle(mut w,p)
+    a.project.update(.Diff(.Scroll(.Y(plasma.ScrollChange { offset: 110.0 }))),mut cmds)
+    w.invalidate()
+    render_pane(a,mut w)
+    let _ = a.project.settle(mut w,p)
+    assert a.project.reviews[0].diff.area.y.offset == 110.0
+    a.project.update(.Diff(.Split),mut cmds)
+    w.invalidate()
+    render_pane(a,mut w)
+    let _ = a.project.settle(mut w,p)
+    assert a.project.reviews[0].diff.area.y.offset == 132.0
+}

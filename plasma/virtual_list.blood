@@ -275,3 +275,34 @@ pub fn VirtualList.render<Msg: std.Storable>(s: VirtualList, mut v: ui.View<Msg>
     } else { v.describe(0u8,label) }
     v.on_input(|move ev| virtual_input(move ev,window.offset,limit,send))
 }
+
+/// Apply a measurement to variable geometry outside draw. Update only the
+/// affected suffix. For batches of measurements rebuild once with variable.
+/// Call VirtualList.sync afterwards to retain the reading anchor.
+pub fn VirtualRows.measure(mut r: VirtualRows, i: u64, height: f32) -> bool {
+    if i >= r.count || r.step > 0.0 || scroll_length(height) == 0.0 { return false }
+    let delta = std.num.max<f32>(1.0,height).to_f64()-(r.top(i+1)-r.top(i))
+    if delta == 0.0 { return false }
+    for j in i..r.count { r.ends[j] += delta }
+    true
+}
+
+/// A reading position follows the same surviving keys as VirtualList.sync.
+/// Save once before the first navigation, restore after undoing temporary folds.
+pub struct ReadingPosition {
+    priv offset: f64
+    priv keys: [Option<u64>;8]
+    priv tops: [f64;8]
+}
+
+pub fn VirtualList.bookmark(s: VirtualList) -> ReadingPosition {
+    ReadingPosition { offset: s.offset,keys: s.anchors,tops: s.tops }
+}
+
+pub fn VirtualList.restore_position(mut s: VirtualList, saved: ReadingPosition, rows: VirtualRows,
+    viewport: f32,item: |u64| -> VirtualItem,index: |u64| -> u64) {
+    s.offset = saved.offset
+    s.anchors = saved.keys
+    s.tops = saved.tops
+    s.sync(rows,viewport,item,index)
+}

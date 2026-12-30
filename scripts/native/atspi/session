@@ -30,6 +30,12 @@ if [[ ${1:-} == --theme ]]; then
         source scripts/native/atspi/reader
     fi
     timeout 180s python3 -Bu scripts/native/theme/check.py "$@"
+elif [[ ${1:-} == --panes ]]; then
+    if [[ ${PLASMA_ORCA:-} == 1 ]]; then source scripts/native/atspi/reader; fi
+    timeout "${PLASMA_PANES_TIMEOUT:-260s}" python3 -Bu scripts/native/panes.py
+elif [[ ${1:-} == --desktop ]]; then
+    source scripts/native/atspi/reader
+    timeout 100s python3 -Bu scripts/native/desktop.py
 elif [[ ${1:-} == --updates ]]; then
     timeout 25s build/native/updates
 elif [[ ${1:-} == --idle ]]; then

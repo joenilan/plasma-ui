@@ -1,0 +1,71 @@
+namespace plasma
+
+/// Source and destination keys live in the same application namespace.
+/// A tentative route has no effect until both live ports are rechecked.
+@derive(Copy)
+pub struct SignalPort {
+    id: u64
+    kind: u64
+    output: bool = false
+    available: bool = true
+}
+
+@derive(Copy)
+pub struct PatchLink { source: u64,target: u64 }
+
+pub struct PatchBay {
+    pending: Option<PatchLink> = .None
+    connections: Vec<PatchLink> = []
+}
+
+pub fn PatchBay.preview(mut s: PatchBay,from: SignalPort,to: SignalPort) -> bool {
+    if !from.output || to.output || from.id == to.id || !from.available || !to.available || from.kind != to.kind {
+        s.pending = .None
+        return false
+    }
+    for link in s.connections {
+        if link.target == to.id { s.pending = .None; return false }
+    }
+    s.pending = .Some(PatchLink { source: from.id,target: to.id })
+    true
+}
+
+pub fn PatchBay.commit(mut s: PatchBay,from: SignalPort,to: SignalPort) -> bool {
+    let .Some(link) = s.pending else { return false }
+    s.pending = .None
+    if link.source != from.id || link.target != to.id || !s.preview(from,to) { return false }
+    s.pending = .None
+    s.connections.push(link)
+    true
+}
+
+pub fn PatchBay.remove(mut s: PatchBay,id: u64) {
+    if s.pending is .Some(link) && (link.source == id || link.target == id) { s.pending = .None }
+    let n = 0u64
+    for i in 0..s.connections.len() {
+        let link = s.connections[i]
+        if link.source == id || link.target == id { continue }
+        s.connections[n] = link
+        n += 1
+    }
+    s.connections.truncate(n)
+}
+
+pub fn PatchBay.undo(mut s: PatchBay) -> bool {
+    s.pending = .None
+    if s.connections.len() == 0 { return false }
+    s.connections.truncate(s.connections.len()-1)
+    true
+}
+
+pub fn patch_path(mut c: ui.canvas.Ctx,a: ui.canvas.Pt,b: ui.canvas.Pt,p: Palette,preview: bool) {
+    let mid = (a.x+b.x)*0.5
+    let x = ui.canvas.Pt.new(mid,a.y)
+    let y = ui.canvas.Pt.new(mid,b.y)
+    let color = ink(if preview { p.focus } else { p.success })
+    PlotMark.Rule.paint(mut c,a,x,color,2.0,preview)
+    PlotMark.Rule.paint(mut c,x,y,color,2.0,preview)
+    PlotMark.Rule.paint(mut c,y,b,color,2.0,preview)
+    PlotMark.Point(true).paint(mut c,a,a,color,8.0)
+    PlotMark.Point(true).paint(mut c,b,b,color,8.0)
+}

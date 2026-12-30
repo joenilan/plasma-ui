@@ -2,7 +2,7 @@ namespace plasma
 
 /// Optional presentation for an action or check. The entry label remains
 /// the accessible name and is also the overflow menu's visible label.
-pub struct ToolFace { icon: str = "", link: bool = false }
+pub struct ToolFace { icon: str = "", link: bool = false, shortcut: Option<Shortcut> = .None }
 
 /// Keep this model in the application. Populate once in logical order.
 /// Give each bar a distinct key in its portal host. Width is per button.
@@ -31,6 +31,30 @@ pub fn Bar.tool(mut b: Bar, move item: MenuEntry, move face: ToolFace = ToolFace
     if !(item.kind is .Rule) && std.text.trim_start_view(item.label).len() == 0 { return }
     b.items.push(move item)
     b.faces.push(move face)
+}
+
+/// Bind in the owning surface alongside render. Iterate the logical tools,
+/// including overflow, so the chord never depends on a projected menu index.
+pub fn Bar.bind_tools<Msg>(b: Bar,mut v: ui.View<Msg>,send: |u64,Shortcut| -> Msg) {
+    if b.menus { return }
+    for i in 0..b.items.len() {
+        if b.faces[i].shortcut is .Some(key) && b.shortcut_pick(i,key) is .Some {
+            v.key(key.key,key.mods,send(i,key))
+        }
+    }
+}
+
+/// Recheck the binding on dispatch. The first enabled exact match owns it.
+/// A shortcut leaves focus where the user was working.
+pub fn Bar.shortcut_pick(b: Bar,i: u64,key: Shortcut) -> Option<BarPick> {
+    if b.menus || i >= b.items.len() || !bindable(key) { return .None }
+    for j in 0..i+1 {
+        if !b.enabled(j,b.items.len()) { continue }
+        if b.faces[j].shortcut is .Some(binding) && !binding.disabled && binding.key == key.key && binding.mods == key.mods {
+            return if j == i { .Some(BarPick { item: i }) } else { .None }
+        }
+    }
+    .None
 }
 
 @derive(Copy)

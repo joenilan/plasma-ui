@@ -1,0 +1,349 @@
+namespace gallery
+
+const PANE_TITLES: [str;6] = ["Outline","Notes","Chapters","Transcript","Clips","Credits"]
+const PANE_SUBJECTS: [str;6] = ["Episode structure","Recording notes","Chapter markers","Transcript edits","Clip shortlist","Credits"]
+const PANE_HINTS: [str;6] = ["Opening, conversation, closing","Check the room tone before the first take",
+    "Choose a marker for the introduction","Read back the closing line","Pick the strongest opening","Confirm the guest names"]
+
+fn episode_tabs() -> plasma.DocumentTabs {
+    let tabs = plasma.DocumentTabs.new([plasma.DockPanel { id: 1,title: PANE_TITLES[0] },
+        plasma.DockPanel { id: 2,title: PANE_TITLES[1] },plasma.DockPanel { id: 3,title: PANE_TITLES[2] },
+        plasma.DockPanel { id: 4,title: PANE_TITLES[3] },plasma.DockPanel { id: 5,title: PANE_TITLES[4] },
+        plasma.DockPanel { id: 6,title: PANE_TITLES[5] }])
+    let cmds = ui.Cmds.new<PaneStudioEvent>()
+    let _ = tabs.handle(.Pin(1),pane_tabs(),mut cmds)
+    let _ = tabs.handle(.Select(2),pane_tabs(),mut cmds)
+    move tabs
+}
+
+pub enum PaneStudioEvent {
+    Tools, ExitTools, Tracks(TracksEvent), Schedule(ScheduleEvent), Insights(InsightsEvent), Rules(RulesEvent), Events(EventsEvent), Operations(OperationsEvent), Settings(SettingsEvent), Broadcast(BroadcastEvent), Transport(TransportEvent), Artwork(ArtworkEvent), Design(DesignEvent), Patch(PatchEvent),
+    Alert(DeskAlertEvent), Console(ConsoleEvent), Project(ProjectEvent), Script(ScriptEvent), Sources(SourceEvent), Compact, Inbox(InboxEvent), Board(BoardEvent), Open(bool), Quick(plasma.CommandPageEvent), Tabs(plasma.DocumentEvent), Edit(u64,str), Save(u64), Float(u64), Return(plasma.DockTicket), Scale, Theme
+}
+
+pub struct PaneWorkspace {
+    tools: bool = false
+    tracks: PaneTracks = PaneTracks {}
+    schedule: PaneSchedule = PaneSchedule {}
+    insights: PaneInsights = PaneInsights {}
+    rules: PaneRules = PaneRules {}
+    events: PaneEvents = PaneEvents {}
+    operations: PaneOperations = PaneOperations {}
+    settings: PaneSettings = PaneSettings {}
+    broadcast: PaneBroadcast = PaneBroadcast {}
+    transport: PaneTransport = PaneTransport {}
+    artwork: PaneArtwork = PaneArtwork {}
+    design: PaneDesign = PaneDesign {}
+    patch: PanePatch = PanePatch {}
+    tabs: plasma.DocumentTabs = episode_tabs()
+    compact: bool = false
+    attached: bool = false
+    alerts: PaneAlerts = PaneAlerts {}
+    console: PaneConsole = PaneConsole {}
+    project: PaneProject = PaneProject {}
+    script: PaneScript = PaneScript {}
+    sources: PaneSources = PaneSources {}
+    inbox: PaneInbox = PaneInbox {}
+    board: PaneBoard = PaneBoard {}
+    quick: PaneQuick = PaneQuick {}
+    waveform: bool = true
+    theme: plasma.Theme = plasma.Theme {}
+    saved: [str;6] = ["","","","","",""]
+    drafts: [str;6] = ["","","","","",""]
+    companion: bool = false
+    zoom: bool = false
+    change_zoom: bool = false
+    return_now: bool = false
+    notice: str = ""
+}
+
+pub fn pane_root() -> ui.Id { ui.key("studio").child("workspace") }
+pub fn pane_tabs() -> ui.Id { pane_root().child("tabs") }
+pub fn pane_field(id: u64) -> ui.Id { pane_root().index(id).child("draft") }
+
+pub fn PaneWorkspace.shown(a: PaneWorkspace) -> u64 {
+    if a.companion && a.tabs.floating() is .Some(ticket) { return ticket.id }
+    a.tabs.active()
+}
+
+fn PaneWorkspace.save_note(mut a: PaneWorkspace,id: u64,mut cmds: ui.Cmds<PaneStudioEvent>) {
+    a.saved[id-1] = a.drafts[id-1].clone()
+    a.tabs.mark(id,false)
+    cmds.focus(pane_field(id))
+}
+
+fn PaneWorkspace.cycle_theme(mut a: PaneWorkspace) {
+    a.theme.mode = match a.theme.mode { .Dark => .Light, .Light => .HighContrast, _ => .Dark }
+}
+
+pub fn pane_update(mut a: PaneWorkspace,move e: PaneStudioEvent,move cmds: ui.Cmds<PaneStudioEvent>) -> ui.Cmds<PaneStudioEvent> {
+    let current = a.shown()
+    if a.tools {
+        let root = ui.key("studio").child("tools")
+        let menu = !a.tracks.visible && !a.schedule.visible && !a.insights.visible && !a.rules.visible && !a.events.visible && !a.operations.visible && !a.settings.visible && !a.broadcast.visible && !a.transport.visible && !a.artwork.visible && !a.design.visible && !a.patch.visible
+        match move e {
+            .ExitTools => if menu {
+                a.tools = false
+                cmds.focus(pane_root().child("bar").child("open"))
+            }
+            .Tracks(action) => if a.tracks.visible || menu {
+                a.tracks.update(move action,mut cmds)
+                if !a.tracks.visible { cmds.focus(root.child("row0").child("tracks")) }
+            }
+            .Schedule(action) => if a.schedule.visible || menu {
+                a.schedule.update(move action,mut cmds)
+                if !a.schedule.visible { cmds.focus(root.child("row0").child("schedule")) }
+            }
+            .Insights(action) => if a.insights.visible || menu {
+                a.insights.update(move action,mut cmds)
+                if !a.insights.visible { cmds.focus(root.child("row0").child("insights")) }
+            }
+            .Rules(action) => if a.rules.visible || menu {
+                a.rules.update(move action,mut cmds)
+                if !a.rules.visible { cmds.focus(root.child("row1").child("rules")) }
+            }
+            .Events(action) => if a.events.visible || menu {
+                a.events.update(move action,mut cmds)
+                if !a.events.visible { cmds.focus(root.child("row1").child("events")) }
+            }
+            .Operations(action) => if a.operations.visible || menu {
+                a.operations.update(move action,mut cmds)
+                if !a.operations.visible { cmds.focus(root.child("row1").child("operations")) }
+            }
+            .Settings(action) => if a.settings.visible || menu {
+                a.settings.update(move action,mut cmds)
+                if !a.settings.visible { cmds.focus(root.child("row2").child("settings")) }
+            }
+            .Broadcast(action) => if a.broadcast.visible || menu {
+                a.broadcast.update(move action,mut cmds)
+                if !a.broadcast.visible { cmds.focus(root.child("row2").child("broadcast")) }
+            }
+            .Transport(action) => if a.transport.visible || menu {
+                a.transport.update(move action,mut cmds)
+                if !a.transport.visible { cmds.focus(root.child("row2").child("transport")) }
+            }
+            .Artwork(action) => if a.artwork.visible || menu {
+                a.artwork.update(move action,mut cmds)
+                if !a.artwork.visible { cmds.focus(root.child("row3").child("artwork")) }
+            }
+            .Design(action) => if a.design.visible || menu {
+                a.design.update(move action,mut cmds)
+                if !a.design.visible { cmds.focus(root.child("row3").child("design")) }
+            }
+            .Patch(action) => if a.patch.visible || menu {
+                a.patch.update(move action,mut cmds)
+                if !a.patch.visible { cmds.focus(root.child("row3").child("patch")) }
+            }
+            _ => {}
+        }
+        return move cmds
+    }
+    if e is .Alert(event) { a.alert(event,mut cmds); return move cmds }
+    if a.compact && !(e is .Compact) { return move cmds }
+    if a.quick.live() && !(e is .Quick) { return move cmds }
+    if a.script.visible && (a.console.visible || e is .Console) {
+        if move e is .Console(action) { a.console.update(move action,mut cmds); if a.console.visible { a.console.style(a.theme.palette()) } }
+        return move cmds
+    }
+    if a.script.visible && (a.project.visible || e is .Project) {
+        if move e is .Project(action) { a.project.update(move action,mut cmds) }
+        return move cmds
+    }
+    if a.script.visible || e is .Script {
+        if e is .Script(action) && (a.script.visible || a.can_open()) { a.script.update(action,mut cmds) }
+        return move cmds
+    }
+    if a.sources.visible {
+        if move e is .Sources(event) { a.sources.update(move event,mut cmds) }
+        return move cmds
+    }
+    if a.inbox.visible {
+        if move e is .Inbox(event) { a.inbox.update(move event,a.quick.now,mut cmds) }
+        return move cmds
+    }
+    if a.board.visible && !(e is .Board) { return move cmds }
+    match move e {
+        .Compact => a.flyout(mut cmds)
+        .Tools => if a.can_open() && !a.sources.visible && !a.inbox.visible {
+            a.tools = true
+            cmds.focus(ui.key("studio").child("tools").child("row0").child("tracks"))
+        }
+        .ExitTools | .Tracks(_) | .Schedule(_) | .Insights(_) | .Rules(_) | .Events(_) | .Operations(_) | .Settings(_) | .Broadcast(_) | .Transport(_) | .Artwork(_) | .Design(_) | .Patch(_) | .Alert(_) | .Console(_) | .Project(_) | .Script(_) | .Inbox(_) | .Sources(_) => {}
+        .Board(action) => a.board_update(mut cmds,action)
+        .Open(from_key) => a.open_quick(mut cmds,from_key)
+        .Quick(event) => a.choose_quick(mut cmds,move event)
+        .Tabs(event) => if !a.companion {
+            if a.tabs.handle(event,pane_tabs(),mut cmds) is .Some(closed) {
+                a.drafts[closed-1] = a.saved[closed-1].clone()
+            }
+        }
+        .Edit(id,text) => if id == current && id > 0 {
+            let changed = text != a.saved[id-1]
+            a.drafts[id-1] = move text
+            a.tabs.mark(id,changed)
+        }
+        .Save(id) => if id == current && id > 0 {
+            a.save_note(id,mut cmds)
+        }
+        .Float(id) => if !a.companion && current == id && a.tabs.undock(id) is .Some {
+            a.notice = ""
+            cmds.focus(plasma.document_tab(pane_tabs(),a.tabs.active()))
+        }
+        .Return(ticket) => if a.tabs.floating() == .Some(ticket) { a.return_now = true }
+        .Scale => a.change_zoom = true
+        .Theme => a.cycle_theme()
+    }
+    move cmds
+}
+
+fn pane_chip(mut v: ui.View<PaneStudioEvent>,key: str,label: str,p: plasma.Palette,move msg: PaneStudioEvent,disabled: bool = false) {
+    plasma.Chip { label: label.clone(),filled: true,disabled,height: 28.0 }.render(mut v,key,p,move msg)
+}
+
+pub fn pane_view(a: PaneWorkspace,mut v: ui.View<PaneStudioEvent>) {
+    let p = a.theme.palette()
+    let shell = v.open_stack("studio",ui.Box { w: .Fill,h: .Fill })
+    if a.can_open() && !a.quick.live() { v.key(.Char { ch: 112 },ui.Mods { cmd: true },.Open(true)) }
+    if a.can_open() && !a.quick.live() { v.key(.Char { ch: 98 },ui.Mods { cmd: true },.Board(.Show(true,v.width()-32.0))) }
+    if a.can_open() && !a.quick.live() { v.key(.Char { ch: 106 },ui.Mods { cmd: true },.Compact) }
+    if a.can_open() && !a.quick.live() { v.key(.Char { ch: 101 },ui.Mods { cmd: true },.Script(.Show)) }
+    if a.can_open() && !a.quick.live() { v.key(.Char { ch: 103 },ui.Mods { cmd: true },.Tools) }
+    if a.tools { pane_tools(a,mut v,p) }
+    else if a.console.visible { pane_console(a.console,a.alerts,mut v,p) }
+    else if a.project.visible { pane_project(a.project,mut v,p) }
+    else if a.script.visible { pane_script(a.script,mut v,p) }
+    else if a.compact { pane_compact(a,mut v,p) }
+    else if a.sources.visible { pane_sources(a.sources,mut v,p) }
+    else if a.inbox.visible { pane_inbox(a.inbox,mut v,p) }
+    else if a.board.visible {
+        v.key(.Escape,ui.Mods {},.Board(.Back))
+        pane_board(a,mut v,p)
+    } else { pane_body(a,mut v,p) }
+    let _ = a.quick.pages.render(mut v,a.quick.root,p,{ move e => .Quick(move e) })
+    v.end(move shell)
+}
+
+fn pane_body(a: PaneWorkspace,mut v: ui.View<PaneStudioEvent>,p: plasma.Palette) {
+    let width = v.width()-32.0
+    let id = a.shown()
+    let root = v.open_col("workspace",ui.Box { w: .Fill,h: .Fill,gap: 12.0,pad: ui.Insets.all(16.0),
+        style: v.style(ui.Style { bg: .Some(plasma.ink(p.background)) }) })
+    defer v.end(move root)
+    let bar = v.open_row("bar",ui.Box { w: .Fill,align: .Center,gap: 8.0 })
+    plasma.status_dot(mut v,"status",if a.companion { "DETACHED" } else { "PODCAST STUDIO" },p.accent,p)
+    v.spacer("space",.Fill,.Fixed(1.0))
+    if a.tabs.floating() is .Some(ticket) {
+        pane_chip(mut v,"return","Dock again",p,.Return(ticket),a.tabs.confirming() != 0)
+    }
+    if !a.companion && a.tabs.floating() is .None {
+        if width >= 760.0 {
+            pane_chip(mut v,"tools","Tools",p,.Tools,!a.can_open())
+            v.describe(0u8,"Ctrl+G")
+        }
+        if width >= 680.0 {
+            pane_chip(mut v,"script","Script",p,.Script(.Show),!a.can_open())
+            v.describe(0u8,"Ctrl+E")
+        }
+        if width >= 580.0 {
+            pane_chip(mut v,"compact","Compact",p,.Compact,!a.can_open())
+            v.describe(0u8,"Ctrl+J")
+        }
+        if width >= 500.0 {
+            plasma.Button { size: .Small,disabled: !a.can_open() }.vector(mut v,"board","Board",BOARD_MARK,p,.Board(.Show(false,width)))
+        }
+        pane_chip(mut v,"open","Quick open",p,.Open(false),!a.can_open())
+        v.describe(0u8,"Ctrl+P")
+    }
+    pane_chip(mut v,"zoom",if a.zoom { "125%" } else { "100%" },p,.Scale)
+    v.describe(0u8,"Change window scale")
+    pane_chip(mut v,"theme",if a.theme.mode is .Dark { "Dark" } else if a.theme.mode is .Light { "Light" } else { "Contrast" },p,.Theme)
+    v.end(move bar)
+    if !a.companion {
+        a.tabs.render(mut v,"tabs",width,p,|e| .Tabs(e))
+        if a.tabs.listing() || a.tabs.confirming() != 0 { return }
+    }
+    if id == 0 { plasma.typography(mut v,"empty","Use All tabs to reopen a document.",.Body,p); return }
+    let card = v.open_col_ix(id,ui.Box { w: .Fill,gap: 12.0,pad: ui.Insets.all(16.0),
+        style: v.style(plasma.DesktopSurfaces.from_palette(p,a.theme.mode).pane.style()) })
+    if !a.companion { a.tabs.panel(mut v,pane_tabs()) }
+    let title = v.open_row("header",ui.Box { align: .Center,w: .Fill,gap: 8.0 })
+    plasma.typography(mut v,"title",PANE_SUBJECTS[id-1],.Heading,p)
+    v.spacer("space",.Fill,.Fixed(1.0))
+    let changed = a.tabs.dirty(id)
+    plasma.status_dot(mut v,"state",if changed { "Unsaved" } else { "Saved" },if changed { p.warning } else { p.success },p)
+    v.end(move title)
+    plasma.typography(mut v,"hint",PANE_HINTS[id-1],.Body,p)
+    let field = plasma.field_style(mut v,p)
+    v.field("draft","Add a note",a.drafts[id-1],ui.FieldSpec { w: .Fill,h: .Fixed(36.0),style: field },{ move text => .Edit(id,move text) })
+    v.on_key(.Char { ch: 115 },ui.Mods { cmd: true },.Save(id))
+    let tools = v.open_row("actions",ui.Box { w: .Fill,align: .Center,gap: 8.0 })
+    plasma.Chip { label: "Save",selected: true,height: 28.0 }.render(mut v,"save",p,.Save(id))
+    if !a.companion {
+        let pinned = a.tabs.pinned(id)
+        pane_chip(mut v,"pin",if pinned { "Unpin" } else { "Pin" },p,.Tabs(.Pin(id)))
+        pane_chip(mut v,"out","Detach",p,.Float(id),pinned || a.tabs.count() <= 1 || a.tabs.floating() is .Some)
+        pane_chip(mut v,"close","Close",p,.Tabs(.Close(id)),pinned)
+    }
+    v.end(move tools)
+    if a.waveform && v.height() >= 390.0 {
+        let cursor = (id.to_f32()-0.5)/6.0
+        let envelope = plasma.Waveform { width: width-34.0,height: if v.height() >= 445.0 { 76.0 } else { 40.0 },
+            lower: cursor-0.08,upper: cursor+0.08,cursor }
+        envelope.render(mut v,"wave","Episode excerpt",p,256,{ i =>
+            let x = i.to_f32()
+            let top = (0.25+std.f32.abs(std.f32.sin(x*0.37))*0.72)*(0.63+0.31*std.f32.sin(x*0.107))
+            plasma.Peak { low: -top*0.85,high: top }
+        })
+    }
+    v.end(move card)
+    if a.notice.len > 0 { plasma.status_dot(mut v,"error",a.notice,p.warning,p) }
+    if !a.companion {
+        plasma.typography(mut v,"keys","Drag tabs to reorder or use Alt + Left / Right on a tab.",.Caption,p)
+    }
+    plasma.typography(mut v,"local","Notes stay in this session.",.Caption,p)
+}
+
+fn pane_tools(a: PaneWorkspace,mut v: ui.View<PaneStudioEvent>,p: plasma.Palette) {
+    if a.tracks.visible { pane_tracks(a.tracks,mut v,p); return }
+    if a.schedule.visible { pane_schedule(a.schedule,mut v,p); return }
+    if a.insights.visible { pane_insights(a.insights,mut v,p); return }
+    if a.rules.visible { pane_rules(a.rules,mut v,p); return }
+    if a.events.visible { pane_events(a.events,mut v,p); return }
+    if a.operations.visible { pane_operations(a.operations,mut v,p); return }
+    if a.settings.visible { pane_settings(a.settings,mut v,p); return }
+    if a.broadcast.visible { pane_broadcast(a.broadcast,mut v,p); return }
+    if a.transport.visible { pane_transport(a.transport,mut v,p); return }
+    if a.artwork.visible { pane_artwork(a.artwork,mut v,p); return }
+    if a.design.visible { pane_design(a.design,mut v,p); return }
+    if a.patch.visible { pane_patch(a.patch,mut v,p); return }
+    v.key(.Escape,ui.Mods {},.ExitTools)
+    let root = v.open_col("tools",ui.Box { w: .Fill,h: .Fill,gap: 12.0,pad: ui.Insets.all(16.0),
+        style: v.style(ui.Style { bg: .Some(plasma.ink(p.background)) }) })
+    let header = v.open_row("bar",ui.Box { w: .Fill,h: .Fixed(32.0),align: .Center })
+    plasma.status_dot(mut v,"title","STUDIO TOOLS",p.accent,p)
+    v.spacer("space",.Fill,.Fixed(1.0))
+    pane_chip(mut v,"back","Back",p,.ExitTools)
+    v.end(move header)
+    let width = (v.width()-56.0)/3.0
+    let row0 = v.open_row("row0",ui.Box { gap: 12.0,h: .Fixed(40.0) })
+    plasma.Chip { label: "Channel grid",filled: true,width: width,height: 38.0 }.render(mut v,"tracks",p,.Tracks(.Show))
+    plasma.Chip { label: "Schedule",filled: true,width: width,height: 38.0 }.render(mut v,"schedule",p,.Schedule(.Show))
+    plasma.Chip { label: "Insights",filled: true,width: width,height: 38.0 }.render(mut v,"insights",p,.Insights(.Show))
+    v.end(move row0)
+    let row1 = v.open_row("row1",ui.Box { gap: 12.0,h: .Fixed(40.0) })
+    plasma.Chip { label: "Rules and presets",filled: true,width: width,height: 38.0 }.render(mut v,"rules",p,.Rules(.Show))
+    plasma.Chip { label: "Timeline and goals",filled: true,width: width,height: 38.0 }.render(mut v,"events",p,.Events(.Show))
+    plasma.Chip { label: "Control room",filled: true,width: width,height: 38.0 }.render(mut v,"operations",p,.Operations(.Show))
+    v.end(move row1)
+    let row2 = v.open_row("row2",ui.Box { gap: 12.0,h: .Fixed(40.0) })
+    plasma.Chip { label: "Preferences",filled: true,width: width,height: 38.0 }.render(mut v,"settings",p,.Settings(.Show))
+    plasma.Chip { label: "Control desk",filled: true,width: width,height: 38.0 }.render(mut v,"broadcast",p,.Broadcast(.Show))
+    plasma.Chip { label: "Clip timeline",filled: true,width: width,height: 38.0 }.render(mut v,"transport",p,.Transport(.Show))
+    v.end(move row2)
+    let row3 = v.open_row("row3",ui.Box { gap: 12.0,h: .Fixed(40.0) })
+    plasma.Chip { label: "Artwork",filled: true,width: width,height: 38.0 }.render(mut v,"artwork",p,.Artwork(.Show))
+    plasma.Chip { label: "Overlay designer",filled: true,width: width,height: 38.0 }.render(mut v,"design",p,.Design(.Show))
+    plasma.Chip { label: "Layers and routing",filled: true,width: width,height: 38.0 }.render(mut v,"patch",p,.Patch(.Show))
+    v.end(move row3)
+    v.end(move root)
+}

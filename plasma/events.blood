@@ -1,0 +1,122 @@
+namespace plasma
+
+/// Expansion belongs to a stable group identity, not its position in a list.
+@derive(Copy)
+pub struct EventGroup {
+    id: u64
+    expanded: bool = false
+}
+
+@derive(Copy)
+pub struct TimelineEvent {
+    id: u64
+    group: u64
+    timestamp: u64
+    failure: bool = false
+}
+
+/// Input must be chronological. The current event is excluded.
+pub fn previous_failure(events: [TimelineEvent],current: u64) -> Option<u64> {
+    let found = false
+    let previous = 0u64
+    for event in events {
+        if event.id == current { return if found { .Some(previous) } else { .None } }
+        if event.failure { found = true; previous = event.id }
+    }
+    .None
+}
+
+/// A reward stays on the same milestone when thresholds are edited.
+@derive(Copy)
+pub struct Milestone {
+    id: u64
+    threshold: u64
+    reward: u64
+    completed: bool = false
+}
+
+/// Reject duplicate or out-of-order thresholds without mutating the milestone.
+pub fn milestone_threshold(mut items: [Milestone],index: u64,value: u64) -> bool {
+    if index >= items.len { return false }
+    if index > 0 && items[index-1].threshold >= value { return false }
+    if index+1 < items.len && items[index+1].threshold <= value { return false }
+    items[index].threshold = value
+    true
+}
+
+/// The application supplies the topmost visible heading after scrolling.
+@derive(Copy)
+pub struct ReadingAnchor {
+    section: u64 = 0
+    offset: u64 = 0
+}
+
+pub fn ReadingAnchor.scrolled(mut a: ReadingAnchor,section: u64,offset: u64) {
+    a.section = section
+    a.offset = offset
+}
+
+pub fn ReadingAnchor.jump(mut a: ReadingAnchor,section: u64) {
+    a.section = section
+    a.offset = 0
+}
+
+/// The event order and group states are independent. Late events retain
+/// arrival order within a timestamp and never reset an existing disclosure.
+pub struct EventTimeline {
+    priv groups: Vec<EventGroup> = []
+    priv items: Vec<TimelineEvent> = []
+    current: u64 = 0
+}
+
+pub fn EventTimeline.insert(mut s: EventTimeline,event: TimelineEvent) -> bool {
+    if event.id == 0 { return false }
+    let pos = s.items.len()
+    for item in s.items {
+        if item.id == event.id { return false }
+        if item.timestamp > event.timestamp { pos -= 1 }
+    }
+    let known = false
+    for g in s.groups { if g.id == event.group { known = true } }
+    if !known { s.groups.push(EventGroup { id: event.group }) }
+    s.items.push(event)
+    let j = s.items.len()-1
+    while j > pos { s.items[j] = s.items[j-1]; j -= 1 }
+    s.items[pos] = event
+    true
+}
+
+pub fn EventTimeline.open(s: EventTimeline,id: u64) -> bool {
+    for g in s.groups { if g.id == id { return g.expanded } }
+    false
+}
+pub fn EventTimeline.toggle(mut s: EventTimeline,id: u64) {
+    for i in 0..s.groups.len() { if s.groups[i].id == id { s.groups[i].expanded = !s.groups[i].expanded } }
+}
+pub fn EventTimeline.previous(mut s: EventTimeline) -> bool {
+    let .Some(id) = previous_failure(s.items.view_of(),s.current) else { return false }
+    s.current = id
+    for item in s.items {
+        if item.id == id {
+            for i in 0..s.groups.len() { if s.groups[i].id == item.group { s.groups[i].expanded = true } }
+            break
+        }
+    }
+    true
+}
+pub fn EventTimeline.count(s: EventTimeline) -> u64 { s.items.len() }
+pub fn EventTimeline.at(s: EventTimeline,i: u64) -> Option<TimelineEvent> {
+    if i < s.items.len() { .Some(s.items[i]) } else { .None }
+}
+
+/// Use line counts after wrapping. The anchor is relative to the section,
+/// so unrelated expansions do not change the top line.
+pub fn ReadingAnchor.step(mut a: ReadingAnchor,lines: [u64],down: bool) {
+    if a.section >= lines.len { return }
+    if down {
+        if a.offset+1 < lines[a.section] { a.offset += 1 }
+        else if a.section+1 < lines.len { a.jump(a.section+1) }
+    } else if a.offset > 0 { a.offset -= 1 }
+    else if a.section > 0 { a.section -= 1; a.offset = std.num.max<u64>(1,lines[a.section])-1 }
+}
+pub fn EventTimeline.new() -> EventTimeline { EventTimeline {} }

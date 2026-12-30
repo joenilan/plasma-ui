@@ -50,6 +50,8 @@ flock --close "$HOME/.cache/blood-heavy.lock" ./scripts/test-package 83417068f15
 
 ## Local 0.2.0 compatibility check
 
+**Measured on 2026-12-29.** The [overlay check](../scripts/test-overlay) now runs `blood --frozen check build/plasma` before staging the native host. With 0.0.25, this check rejected both incompatible definitions from `412460a`. The working tree passed after using the [panel label mark](api.md#tabs) and copying the editor’s selection type for [numeric proposals](slider.md#numeric-requests). All 67 tests and the offline Xvfb demo passed. A separate temporary consumer passed a full source check. Git resolution of the corrected library still needs a committed revision.
+
 Run `./scripts/test-overlay` in Plasma to check a trusted copy of the current Blood consumer with this working tree. It builds a temporary native workspace, runs the app tests, compiles the Linux host and runs the private offline demo. The recording of the active frame is written to `build/overlay-demo.png`. The real consumer files, Git revision, lock and executable remain unchanged. The individual component pages and the [offline session](sessions.md) exercise the public APIs in isolation and together.
 
 The [compatibility script](../scripts/test-overlay) copies the consumer’s workspace manifest and lockfile into a temporary directory. It places the current library in the copy’s `build/plasma` slot. Blood verifies the frozen lock offline. The script checks the UI release tag, resolves each cached package with `blood pkg info` and checks its path and commit before staging it. A missing or mismatched dependency stops the check.
@@ -137,6 +139,28 @@ The gallery builds with the trusted Blood v0.0.23 source as temporary workspace 
 
 ## Component migration map
 
+The [control desk](desktop-example.md#playback-and-session-tools) simulates gain automation, peak samples, a monotonic clock and switch acknowledgements. Connect the app’s device and transport callbacks at those boundaries. Keep [layer composition](desktop-example.md#artwork-and-routing) in the app. The [PNG adapter](platform.md#png-clipboard-on-x11) supports small transfers on X11. Keep a text or file alternative available on other hosts.
+
+For a bounded channel hierarchy, see [Studio tools](desktop-example.md#studio-tools). Provide stable record IDs and save the grid snapshot in the app. The app also owns zone ambiguity, actual device mappings and persistence of changed parameters. The rule and preset fixtures demonstrate two slots each. The Linux bridge reports a table with disclosure buttons and descriptions for levels and expansion. Large virtualized hierarchies and device delivery need separate consumer checks.
+
+The [inbox example](desktop-example.md#notification-inbox) uses one stable message ID per row, a revision for captured gestures and separate per-destination pending replies. Wire the batch deadline into the host poll. Transport, persistence, delivery failures and retry policies belong to the application.
+
+For uneven grids, keep stable keys and supply tile bounds in logical points. The [document board](desktop-example.md#document-board) packs cards in declaration order. Use the same direction messages for a controller and keyboard. The app owns the controller mapping and clock. Button artwork uses a 16-point view box and inherits theme colors.
+
+For thread groups, use zero outer row gap and `RailItem.gap_before` to [connect nested guides](desktop-example.md#color-and-layout). The [quick-open example](desktop-example.md#quick-open) shows how to scope commands to one workspace and restore the invoking editor. Supply your own file index and keep document IDs stable.
+
+For [toolbar overflow](toolbar.md#shortcuts-and-overflow), order tools by priority and bind the full logical command list. Keep the same handler for a visible button, its menu entry and its shortcut.
+
+For detachable tabs, follow the [two-window host](desktop-example.md#detached-documents). Keep a draft per document ID and one [ticket](components/dock.md#detach-and-return) per layout. Return it even if window creation fails. Reuse the selected document ID across layout changes and restore field focus after the new scene is displayed. The [narrow thread list](desktop-example.md#conversation-and-navigation) shows how to reveal an offscreen selection before focusing it.
+
+Adapt the [workspace setup example](desktop-example.md#workspace-setup) for conditional forms, concealed account labels and single-use review requests. Apps supply account data, permission checks, request IDs and real effects.
+
+For [appearance controls](components/appearance.md), supply the font catalog, window face slots, sample names and folder loader. Keep stable family and path IDs in saved settings. The example uses local fixture data.
+
+The [desktop input guide](components/desktop-input.md) covers the working-tree attachment tray, paste interception, media picker, hold button, gain scrubbing and property inspector. Retain application code for file authorization, validation, transport, media lifetime, scheduling and edit history. Input Overlay passed 67 tests and its private offline demo with the staged library on Blood 0.0.25. Its pin is unchanged.
+
+For other applications, use the [desktop backlog](desktop-backlog.md) to identify where an existing control needs a workaround. The [local desktop example](desktop-example.md) covers [search, delayed artwork and focus after removal](desktop-example.md#interactive-history), [duplicate labels](desktop-example.md#labels), draft queues, typed grid edits and routing. Use [Text View](components/text-view.md) for rich selection within one message. Apps still own cross-message selection, decoding, frame scheduling and saved-search persistence. The local dock now accepts eight panels. Keep larger layouts, cross-window ownership and persistence in the app model. [Dock reopening](components/dock.md#limits) appends a tab to the current group, so keep the original placement separately for a detached pane. These changes need a new Git revision before use by a pinned consumer.
+
 **Measured in source on 2026-12-26.** The overlay's `app/view.blood` uses all four controls. The [gallery captures](screenshots/tightening/README.md) show simulated examples. The two device selection patterns have different layouts.
 
 | Need | Current consumer | Remaining limit |
@@ -147,6 +171,13 @@ The gallery builds with the trusted Blood v0.0.23 source as temporary workspace 
 | Dictation and readback | The [speech controller](speech.md) accepts application callbacks. | No microphone, speech service or provider is installed by Plasma. The gallery uses scripted replies. |
 | Exclusive plugin versions | `segments` selects one profile. The app converts the index and routes focus through `segment_id`. | Labels must fit the row. The caller owns focus routing. |
 | Read-only state and counters | `setting_row(..., .Disabled)` keeps the value and event count visible. | The new working tree treats height as a minimum, with room for multiline text. The overlay still uses the earlier snapshot. |
+| Source recovery | Use a [Connection](api.md#source-connections) per device and pass the request token back unchanged. | Keep inventory, login, retries and device I/O in the app. The [example](desktop-example.md#source-connections) uses synthetic replies. |
+| Compact window | [Linux X11 tray](desktop-example.md#compact-window) with explicit geometry restoration. | Keep a keyboard command. No tray is required and Wayland placement is unavailable. |
+| Desktop actions | The [Linux provider](platform.md#linux-notification-actions) supports one action per pending alert. | Supply public text and a deadline, retain a stable document key and handle service refusal. Keep a visible in-app equivalent. |
+| External preview | [XEmbed slot](api.md#external-surfaces) for a cooperative guest. | Supply your own process, content and accessible controls. Hide the slot behind modal layers. No native Wayland embedding. |
+| Terminal viewport | [TerminalGrid](api.md#terminal-cells) accepts graphemes, widths and colors. | Keep PTY handling, history limits, width policy, resizing and clipboard writes in the shell. |
+| Change review | [DiffReview](api.md#reviewing-changes) retains hunk choices and notes. | Applications supply stable IDs, revision checks, indexing, permissions and storage. The example uses session buffers. |
+| Script editing | [Prepared lines, ranges and diagnostics](components/editor.md) are opt-in. | Keep document identity and analysis in the app. The large buffer fallback is read-only. |
 | Device selection | The app now uses `search_select` in its review screen. Its messages carry an inventory revision. The gallery uses [`search_select_editor`](api.md#searchable-device-lists). Both wrap full names. | The application must validate identity and reject stale revisions. The consumer still uses the string callback, so the gallery allocation result does not extend to this picker. |
 | Warnings and review | The app uses `notice`, `confirmation` and `.Warning`, focuses Cancel and routes focus after either decision. | Consent, device checks and focus restoration still depend on the host. |
 | Child composition | A local [Slot](api.md#slot) adds a description or focused shortcut to one control while keeping its control path. | The pinned snapshot predates Slot. Keep editor keys and field editing with the child. Register any parent binding before drawing the next sibling. |
@@ -215,7 +246,7 @@ Blood 0.0.23 lays out ordinary button text on one line. The wrapping probe in `p
 | Second | Input Overlay checks inventory revisions, but its picker still passes owned strings on each edit. | **Medium, consumer integration.** With the overlay lead, adopt the model-owned editor and single-canvas chart. Repeat the hotplug, cancellation and identity tests and measure filtering and running updates in the app. |
 | Third | Stock Blood 0.0.25 leaves Linux accessibility disabled. The [private host](semantics.md#assistive-activation) supports a tested subset of actions. Private X11 measurements cannot establish physical screen latency. | **Large, native platform work.** Test text, selection, caret access and Orca output on the private host. Integrate bus readiness into the host wait set before considering default use. Compare frame delivery on a real compositor when a test display is available. |
 
-Keep Haiwire's charcoal surfaces and minimal separators, Jawjack's lilac selection color and the independent focus outline. Use LinX for compact grouped controls and aligned status readouts. The [framework roadmap](PARITY.md) sets the interaction and completeness bar. Keep testing text wrapping and keyboard navigation at narrow widths. Further shrinking every hit target would make the short controls harder to use.
+Use Haiwire and Jawjack as references for spacing, hierarchy and interaction detail. Keep Plasma’s [theme defaults](theme.md) and independent focus outline. Each app supplies its [own brand colors](desktop-example.md#color-and-layout) through its local palette. Use LinX for compact grouped controls and aligned status readouts. The [framework roadmap](PARITY.md) sets the interaction and completeness bar. Keep testing text wrapping and keyboard navigation at narrow widths. Further shrinking every hit target would make the short controls harder to use.
 
 ## Gallery and overlay measurements
 

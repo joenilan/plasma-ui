@@ -1,0 +1,74 @@
+namespace plasma
+
+@derive(Copy, Eq)
+pub enum ConnectionStatus { Configured, Unavailable, SignedOut, Retrying, Connected }
+
+/// Keep this handle with the asynchronous attempt or input subscription.
+/// Replacing the identity, losing the link or retrying invalidates it.
+@derive(Copy, Eq)
+pub struct ConnectionToken {
+    id: u64
+    identity: u64
+    epoch: u64
+}
+
+@derive(Copy)
+pub struct Connection {
+    priv token: ConnectionToken
+    priv state: ConnectionStatus
+    priv last_press: u64 = 0
+    priv held: bool = false
+}
+
+pub fn Connection.new(id: u64,identity: u64,status: ConnectionStatus = .Configured) -> Connection {
+    let state: ConnectionStatus = if identity == 0 || id == 0 { ConnectionStatus.SignedOut }
+        else if status is .Retrying { .Configured } else { status }
+    Connection { token: ConnectionToken { id,identity,epoch: 1 },state }
+}
+
+pub fn Connection.token(c: Connection) -> ConnectionToken { c.token }
+pub fn Connection.status(c: Connection) -> ConnectionStatus { c.state }
+pub fn Connection.ready(c: Connection) -> bool { c.state is .Connected }
+
+priv fn Connection.invalidate(mut c: Connection) {
+    c.token.epoch = c.token.epoch.saturating_add(1)
+    c.held = false
+    c.last_press = 0
+}
+
+pub fn Connection.identify(mut c: Connection,identity: u64) {
+    c.invalidate()
+    c.token.identity = identity
+    c.state = if c.token.id == 0 || identity == 0 { .SignedOut } else { .Configured }
+}
+
+pub fn Connection.disconnect(mut c: Connection) -> bool {
+    if c.state is .SignedOut || c.state is .Unavailable { return false }
+    c.invalidate()
+    c.state = .Unavailable
+    true
+}
+
+pub fn Connection.retry(mut c: Connection) -> Option<ConnectionToken> {
+    if !(c.state is .Configured || c.state is .Unavailable) || c.token.epoch >= std.u64.MAX-1 { return .None }
+    c.invalidate()
+    c.state = .Retrying
+    .Some(c.token)
+}
+
+/// Only the first matching completion can produce a state announcement.
+pub fn Connection.finish(mut c: Connection,request: ConnectionToken,success: bool) -> bool {
+    if !(c.state is .Retrying) || request != c.token { return false }
+    c.state = if success { .Connected } else { .Unavailable }
+    true
+}
+
+/// One momentary device button. Send both edges with a strictly increasing
+/// sequence per connection. Dispatch the same command as the UI on true.
+pub fn Connection.press(mut c: Connection,token: ConnectionToken,sequence: u64,down: bool) -> bool {
+    if !c.ready() || c.token != token || sequence <= c.last_press { return false }
+    c.last_press = sequence
+    let accepted = down && !c.held
+    c.held = down
+    accepted
+}

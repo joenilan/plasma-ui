@@ -1,0 +1,144 @@
+namespace gallery
+
+const TIME_STOPS: [str;13] = ["0 s", "5 s", "10 s", "15 s", "20 s", "25 s", "30 s", "35 s", "40 s", "45 s", "50 s", "55 s", "60 s"]
+const VIDEO_NAMES: [str;3] = ["City lights","Field notes","Live feed"]
+
+fn video_source() -> plasma.Transport {
+    let t = plasma.Transport {}
+    t.load(0,.Some(60))
+    t.sync(0,20,40)
+    move t
+}
+
+pub struct PaneTransport {
+    visible: bool = false
+    media: plasma.Transport = video_source()
+    library: bool = false
+    reverse: bool = false
+    artwork: bool = false
+    zoom: bool = false
+    tracks: [plasma.ClipSpan;2] = [plasma.ClipSpan { track: 1,start: 0,stop: 50,marker: 30 },
+        plasma.ClipSpan { track: 2,start: 10,stop: 60,marker: 40 }]
+    summary: str = ""
+    position: str = ""
+    rejected: bool = false
+}
+
+@derive(Copy)
+pub enum TransportEvent {
+    Show,Back,Library,Sort,Artwork,Load(u64),Seek(u64),Reply(u64,bool),Sample,Zoom,Trim(u64,u64,u64),Marker(u64,u64)
+}
+
+pub fn PaneTransport.update(mut s: PaneTransport,move e: TransportEvent,mut cmds: ui.Cmds<PaneStudioEvent>) {
+    if !s.visible && !(e is .Show) { return }
+    let root = ui.key("studio").child("transport")
+    match move e {
+        .Show => { s.visible = true; cmds.focus(root.child("bar").child("library")) }
+        .Back => s.visible = false
+        .Library => {
+            s.library = !s.library
+            if s.library { cmds.focus(root.child("videos").index(s.media.source).child("video")) }
+        }
+        .Sort => s.reverse = !s.reverse
+        .Artwork => s.artwork = true
+        .Load(id) => if id < 3 {
+            if s.media.source != id {
+                s.media.load(id,if id == 2 { .None } else { .Some(60) })
+                s.rejected = false
+            }
+            s.library = false
+            cmds.focus(root.child("bar").child("library"))
+        }
+        .Sample => s.media.sync(s.media.source,s.media.position+5,s.media.buffered+10)
+        .Seek(at) => {
+            let _ = s.media.seek(plasma.snap_time(at,5,60))
+            s.rejected = false
+        }
+        .Reply(ticket,ok) => if s.media.settle(ticket,ok) { s.rejected = !ok }
+        .Zoom => s.zoom = !s.zoom
+        .Trim(i,a,b) => if i < 2 { let _ = s.tracks[i].trim(plasma.snap_time(a,5,60),plasma.snap_time(b,5,60),60) }
+        .Marker(i,t) => if i < 2 { s.tracks[i].marker = std.num.clamp<u64>(plasma.snap_time(t,5,60),s.tracks[i].start,s.tracks[i].stop) }
+    }
+    let m = s.media
+    let at = m.pending ?? m.position
+    s.position = "${at} s"
+    let state = if m.duration is .None { "Duration unknown" } else if m.pending is .Some { "Seek pending" } else if s.rejected { "Seek rejected" } else { "60 s" }
+    s.summary = "${VIDEO_NAMES[m.source]}   •   ${m.position} s   /   ${state}   •   ${m.buffered} s buffered"
+
+}
+
+fn pane_transport(s: PaneTransport,mut v: ui.View<PaneStudioEvent>,p: plasma.Palette) {
+    let root = v.open_col("transport",ui.Box { w: .Fill,h: .Fill,pad: ui.Insets.all(16.0),gap: 14.0,
+        style: v.style(ui.Style { bg: .Some(plasma.ink(p.background)) }) })
+    v.key(.Escape,ui.Mods {},if s.library { .Transport(.Library) } else { .Transport(.Back) })
+    let bar = v.open_row("bar",ui.Box { w: .Fill,align: .Center,gap: 8.0 })
+    plasma.status_dot(mut v,"title","CLIPS",p.accent,p)
+    pane_chip(mut v,"library",if s.library { "Player" } else { "Library" },p,.Transport(.Library))
+    if s.library {
+        pane_chip(mut v,"sort","Reverse order",p,.Transport(.Sort))
+        pane_chip(mut v,"art","Load artwork",p,.Transport(.Artwork))
+    } else {
+        pane_chip(mut v,"sample","Playback update",p,.Transport(.Sample))
+        pane_chip(mut v,"zoom",if s.zoom { "Zoom out" } else { "Zoom in" },p,.Transport(.Zoom),s.media.duration is .None)
+    }
+    v.spacer("space",.Fill,.Fixed(1.0))
+    pane_chip(mut v,"back","Back",p,.Transport(.Back))
+    v.end(move bar)
+    plasma.typography(mut v,"summary",s.summary,.Body,p)
+    if s.library {
+        let videos = v.open_row("videos",ui.Box { w: .Fill,gap: 12.0 })
+        for j in 0..3u64 {
+            let i = if s.reverse { 2-j } else { j }
+            let tile = v.open_col_ix(i,ui.Box { w: .Fill,gap: 10.0,pad: ui.Insets.all(10.0),
+                style: v.style(ui.Style { bg: .Some(plasma.ink(p.surface)),radius: p.tokens.corners.row }) })
+            if s.artwork {
+                let width = (v.width()-116.0)/3.0
+                v.canvas_static("cover",ui.Size { w: width,h: 100.0 }) { mut c =>
+                    for k in 0..14u64 {
+                        let x = (k.to_f32()+0.5)*width/14.0
+                        let h = 14.0+((i+2)*(k+3)%11).to_f32()*7.0
+                        c.line(ui.canvas.Pt.new(x,96.0-h),ui.canvas.Pt.new(x,96.0),
+                            ui.canvas.StrokeStyle { width: width/18.0,ink: plasma.ink(if i == 0 { p.accent } else if i == 1 { p.success } else { p.warning }) })
+                    }
+                }
+                v.describe_image("Local artwork")
+            } else { plasma.typography(mut v,"empty","Artwork pending",.Caption,p) }
+            plasma.Chip { label: VIDEO_NAMES[i].clone(),selected: i == s.media.source,filled: true,height: 30.0 }.render(mut v,"video",p,.Transport(.Load(i)))
+            v.end(move tile)
+        }
+        v.end(move videos)
+    } else if s.media.duration is .Some {
+        let at = s.media.pending ?? s.media.position
+        let width = v.width()-164.0
+        let length = if s.zoom { width } else { width*0.7 }
+        let spec = plasma.SliderSpec { length,max: 60.0,step: 5.0 }
+        let seek = v.open_row("seek",ui.Box { align: .Center })
+        plasma.typography(mut v,"label","Playhead",.Body,p,.Fixed(116.0))
+        plasma.slider(mut v,"time","Scrub",at.to_f32(),s.position,spec,p,{ t => .Transport(.Seek(t.to_u64())) })
+        v.end(move seek)
+        let replies = v.open_row("reply",ui.Box { align: .Center,gap: 8.0 })
+        plasma.typography(mut v,"at",s.position,.Body,p,.Fixed(108.0))
+        pane_chip(mut v,"ok","Accept seek",p,.Transport(.Reply(s.media.ticket,true)),s.media.pending is .None)
+        pane_chip(mut v,"no","Reject seek",p,.Transport(.Reply(s.media.ticket,false)),s.media.pending is .None)
+        v.end(move replies)
+        for i in 0..2u64 {
+            let clip = s.tracks[i]
+            let track = v.open_col_ix(i,ui.Box { w: .Fill,gap: 8.0,pad: ui.Insets.all(8.0),
+                style: v.style(ui.Style { bg: .Some(plasma.ink(p.surface)),radius: p.tokens.corners.row }) })
+            let trim = v.open_row("trim",ui.Box { align: .Center })
+            plasma.typography(mut v,"label",if i == 0 { "Video" } else { "Audio" },.Body,p,.Fixed(108.0))
+            plasma.range_slider(mut v,"range",plasma.RangeThumb { label: if i == 0 { "Video in" } else { "Audio in" },formatted: TIME_STOPS[clip.start/5].clone(),value: clip.start.to_f32() },
+                plasma.RangeThumb { label: if i == 0 { "Video out" } else { "Audio out" },formatted: TIME_STOPS[clip.stop/5].clone(),value: clip.stop.to_f32() },5.0,spec,p,
+                { a,b => .Transport(.Trim(i,a.to_u64(),b.to_u64())) })
+            v.end(move trim)
+            let key = v.open_row("key",ui.Box { align: .Center })
+            plasma.typography(mut v,"label","Keyframe",.Caption,p,.Fixed(108.0))
+            plasma.slider(mut v,"marker",if i == 0 { "Video marker" } else { "Audio marker" },clip.marker.to_f32(),TIME_STOPS[clip.marker/5],spec,p,
+                { t => .Transport(.Marker(i,t.to_u64())) })
+            v.end(move key)
+            v.end(move track)
+        }
+        plasma.typography(mut v,"help","Snap interval   /   5 seconds",.Caption,p)
+    } else { plasma.typography(mut v,"live","Live source · seeking unavailable",.Body,p) }
+    v.end(move root)
+}

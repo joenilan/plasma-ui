@@ -1,0 +1,29 @@
+namespace gallery.tests
+
+test "panes patch MEDIA-05 nested reorder and inherited lock cannot introduce a cycle" {
+    let s = gallery.LayerStack {}
+    assert !s.nest(1,2) && s.shift(2,false)
+    assert s.flat[1] == 3 && s.flat[2] == 2 && s.active == 2
+    assert s.nest(3,2) && s.depth[2] == 2 && s.active == 3
+    assert !s.nest(1,3)
+    s.locked[1] = true
+    assert !s.nest(3,0) && s.parents[2] == 2
+    s.hidden[0] = true
+    assert s.blocked(3,false)
+    s.locked[1] = false
+    assert s.nest(3,0) && !s.blocked(3,false) && s.active == 3
+}
+
+test "panes patch MEDIA-06 preview destination invalidation and undo" {
+    let s = plasma.PatchBay {}
+    let from = plasma.SignalPort { id: 1,kind: 2,output: true }
+    let dest = plasma.SignalPort { id: 2,kind: 2 }
+    let bad = plasma.SignalPort { id: 3,kind: 1 }
+    assert !s.preview(from,bad) && s.preview(from,dest)
+    s.remove(2)
+    assert !s.commit(from,dest) && s.pending is .None
+    assert s.preview(from,dest) && !s.commit(from,bad)
+    assert s.preview(from,dest) && s.commit(from,dest)
+    assert !s.preview(from,dest) && s.connections.len() == 1
+    assert s.undo() && !s.undo() && s.connections.len() == 0
+}

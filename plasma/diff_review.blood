@@ -1,0 +1,57 @@
+namespace plasma
+
+@derive(Copy, Eq)
+pub enum HunkChoice { Pending, Original, Incoming }
+
+struct HunkReview {
+    choice: HunkChoice
+    note: str = ""
+}
+
+/// Keep choices attached to unified hunk indices across layout changes.
+/// The caller owns both revisions and the final compare-and-write.
+pub struct DiffReview {
+    diff: Diff
+    priv file: u64
+    priv revision: u64
+    priv notes: Vec<HunkReview> = []
+}
+
+pub fn DiffReview.new(file: u64,revision: u64,move diff: Diff,initial: HunkChoice = .Pending) -> DiffReview {
+    let review = DiffReview { file,revision,diff: move diff }
+    for _ in 0..review.diff.hunks.len() { review.notes.push(HunkReview { choice: initial }) }
+    move review
+}
+
+pub fn DiffReview.choice(r: DiffReview) -> HunkChoice {
+    if r.diff.current >= r.notes.len() { return .Pending }
+    r.notes[r.diff.current].choice
+}
+
+pub fn DiffReview.choose(mut r: DiffReview,choice: HunkChoice) {
+    if r.diff.current < r.notes.len() { r.notes[r.diff.current].choice = choice }
+}
+
+pub fn DiffReview.comment(mut r: DiffReview,move text: str) {
+    if r.diff.current < r.notes.len() { r.notes[r.diff.current].note = move text }
+}
+
+pub fn DiffReview.note(r: DiffReview) -> view str from { r } {
+    if r.diff.current >= r.notes.len() { return "" }
+    r.notes[r.diff.current].note
+}
+
+pub fn DiffReview.result(r: DiffReview,file: u64,revision: u64) -> Option<str> {
+    if file != r.file || revision != r.revision || r.notes.len() != r.diff.hunks.len() { return .None }
+    let text = ""
+    let h = 0u64
+    for i in 0..r.diff.lines.len() {
+        let line = r.diff.lines[i]
+        if line.kind is .Context { text.push(line.text); continue }
+        if h >= r.notes.len() || r.notes[h].choice is .Pending { return .None }
+        if (line.kind is .Added) == (r.notes[h].choice is .Incoming) { text.push(line.text) }
+        if i+1 == r.diff.hunks[h].end { h += 1 }
+    }
+    if h != r.notes.len() { return .None }
+    .Some(move text)
+}

@@ -21,6 +21,9 @@ pub struct ColorPicker {
     priv invalid: [bool;5] = [false,false,false,false,false]
     priv selected: u64 = 8
     priv selection: str = ""
+    priv names: Vec<str> = []
+    priv wheel_value: str = ""
+    priv brightness: str = ""
     priv plane: str = ""
     priv hue: str = ""
     priv alpha: str = ""
@@ -83,12 +86,15 @@ priv fn ColorPicker.refresh(mut s: ColorPicker, keep: u64) {
     for i in 0..8u64 {
         if s.samples[i] == c.packed() {
             s.selected = i
-            s.selection = "${i+1} of 8, ${c.hex()}, selected"
+            s.selection = if s.names.len() == 8 { "${s.names[i]}, ${i+1} of 8, ${c.hex()}, selected" }
+                else { "${i+1} of 8, ${c.hex()}, selected" }
             break
         }
     }
     s.plane = "${(s.coords.s*100.0+0.5).to_u64()}% saturation, ${(s.coords.v*100.0+0.5).to_u64()}% value"
     s.hue = "${(s.coords.h+0.5).to_u64()} degrees"
+    s.wheel_value = "${s.hue}, ${s.plane}"
+    s.brightness = "${(s.coords.v*100.0+0.5).to_u64()}%"
     s.alpha = "${c.a.to_u64()} of 255"
     s.readout()
 }
@@ -245,6 +251,7 @@ priv fn ColorPicker.swatches<Msg>(s: ColorPicker, mut v: ui.View<Msg>, p: Palett
         let pitch = width/8.0
         for i in 0..8u64 {
             let x = (if rtl { 7-i } else { i }).to_f32()*pitch
+            if s.names.len() == 8 { picker_block(mut c,x+3.0,3.0,pitch-6.0,h-10.0,ink(p.field_edge)) }
             picker_block(mut c,x+4.0,4.0,pitch-8.0,h-12.0,ink(s.samples[i]))
             if i == s.selected { picker_block(mut c,x+10.0,h-6.0,pitch-20.0,3.0,ink(p.text)) }
         }
@@ -305,4 +312,102 @@ pub fn ColorPicker.render<Msg>(s: ColorPicker, mut v: ui.View<Msg>, key: str, p:
     v.end(move row)
     s.swatches(mut v,p,span,send)
     s.summary(mut v,p,text)
+}
+
+/// Name the eight samples in constructor order. Reject a partial set without
+/// changing the previous names or the user's in-progress channel drafts.
+pub fn ColorPicker.name_samples(mut s: ColorPicker,names: [str;8]) -> bool {
+    for name in names { if name.trim().len == 0 { return false } }
+    s.names.clear()
+    for name in names { s.names.push(name.clone()) }
+    if s.selected < 8 {
+        s.selection = "${s.names[s.selected]}, ${s.selected+1} of 8, ${s.color.hex()}, selected"
+    }
+    true
+}
+
+pub fn ColorPicker.sample_description(s: ColorPicker) -> view str from { s } { s.selection }
+
+/// Coordinates are relative to the center, with positive Y down and unit radius.
+pub enum WheelEvent { Point(f32,f32), Turn(bool), Value(f32), Picker(ColorEvent) }
+
+pub fn ColorPicker.handle_wheel(mut s: ColorPicker,move e: WheelEvent) {
+    if s.disabled { return }
+    match move e {
+        .Value(n) => s.coords.v = ui.clamp01(n*0.01)
+        .Picker(event) => { s.handle(move event); return }
+        .Turn(forward) => {
+            let h = s.coords.h+if forward { 1.0f32 } else { -1.0f32 }
+            s.coords.h = if h >= 360.0 { h-360.0 } else if h < 0.0 { h+360.0 } else { h }
+        }
+        .Point(x,y) => {
+            let radius = std.f32.sqrt(x*x+y*y)
+            if radius <= 0.01 { s.coords.s = 0.0 }
+            else {
+                let angle = std.f64.atan2(y.to_f64(),x.to_f64())/6.283185307179586
+                s.coords.h = ((angle-std.f64.floor(angle))*360.0).to_f32()
+                s.coords.s = ui.clamp01(radius)
+            }
+        }
+    }
+    s.color = s.coords.rgba(s.color.a)
+    s.refresh(5)
+}
+
+fn wheel_point(mid: ui.canvas.Pt,h: f32,radius: f32) -> ui.canvas.Pt {
+    let rad = h*0.01745329252
+    ui.canvas.Pt.new(mid.x+radius*std.f32.cos(rad),mid.y+radius*std.f32.sin(rad))
+}
+
+fn draw_wheel(mut c: ui.canvas.Ctx,hsv: Hsv,mid: ui.canvas.Pt) {
+    let white = ink(Hsv { h: 0.0,s: 0.0,v: hsv.v }.rgba().packed())
+    let previous = wheel_point(mid,0.0,88.0)
+    let edge = ink(Hsv { h: 0.0,s: 1.0,v: hsv.v }.rgba().packed())
+    for i in 1..97u64 {
+        let hue = i.to_f32()*3.75
+        let point = wheel_point(mid,hue,88.0)
+        let color = ink(Hsv { h: hue,s: 1.0,v: hsv.v }.rgba().packed())
+        c.tri(mid,previous,point,white,edge,color,0u32)
+        previous = point
+        edge = color
+    }
+    let marker = wheel_point(mid,hsv.h,88.0*hsv.s)
+    c.arc(marker,5.0,0.0,6.283185,ui.canvas.StrokeStyle { width: 4.0,ink: ink(0) })
+    c.arc(marker,5.0,0.0,6.283185,ui.canvas.StrokeStyle { width: 2.0,ink: ink(0xffffff) })
+}
+
+/// An alternative view of the same picker state. Left/right turn the hue,
+/// up/down adjust saturation. The value slider and swatches have separate stops.
+pub fn ColorPicker.render_wheel<Msg>(s: ColorPicker,mut v: ui.View<Msg>,key: str,p: Palette,
+    send: |move WheelEvent| -> Msg,width: f32 = 320.0) {
+    let span = std.num.clamp<f32>(width,PICKER_MIN,640.0)
+    let hsv = s.coords
+    let root = v.open_col(key,ui.Box { w: .Fixed(span),gap: 6.0 })
+    let disk = v.open_stack("wheel",ui.Box { w: .Fixed(span),h: .Fixed(200.0) })
+    picker_target(mut v,"Hue and saturation",s.wheel_value,s.disabled,p,send(.Turn(true)))
+    if !s.disabled {
+        v.on_key(.Left,ui.Mods {},send(.Turn(false)))
+        v.on_key(.Right,ui.Mods {},send(.Turn(true)))
+        v.on_key(.Up,ui.Mods {},send(.Picker(.Nudge { horizontal: 0.01,vertical: 0.0 })))
+        v.on_key(.Down,ui.Mods {},send(.Picker(.Nudge { horizontal: -0.01,vertical: 0.0 })))
+        v.on_drag(|ev: ui.DragEvent| -> Option<Msg> {
+            if ev.kind is .Cancel { return .None }
+            .Some(send(.Point((ev.x-ev.rect.x-ev.rect.w*0.5)/88.0,(ev.y-ev.rect.y-ev.rect.h*0.5)/88.0)))
+        })
+    }
+    v.canvas("spectrum",ui.Size { w: span,h: 200.0 }) { mut c,_ => draw_wheel(mut c,hsv,ui.canvas.Pt.new(span*0.5,100.0)) }
+    v.decorative()
+    v.end(move disk)
+    let text = type_style(mut v,p.tokens.type_scale.body,ui.FACE_REGULAR,if s.disabled { p.disabled_ink() } else { p.text })
+    v.text_box("coordinates",s.wheel_value,.Fill,.Hug,text)
+    let row = v.open_row("value",ui.Box { align: .Center,gap: 8.0 })
+    v.text_box("name","Value",.Fixed(44.0),.Hug,text)
+    slider(mut v,"slider","Value",hsv.v*100.0,s.brightness,SliderSpec { max: 100.0,step: 1.0,length: span-112.0,disabled: s.disabled },
+        p,{ n => send(.Value(n)) })
+    v.text_box("number",s.brightness,.Fill,.Hug,text)
+    v.end(move row)
+    s.swatches(mut v,p,span,{ move event => send(.Picker(move event)) })
+    v.text_box("selection",s.selection,.Fill,.Hug,text)
+    s.summary(mut v,p,text)
+    v.end(move root)
 }

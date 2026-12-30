@@ -72,7 +72,7 @@ pub fn DataGrid.width(g: DataGrid, id: u64) -> f32 {
     0.0
 }
 
-priv fn DataGrid.say(mut g: DataGrid) {
+fn DataGrid.say(mut g: DataGrid) {
     if g.row >= g.count() { g.speech = ""; return }
     let state = if g.selected(g.rows[g.row].id) { "selected" } else { "not selected" }
     g.speech = "${g.columns[g.column].title}, ${g.rows[g.row].cells[g.column]}, row ${g.row+1} of ${g.count()}, ${state}"

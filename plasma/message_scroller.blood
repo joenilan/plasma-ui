@@ -14,6 +14,7 @@ pub struct MessageScroller {
     range: ScrollRange = ScrollRange {}
     priv pending: f32 = 0.0
     following: bool = true
+    hold: ReadingHold = ReadingHold {}
     unread: u64 = 0
     history: HistoryState = .Available
     priv anchor: ui.Id = ui.Id.none()
@@ -42,7 +43,7 @@ pub fn MessageScroller.incoming(mut s: MessageScroller, key: u64, label: str) ->
     if s.last == .Some(key) { return false }
     s.last = .Some(key)
     s.announcement = label.clone()
-    if !s.following {
+    if !s.following || !s.hold.following() {
         s.unread += 1
         s.jump = "Jump to latest (${s.unread})"
     }
@@ -52,7 +53,9 @@ pub fn MessageScroller.incoming(mut s: MessageScroller, key: u64, label: str) ->
 pub fn MessageScroller.handle(mut s: MessageScroller, event: MessageScrollEvent) {
     match event {
         .Latest => {
+            s.hold.latest()
             s.following = true
+            if !s.hold.following() { return }
             s.pending = s.range.limit()
             s.moving = true
         }
@@ -126,7 +129,7 @@ pub fn MessageScroller.finish<Msg>(s: MessageScroller, mut v: ui.View<Msg>,
     v.end(move inset)
     v.end(move frame)
     let foot = v.open_stack("footer",ui.Box.fixed(width,p.metrics().control))
-    if !s.following { Button { size: .Small }.render(mut v,"jump",s.jump,p,move latest) }
+    if !s.following || !s.hold.following() { Button { size: .Small }.render(mut v,"jump",s.jump,p,move latest) }
     if s.last is .Some(key) && s.announcement.len > 0 {
         let live = v.open_stack_ix(key,ui.Box.fixed(1.0,1.0))
         visually_hidden(mut v,"arrival",s.announcement)
@@ -188,7 +191,7 @@ pub fn MessageScroller.settle<Msg>(mut s: MessageScroller, mut w: ui.Scene<Msg>,
         s.following = y.offset >= y.limit()
     }
     s.moving = false
-    if s.following { target = y.limit() }
+    if s.following && s.hold.following() { target = y.limit() }
     else if w.slab.v.decl.find(s.anchor) is .Some(ix) {
         target = y.bound(target+(w.slab.laid.target[ix.to_u64()].y-origin-s.top))
     }
@@ -209,8 +212,8 @@ pub fn MessageScroller.settle<Msg>(mut s: MessageScroller, mut w: ui.Scene<Msg>,
         if w.eph.focus_to(s.wanted) { dirty = true }
         s.wanted = ui.Id.none()
     }
-    s.following = target >= y.limit()
-    if s.following && s.unread > 0 { s.unread = 0; s.jump = "Jump to latest" }
+    if s.hold.following() || !s.following { s.following = target >= y.limit() }
+    if s.following && s.hold.following() && s.unread > 0 { s.unread = 0; s.jump = "Jump to latest" }
     s.anchor = ui.Id.none()
     let i = node.to_u64()+1
     while i < w.slab.v.decl.end[node.to_u64()].to_u64() {

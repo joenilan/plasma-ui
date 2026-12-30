@@ -117,6 +117,8 @@ The [progress tracker](PROGRESS.md) records every verified checkpoint. The [pari
 
 ## Verify
 
+For [Studio tools](desktop-example.md#studio-tools), run `./scripts/test-panes --workbench` on Linux under the shared Blood lock. This uses a private Xvfb display and clipboard. It needs Orca, Python with PyGObject and Pillow, GTK 3, XTest and the [PNG dependencies](platform.md#png-clipboard-on-x11). The separate `--reader` run exercises the original Documents, Project, Console and tray paths.
+
 Select the matching toolchain with `source scripts/blood-env`. On a cold cache run `blood pkg fetch` before the offline check. To use a local source mirror, set `BLOOD_PKG_OFFICIAL_REPO` to the trusted Blood Git checkout consistently from the first fetch.
 
 ```sh
@@ -132,6 +134,7 @@ blood lint examples/accessible
 ./run.sh --test
 ./scripts/native/build drag
 ./scripts/check-parity
+./scripts/check-desktop
 ./scripts/test-package HEAD
 ```
 

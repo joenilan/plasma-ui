@@ -1,0 +1,87 @@
+namespace gallery.tests
+
+test "panes operations ACCESS-08 retry one item and suppress old completions" {
+    let s = gallery.PaneOperations { visible: true }
+    let c = ui.Cmds.new<gallery.PaneStudioEvent>()
+    assert plasma.work_count(s.jobs,.Failed) == 1 && plasma.work_count(s.jobs,.Complete) == 2
+    s.update(.Retry,mut c)
+    s.update(.Finish(0),mut c)
+    assert s.jobs[1].status is .Running
+    s.update(.Finish(1),mut c)
+    assert plasma.work_count(s.jobs,.Complete) == 3 && s.jobs[0].attempt == 0 && s.jobs[2].attempt == 0
+    s.speak = false
+    s.update(.Finish(1),mut c)
+    assert !s.speak
+}
+
+test "panes operations APP-05 cancel retry and reject obsolete download progress" {
+    let s = plasma.UpdateFlow {}
+    assert s.check()
+    s.offer(1,true)
+    assert s.download()
+    s.report(2,45)
+    s.stop(true)
+    assert s.stage is .Canceled && s.download()
+    s.report(2,100)
+    assert s.stage is .Downloading && s.percent == 0
+    s.stop(false)
+    assert s.stage is .Failed && s.download()
+    s.report(4,100)
+    assert s.stage is .Restart && !s.download()
+}
+
+test "panes operations APP-06 old participant action after rejoin" {
+    let s = gallery.PaneOperations { visible: true }
+    let c = ui.Cmds.new<gallery.PaneStudioEvent>()
+    s.update(.Participant(true),mut c)
+    let old = s.session
+    s.speak = false
+    s.update(.Participant(true),mut c)
+    assert !s.speak
+    s.update(.Mute(old),mut c)
+    assert s.muted
+    s.update(.Participant(false),mut c)
+    s.update(.Participant(true),mut c)
+    s.update(.Mute(old),mut c)
+    assert !s.muted && s.notice == "Sam joined as guest"
+}
+
+test "panes operations APP-09 launch blockers countdown and cleanup" {
+    let s = plasma.LaunchGate {}
+    assert !s.start([false,true],3) && s.start([true,true],3)
+    s.tick(1,true)
+    assert s.remaining == 2
+    s.tick(1,false)
+    assert s.stage is .Cleaning && !s.start([true],3)
+    s.cleaned()
+    assert s.stage is .Canceled && s.start([true],3)
+    s.tick(10,true)
+    assert s.stage is .Live
+}
+
+test "panes settings APP-01 resolve dependency and retain original query" {
+    let s = gallery.PaneSettings { visible: true }
+    let c = ui.Cmds.new<gallery.PaneStudioEvent>()
+    s.update(.Search("Input device"),mut c)
+    assert s.results[0] && s.results[1] && !s.results[2]
+    s.update(.Reveal(1),mut c)
+    s.update(.Toggle(1),mut c)
+    assert !s.enabled[1]
+    s.update(.Toggle(0),mut c)
+    s.update(.Toggle(1),mut c)
+    s.update(.Results,mut c)
+    assert s.enabled[1] && s.query == "Input device" && s.selected == 3
+}
+
+test "panes settings APP-11 scoped theme keeps contrast and cancels" {
+    let s = gallery.PaneSettings { visible: true,selected: 2 }
+    let c = ui.Cmds.new<gallery.PaneStudioEvent>()
+    let t = plasma.Theme { mode: .Dark,accent: .Rose }
+    for light in [true,false] {
+        s.update(.Preview(light),mut c)
+        let q = s.preview(t)
+        assert ui.tokens.contrast_ratio(q.text,q.surface) >= 4.5 && ui.tokens.contrast_ratio(q.muted,q.surface) >= 4.5
+    }
+    s.update(.Cancel,mut c)
+    assert s.preview(t).accent == t.palette().accent && s.preview(t).surface == t.palette().surface
+}

@@ -1,0 +1,61 @@
+namespace gallery.tests
+
+test "panes broadcast MEDIA-10 stereo hold ignores bad frames and invalidates captured fader" {
+    let m = plasma.MixerStrip {}
+    assert m.sample(0.6,0.9) && m.sample(0.7,0.2)
+    assert !m.sample(-0.1,0.4) && !m.sample(0.5,1.2)
+    assert m.level[1] == 0.2 && m.peaks[1] == 0.9 && m.peaks[0] == 0.7
+    m.set(0,30.0,false)
+    m.set(0,80.0,true)
+    m.set(0,10.0,false)
+    assert m.gain == 80.0 && m.revision == 1
+}
+
+test "panes broadcast MEDIA-12 late take cannot replace pending program" {
+    let s = plasma.ProgramSwitch { preview: 1 }
+    let a = s.request()
+    s.preview = 2
+    let b = s.request()
+    s.preview = 0
+    assert !s.reply(a,true) && s.live == 0 && s.reply(b,true) && s.live == 2
+    assert !s.reply(b,true)
+}
+
+test "panes broadcast MEDIA-15 catch up once after suspension and pause" {
+    let s = plasma.ProgramClock {}
+    s.run(3,true)
+    s.advance(35)
+    s.advance(34)
+    s.run(36,false)
+    s.run(72,true)
+    s.advance(82)
+    assert s.elapsed == 43 && s.remaining(40) == 0 && s.remaining(60) == 17
+}
+
+test "panes broadcast MEDIA-16 cue speed and authored lines survive pause" {
+    let s = gallery.PaneBroadcast { visible: true }
+    let c = ui.Cmds.new<gallery.PaneStudioEvent>()
+    s.update(.Speed,mut c)
+    s.update(.Play,mut c)
+    s.update(.Tick(1),mut c)
+    assert s.top == 2
+    s.update(.Play,mut c)
+    s.update(.Cue,mut c)
+    s.update(.Size,mut c)
+    s.update(.Tick(30),mut c)
+    assert s.top == 3 && s.large
+    s.update(.Play,mut c)
+    s.update(.Tick(1),mut c)
+    assert s.top == 5
+}
+
+test "panes broadcast MEDIA-17 static weighted sectors and independent result" {
+    let s = gallery.PaneBroadcast { visible: true }
+    let c = ui.Cmds.new<gallery.PaneStudioEvent>()
+    assert s.chart.pick(.Sector { ring: 0,turn: 0.49 }) == .Some(0)
+    assert s.chart.pick(.Sector { ring: 0,turn: 0.51 }) == .Some(1)
+    assert s.chart.pick(.Sector { ring: 0,turn: 0.81 }) == .Some(2)
+    s.update(.Outcome(2),mut c)
+    s.update(.Explore(.Pick(0)),mut c)
+    assert s.selected == 0 && s.outcome == 2
+}

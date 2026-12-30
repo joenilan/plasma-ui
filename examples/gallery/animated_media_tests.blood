@@ -1,0 +1,50 @@
+namespace gallery.tests
+
+priv fn feed_frame(id: u32,ns: u64) -> plasma.MediaFrame {
+    plasma.MediaFrame { source: plasma.ImageSource { id: ui.ImageId { raw: id },width: 32.0,height: 32.0 },duration_ns: ns }
+}
+
+test "feed playback shares a timeline, suspends clipped tiles and restores a static reduced-motion frame" {
+    let .Some(track) = move plasma.FrameTrack.new(7,100,[feed_frame(1,20),feed_frame(2,50),feed_frame(3,30)]) else { assert false; return }
+    let tile = ui.Rect.new(0.0,0.0,32.0,32.0)
+    let edge = ui.Rect.new(32.0,0.0,40.0,40.0)
+    let left = plasma.MediaCursor.new()
+    let right = plasma.MediaCursor.new()
+    assert left.advance(track,100,tile,tile,false)
+    assert right.advance(track,100,tile,tile,false)
+    assert left.wakeup() is .At { deadline_ns: 120 }
+    assert !left.advance(track,119,tile,tile,false)
+    assert left.advance(track,120,tile,tile,false)
+    assert !right.advance(track,120,tile,edge,false) && right.wakeup() is .Idle && right.source(track) is .None
+    assert left.source(track) is .Some(src) && src.id.raw == 2
+    assert left.wakeup() is .At { deadline_ns: 170 }
+    let partial = ui.Rect.new(31.5,0.0,10.0,10.0)
+    assert right.advance(track,1000169,tile,partial,false)
+    assert right.source(track) is .Some(src) && src.id.raw == 2
+    assert !left.advance(track,1000169,tile,tile,false)
+    assert left.advance(track,1000170,tile,tile,false)
+    assert right.advance(track,1000170,tile,tile,true)
+    assert right.source(track) is .Some(src) && src.id.raw == 1 && right.wakeup() is .Idle
+    assert !right.advance(track,1000190,tile,tile,true)
+    assert left.source(track) is .Some(src) && src.id.raw == 3
+    let before = std.perf.heap_allocs()
+    for i in 0..1000u64 { let _ = left.advance(track,i*13,tile,tile,false) }
+    assert std.perf.heap_allocs() == before
+}
+
+test "feed playback rejects invalid frames and handles replacement and deadline overflow" {
+    let first = feed_frame(1,1)
+    assert plasma.FrameTrack.new(1,0,[]) is .None
+    assert plasma.FrameTrack.new(1,0,[feed_frame(0,1)]) is .None
+    assert plasma.FrameTrack.new(1,0,[feed_frame(1,0)]) is .None
+    assert plasma.FrameTrack.new(1,0,[first,feed_frame(2,std.u64.MAX)]) is .None
+    let .Some(a) = move plasma.FrameTrack.new(1,50,[first]) else { assert false; return }
+    let .Some(b) = move plasma.FrameTrack.new(2,50,[first,feed_frame(2,2)]) else { assert false; return }
+    let tile = ui.Rect.new(0.0,0.0,10.0,10.0)
+    let view = plasma.MediaCursor.new()
+    assert view.advance(a,0,tile,tile,false) && view.wakeup() is .Idle
+    assert view.source(b) is .None && view.advance(b,0,tile,tile,false)
+    assert view.wakeup() is .At { deadline_ns: 51 }
+    let _ = view.advance(b,std.u64.MAX,tile,tile,false)
+    assert view.wakeup() is .Idle
+}

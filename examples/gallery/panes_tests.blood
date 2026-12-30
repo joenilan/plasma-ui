@@ -1,0 +1,356 @@
+namespace gallery.tests
+
+fn pane_layout() -> plasma.DockLayout {
+    plasma.DockLayout.new([plasma.DockPanel { id: 1,title: "Timeline",locked: true },
+        plasma.DockPanel { id: 2,title: "Notes" },plasma.DockPanel { id: 3,title: "Monitor" },
+        plasma.DockPanel { id: 4,title: "Levels" },plasma.DockPanel { id: 5,title: "Tracks" }])
+}
+
+test "panes rejoin a middle tab after selection and scale changes without accepting an old close" {
+    let d = pane_layout()
+    let life = plasma.WindowLife.new()
+    assert d.undock(1) is .None && d.undock(90) is .None
+    assert d.activate(2)
+    let before = d.save()
+    let .Some(t) = d.undock(2) else { assert false; return }
+    assert d.floating() == .Some(t) && d.group_of(2) == 0 && d.save() == before
+    assert !d.reopen(2) && d.undock(3) is .None
+    assert d.activate(4) && life.metrics(1.25,.None)
+    assert d.redock(t) && d.save() == before && !d.redock(t)
+    let .Some(next) = d.undock(2) else { assert false; return }
+    assert !d.redock(t) && d.close(3) && d.redock(next)
+    assert d.tab_at(d.group_of(1),1) == 2 && d.group_of(3) == 0
+}
+
+test "panes recover nested split orientation and ratio even when the other group is shared" {
+    let d = pane_layout()
+    assert d.place(2,d.group_of(1),.Leading)
+    assert d.resize(d.root_index(),36)
+    assert d.place(3,d.group_of(1),.Below)
+    assert d.activate(2)
+    let before = d.save()
+    let .Some(ticket) = d.undock(2) else { assert false; return }
+    assert d.save() == before
+    assert d.redock(ticket) && d.save() == before
+    let .Some(child) = d.undock(3) else { assert false; return }
+    assert d.activate(2) && d.place(5,d.group_of(2),.Tab(0))
+    assert d.redock(child) && d.group_of(5) == d.group_of(2) && d.group_of(1) != d.group_of(3)
+}
+
+test "panes return the last panel and tolerate a destination closed during the flight" {
+    let d = plasma.DockLayout.new([plasma.DockPanel { id: 1,title: "A" },plasma.DockPanel { id: 2,title: "B" }])
+    assert d.place(2,1,.Above)
+    let .Some(t) = d.undock(2) else { assert false; return }
+    assert d.close(1) && d.redock(t)
+    assert d.tab_count(d.root_index()) == 1 && d.selected(d.root_index()) == 2
+    let .Some(last) = d.undock(2) else { assert false; return }
+    assert d.redock(last) && d.group_of(2) != 0
+}
+
+fn render_pane(a: gallery.PaneWorkspace,mut scene: ui.Scene<gallery.PaneStudioEvent>) {
+    let sh = ui.FakeShell {}
+    let _ = scene.step_with(a,mut sh,ui.OutlineText {},gallery.pane_view)
+}
+
+fn panes_key(mut a: gallery.PaneWorkspace,mut scene: ui.Scene<gallery.PaneStudioEvent>,input: ui.Input) {
+    scene.input_with(mut a,input,gallery.pane_view,gallery.pane_update)
+    render_pane(a,mut scene)
+}
+
+test "panes document tabs pin and reorder by keyboard and retain access to hidden dirty tabs" {
+    let a = gallery.PaneWorkspace {}
+    let w = ui.Scene.new<gallery.PaneStudioEvent>(540.0,400.0)
+    defer w.close()
+    render_pane(a,mut w)
+    let root = gallery.pane_tabs()
+    let notes = plasma.document_tab(root,2)
+    assert a.tabs.pinned(1) && a.tabs.active() == 2 && w.rect_of(plasma.document_tab(root,6)) is .None
+    panes_key(mut a,mut w,.Focus(notes))
+    panes_key(mut a,mut w,.Key { key: .Left,mods: ui.Mods { opt: true } })
+    assert a.tabs.at(0) == 1 && a.tabs.at(1) == 2
+    for _ in 0..3u64 { panes_key(mut a,mut w,.Key { key: .Right,mods: ui.Mods { opt: true } }) }
+    assert a.tabs.at(4) == 2 && w.focused() == notes && w.rect_of(notes) is .Some
+    let pin = gallery.pane_root().index(2).child("actions").child("pin")
+    panes_key(mut a,mut w,.Activate(pin))
+    assert a.tabs.pinned(2) && a.tabs.at(1) == 2 && a.tabs.undock(2) is .None
+    panes_key(mut a,mut w,.Activate(root.child("strip").child("all")))
+    assert a.tabs.listing() && w.focused() == root.child("list").index(2).child("name")
+    panes_key(mut a,mut w,.Activate(root.child("list").index(6).child("name")))
+    assert !a.tabs.listing() && a.tabs.active() == 6 && w.focused() == plasma.document_tab(root,6)
+    panes_key(mut a,mut w,.Focus(gallery.pane_field(6)))
+    panes_key(mut a,mut w,.Commit { text: "Intro" })
+    assert a.tabs.dirty(6) && std.text.contains(w.a11y.speak(plasma.document_tab(root,6)),"Unsaved")
+}
+
+test "panes middle close asks before discarding and cancel keeps the draft" {
+    let a = gallery.PaneWorkspace {}
+    let cmds = ui.Cmds.new<gallery.PaneStudioEvent>()
+    let root = gallery.pane_tabs()
+    let _ = gallery.pane_update(mut a,.Edit(2,"Take A"),ui.Cmds.new<gallery.PaneStudioEvent>())
+    let _ = gallery.pane_update(mut a,.Save(2),ui.Cmds.new<gallery.PaneStudioEvent>())
+    let _ = gallery.pane_update(mut a,.Edit(2,"Take B"),ui.Cmds.new<gallery.PaneStudioEvent>())
+    let _ = a.tabs.handle(.Close(1),root,mut cmds)
+    assert a.tabs.confirming() == 0
+    let _ = a.tabs.handle(.Close(2),root,mut cmds)
+    assert a.tabs.confirming() == 2 && a.tabs.handle(.Confirm(3),root,mut cmds) is .None
+    assert a.tabs.count() == 6 && a.tabs.dirty(2)
+    let _ = a.tabs.handle(.Cancel,root,mut cmds)
+    assert a.tabs.confirming() == 0 && a.drafts[1] == "Take B"
+    let _ = a.tabs.handle(.Close(2),root,mut cmds)
+    let _ = gallery.pane_update(mut a,.Tabs(.Confirm(2)),ui.Cmds.new<gallery.PaneStudioEvent>())
+    assert a.tabs.count() == 5 && !a.tabs.dirty(2) && a.drafts[1] == "Take A"
+    let _ = a.tabs.handle(.Select(2),root,mut cmds)
+    assert a.tabs.active() == 2 && a.tabs.count() == 6
+}
+
+test "panes detached document stays separate while the main group changes" {
+    let a = gallery.PaneWorkspace {}
+    let root = gallery.pane_tabs()
+    let cmds = ui.Cmds.new<gallery.PaneStudioEvent>()
+    let .Some(ticket) = a.tabs.undock(2) else { assert false; return }
+    let _ = a.tabs.handle(.Select(2),root,mut cmds)
+    assert a.tabs.active() != 2
+    let _ = a.tabs.handle(.Pin(3),root,mut cmds)
+    a.companion = true
+    let _ = gallery.pane_update(mut a,.Edit(2,"Track"),ui.Cmds.new<gallery.PaneStudioEvent>())
+    assert a.tabs.redock(ticket) && a.tabs.active() == 2 && a.tabs.at(2) == 2
+    assert a.tabs.at(0) == 1 && a.tabs.at(1) == 3 && a.tabs.dirty(2)
+}
+
+test "panes quick open rejects stale searches and restores the original draft" {
+    let a = gallery.PaneWorkspace {}
+    let w = ui.Scene.new<gallery.PaneStudioEvent>(540.0,400.0)
+    defer w.close()
+    let field = gallery.pane_field(2)
+    render_pane(a,mut w)
+    panes_key(mut a,mut w,.Focus(field))
+    panes_key(mut a,mut w,.Commit { text: "take one" })
+    a.quick.origin = w.focused()
+    panes_key(mut a,mut w,.Key { key: .Char { ch: 112 },mods: ui.Mods { cmd: true } })
+    assert a.quick.live() && w.focused() == a.quick.pages.filter_id()
+    panes_key(mut a,mut w,.Key { key: .Enter })
+    assert a.quick.pages.depth() == 2 && a.quick.pages.active() == 11
+    panes_key(mut a,mut w,.Commit { text: "c" })
+    assert a.quick.wait_ms(2000) == 110
+    let .Search(ticket,page,query) = move a.quick.pages.advance(110000000) else { assert false; return }
+    assert page == 2 && query == "c"
+    a.quick.now = 110000000
+    panes_key(mut a,mut w,.Commit { text: "red" })
+    assert !a.quick.pages.resolve(ticket,[plasma.CommandResult { id: 13,label: "Chapters.md" }])
+    panes_key(mut a,mut w,.Key { key: .Enter })
+    assert a.tabs.active() == 2 && a.quick.live()
+    assert a.advance_quick(220000000)
+    w.invalidate()
+    render_pane(a,mut w)
+    assert a.quick.pages.active() == 16 && a.quick.pages.query() == "cred"
+    panes_key(mut a,mut w,.Key { key: .Escape })
+    assert !a.quick.live() && w.focused() == field && a.tabs.active() == 2
+    assert a.drafts[1] == "take one" && a.tabs.dirty(2)
+    assert !a.quick.pages.resolve(ticket,[])
+}
+
+test "panes quick open switches scopes and routes commands by document ID" {
+    let a = gallery.PaneWorkspace {}
+    let w = ui.Scene.new<gallery.PaneStudioEvent>(930.0,480.0)
+    defer w.close()
+    render_pane(a,mut w)
+    let open = gallery.pane_open_button()
+    panes_key(mut a,mut w,.Activate(open))
+    panes_key(mut a,mut w,.Key { key: .Down })
+    panes_key(mut a,mut w,.Key { key: .Enter })
+    assert a.quick.pages.active() == 21
+    panes_key(mut a,mut w,.Key { key: .Backspace })
+    assert a.quick.pages.depth() == 1 && a.quick.pages.active() == 3
+    panes_key(mut a,mut w,.Key { key: .Down })
+    panes_key(mut a,mut w,.Key { key: .Enter })
+    assert a.quick.pages.active() == 32
+    panes_key(mut a,mut w,.Key { key: .Enter })
+    assert !a.quick.live() && a.tabs.pinned(2)
+    panes_key(mut a,mut w,.Activate(open))
+    panes_key(mut a,mut w,.Commit { text: "trans" })
+    assert a.advance_quick(120000000)
+    w.invalidate()
+    render_pane(a,mut w)
+    panes_key(mut a,mut w,.Key { key: .Enter })
+    assert a.tabs.active() == 4 && w.focused() == gallery.pane_field(4)
+    panes_key(mut a,mut w,.Activate(open))
+    panes_key(mut a,mut w,.Key { key: .Escape })
+    assert w.focused() == open && !a.quick.live()
+}
+
+test "panes spatial movement filters disabled targets and coalesces devices" {
+    let tiles = [plasma.SpatialTile { key: 4,rect: ui.Rect.new(10.0,10.0,100.0,50.0) },
+        plasma.SpatialTile { key: 2,rect: ui.Rect.new(120.0,10.0,100.0,86.0),disabled: true },
+        plasma.SpatialTile { key: 6,rect: ui.Rect.new(230.0,10.0,90.0,80.0) },
+        plasma.SpatialTile { key: 5,rect: ui.Rect.new(35.0,70.0,110.0,90.0) },
+        plasma.SpatialTile { key: 9,rect: ui.Rect.zero() }]
+    assert plasma.spatial_next(tiles,4,.Right) == 6 && plasma.spatial_next(tiles,6,.Left) == 4
+    assert plasma.spatial_next(tiles,4,.Down) == 5 && plasma.spatial_next(tiles,5,.Up) == 4
+    assert plasma.spatial_next(tiles,4,.Left) == 0 && plasma.spatial_next(tiles,2,.Right) == 0
+    let f = plasma.SpatialFocus.new()
+    assert f.step(.Right,6,.Keyboard,100)
+    assert !f.step(.Right,5,.Controller,200) && f.restore(tiles) == 6
+    assert f.step(.Right,4,.Keyboard,300)
+    assert f.step(.Down,5,.Controller,400)
+    assert !f.step(.Up,4,.Keyboard,399) && f.step(.Down,4,.Keyboard,45_000_400)
+    f.current = 2
+    assert f.restore(tiles) == 4
+}
+
+test "panes masonry preserves logical order across resize and skips disabled tiles" {
+    let m = plasma.Masonry.new(432.0,210.0,12.0)
+    assert m.columns() == 2 && m.push(-1.0) is .None
+    let _ = m.push(74.0)
+    let _ = m.push(38.0)
+    let r = m.push(86.0) ?? ui.Rect.zero()
+    assert r.x == 222.0 && r.y == 50.0 && m.height == 136.0
+    let a = gallery.PaneWorkspace {}
+    let w = ui.Scene.new<gallery.PaneStudioEvent>(930.0,480.0)
+    defer w.close()
+    render_pane(a,mut w)
+    panes_key(mut a,mut w,.Key { key: .Char { ch: 98 },mods: ui.Mods { cmd: true } })
+    let first = gallery.board_card(1)
+    let third = gallery.board_card(3)
+    assert w.focused() == first
+    let wide = w.rect_of(third) ?? ui.Rect.zero()
+    panes_key(mut a,mut w,.Key { key: .Right })
+    panes_key(mut a,mut w,.Key { key: .Right })
+    assert w.focused() == third
+    panes_key(mut a,mut w,.Key { key: .Enter })
+    assert w.focused() == gallery.pane_field(3)
+    panes_key(mut a,mut w,.Key { key: .Char { ch: 98 },mods: ui.Mods { cmd: true } })
+    assert w.focused() == third
+    panes_key(mut a,mut w,.Resize { width: 540.0,height: 400.0 })
+    let small = w.rect_of(third) ?? ui.Rect.zero()
+    assert small.x < wide.x && small.y > wide.y && w.focused() == third
+    panes_key(mut a,mut w,.Focus(first))
+    panes_key(mut a,mut w,.Key { key: .Tab })
+    assert w.focused() == gallery.board_card(2)
+    panes_key(mut a,mut w,.Key { key: .Tab })
+    assert w.focused() == third
+}
+
+test "panes tour skips unavailable targets and repositions on resize" {
+    let a = gallery.PaneWorkspace {}
+    let w = ui.Scene.new<gallery.PaneStudioEvent>(930.0,480.0)
+    defer w.close()
+    render_pane(a,mut w)
+    panes_key(mut a,mut w,.Key { key: .Char { ch: 98 },mods: ui.Mods { cmd: true } })
+    let start = gallery.board_root().child("bar").child("tour")
+    panes_key(mut a,mut w,.Activate(start))
+    let body = gallery.board_root().child("cards").child("tip").child("body")
+    assert a.board.guide.target == 1 && w.focused() == body.child("next")
+    panes_key(mut a,mut w,.Key { key: .Enter })
+    assert a.board.guide.target == 2
+    let before = w.rect_of(body) ?? ui.Rect.zero()
+    panes_key(mut a,mut w,.Resize { width: 540.0,height: 400.0 })
+    let after = w.rect_of(body) ?? ui.Rect.zero()
+    let target = w.rect_of(gallery.board_card(2)) ?? ui.Rect.zero()
+    assert before.x != after.x && after.right() <= 524.0 && after.y == target.bottom()+6.0
+    panes_key(mut a,mut w,.Key { key: .Escape })
+    assert w.focused() == start && a.board.visible && a.board.guide.target == 0
+    panes_key(mut a,mut w,.Activate(plasma.page_dot(gallery.board_pages(),2)))
+    panes_key(mut a,mut w,.Activate(start))
+    assert a.board.guide.target == 2
+    panes_key(mut a,mut w,.Key { key: .Enter })
+    assert a.board.guide.target == 6
+    panes_key(mut a,mut w,.Key { key: .Enter })
+    assert w.focused() == start && a.board.guide.target == 0
+}
+
+@derive(Copy)
+struct DotFixture { rtl: bool, active: u64 = 0 }
+
+fn draw_dots(a: DotFixture,mut v: ui.View<u64>) {
+    let host = v.open_col("host",ui.Box { w: .Fill,style: plasma.direction_style(mut v,if a.rtl { .RightToLeft } else { .LeftToRight }) })
+    plasma.page_dots(mut v,"dots",["Intro","Studio","Credits"],a.active,(plasma.Theme {}).palette(),|i| i)
+    v.end(move host)
+}
+
+fn pick_dot(mut a: DotFixture,move page: u64,move cmds: ui.Cmds<u64>) -> ui.Cmds<u64> {
+    a.active = page
+    cmds.focus(plasma.page_dot(ui.key("host").child("dots"),page))
+    move cmds
+}
+
+test "panes page dots expose names and selection in both directions" {
+    for rtl in [true,false] {
+        let a = DotFixture { rtl }
+        let w = ui.Scene.new<u64>(220.0,100.0)
+        defer w.close()
+        let sh = ui.FakeShell {}
+        let row = ui.key("host").child("dots")
+        let first = plasma.page_dot(row,0)
+        let next = plasma.page_dot(row,1)
+        let _ = w.step_with(a,mut sh,ui.OutlineText {},draw_dots)
+        let r = w.rect_of(first) ?? ui.Rect.zero()
+        let s = w.rect_of(next) ?? ui.Rect.zero()
+        assert (r.x > s.x) == rtl && w.a11y.node(first) is .Some(n) && (n.flags & ui.SELECTED) != 0
+        w.input_with(mut a,.Focus(first),draw_dots,pick_dot)
+        w.input_with(mut a,.Key { key: if rtl { .Left } else { .Right } },draw_dots,pick_dot)
+        let _ = w.step_with(a,mut sh,ui.OutlineText {},draw_dots)
+        assert a.active == 1 && w.focused() == next && std.text.contains(w.a11y.speak(next),"Studio")
+        assert w.a11y.node(next) is .Some(n) && (n.flags & ui.SELECTED) != 0
+    }
+}
+
+test "panes floating actions cycle by arrows and close without clicking through" {
+    let a = gallery.PaneWorkspace {}
+    let w = ui.Scene.new<gallery.PaneStudioEvent>(930.0,480.0)
+    defer w.close()
+    render_pane(a,mut w)
+    panes_key(mut a,mut w,.Key { key: .Char { ch: 98 },mods: ui.Mods { cmd: true } })
+    let root = ui.key("studio").child("actions")
+    let button = plasma.fan_button(root)
+    panes_key(mut a,mut w,.Activate(button))
+    assert w.focused() == plasma.fan_item(root,0)
+    panes_key(mut a,mut w,.Key { key: .Down })
+    assert w.focused() == plasma.fan_item(root,4)
+    panes_key(mut a,mut w,.Key { key: .Up })
+    assert w.focused() == plasma.fan_item(root,0)
+    panes_key(mut a,mut w,.Key { key: .Escape })
+    assert !a.board.actions.open && w.focused() == button
+    panes_key(mut a,mut w,.Activate(button))
+    panes_key(mut a,mut w,.Down { x: 46.0,y: 76.0 })
+    panes_key(mut a,mut w,.Up { x: 46.0,y: 76.0 })
+    assert a.board.visible && !a.board.actions.open && w.focused() == button
+    panes_key(mut a,mut w,.Activate(button))
+    panes_key(mut a,mut w,.Key { key: .Enter })
+    assert !a.board.actions.open && a.theme.mode is .Light && w.focused() == button
+}
+
+test "panes vector mark keeps the board button name and disabled behavior" {
+    let a = gallery.PaneWorkspace {}
+    let w = ui.Scene.new<gallery.PaneStudioEvent>(930.0,480.0)
+    defer w.close()
+    render_pane(a,mut w)
+    let board = plasma.button_id(gallery.pane_root().child("bar").child("board"))
+    assert std.text.contains(w.a11y.speak(board),"Board")
+    panes_key(mut a,mut w,.Activate(board))
+    panes_key(mut a,mut w,.Key { key: .Escape })
+    assert w.focused() == board
+    panes_key(mut a,mut w,.Activate(gallery.pane_tabs().child("strip").child("all")))
+    assert w.a11y.node(board) is .Some(n) && (n.flags & ui.DISABLED) != 0
+    panes_key(mut a,mut w,.Activate(board))
+    assert !a.board.visible && a.tabs.listing()
+}
+
+test "panes compact flyout returns to the current draft and ignores blocked requests" {
+    let a = gallery.PaneWorkspace {}
+    let w = ui.Scene.new<gallery.PaneStudioEvent>(930.0,480.0)
+    defer w.close()
+    render_pane(a,mut w)
+    panes_key(mut a,mut w,.Focus(gallery.pane_field(2)))
+    panes_key(mut a,mut w,.Commit { text: "Studio" })
+    let open = ui.Input.Key { key: .Char { ch: 106 },mods: ui.Mods { cmd: true } }
+    panes_key(mut a,mut w,open)
+    panes_key(mut a,mut w,.Resize { width: 344.0,height: 168.0 })
+    let restore = ui.key("studio").child("compact").child("restore")
+    assert a.compact && w.focused() == restore
+    panes_key(mut a,mut w,.Key { key: .Escape })
+    panes_key(mut a,mut w,.Resize { width: 930.0,height: 480.0 })
+    assert !a.compact && w.focused() == gallery.pane_field(2) && a.drafts[1] == "Studio"
+    panes_key(mut a,mut w,.Key { key: .Char { ch: 112 },mods: ui.Mods { cmd: true } })
+    panes_key(mut a,mut w,.Key { key: .Char { ch: 106 },mods: ui.Mods { cmd: true } })
+    assert a.quick.live() && !a.compact
+}

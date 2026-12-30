@@ -2,10 +2,10 @@ namespace plasma
 
 /// Logical rectangles, mirrored by Blood. Reserve at least 224 by 144 points.
 pub struct DockFrame {
-    priv boxes: [ui.Rect;8] = [ui.Rect { x: 0.0,y: 0.0,w: 0.0,h: 0.0 };8]
-    priv limits: [DockLimits;8] = [DockLimits {};8]
-    priv min_w: [f32;8] = [0.0f32;8]
-    priv min_h: [f32;8] = [0.0f32;8]
+    priv boxes: [ui.Rect;16] = [ui.Rect { x: 0.0,y: 0.0,w: 0.0,h: 0.0 };16]
+    priv limits: [DockLimits;16] = [DockLimits {};16]
+    priv min_w: [f32;16] = [0.0f32;16]
+    priv min_h: [f32;16] = [0.0f32;16]
     priv width: f32 = 0.0
     priv height: f32 = 0.0
     priv compact: bool = false
@@ -105,29 +105,29 @@ priv fn DockEdit.preview(mut s: DockEdit, d: DockLayout, g: u64, site: DockSite)
 }
 
 priv fn dock_site(k: u64) -> DockSite {
-    match k%9 {
-        5 => .Leading
-        6 => .Trailing
-        7 => .Above
-        8 => .Below
-        _ => .Tab(k%9)
+    match k%13 {
+        9 => .Leading
+        10 => .Trailing
+        11 => .Above
+        12 => .Below
+        _ => .Tab(k%13)
     }
 }
 
 priv fn DockEdit.cycle(mut s: DockEdit, d: DockLayout, forward: bool) {
-    let offset = match s.site { .Tab(i) => i,.Leading => 5u64,.Trailing => 6,.Above => 7,.Below => 8 }
-    let k = s.target*9+offset
-    for _ in 0..72u64 {
-        k = (k+if forward { 1u64 } else { 71u64 })%72
+    let offset = match s.site { .Tab(i) => i,.Leading => 9u64,.Trailing => 10,.Above => 11,.Below => 12 }
+    let k = s.target*13+offset
+    for _ in 0..208u64 {
+        k = (k+if forward { 1u64 } else { 207u64 })%208
         let site = dock_site(k)
-        if d.accepts(s.source,k/9,site) { s.preview(d,k/9,site); return }
+        if d.accepts(s.source,k/13,site) { s.preview(d,k/13,site); return }
     }
 }
 
 priv fn DockEdit.hit(mut s: DockEdit, d: DockLayout, f: DockFrame, x: f32, y: f32) {
     s.target = 0
     s.detail = ""
-    for i in 1u64..8u64 {
+    for i in 1u64..16u64 {
         let r = f.boxes[i]
         let n = d.nodes[i]
         if n.count == 0 || x < r.x || x >= r.right() || y < r.y || y >= r.bottom() { continue }
@@ -161,7 +161,7 @@ pub fn dock_handle(root: ui.Id, split: u64) -> ui.Id {
 }
 
 priv fn DockEdit.adjust(mut s: DockEdit, mut d: DockLayout, i: u64, e: ResizeEvent, low: f32, high: f32) {
-    if i >= 8 || d.nodes[i].a == 0 { return }
+    if i >= 16 || d.nodes[i].a == 0 { return }
     let value = std.num.max<f32>(low,std.num.min<f32>(high,d.cuts[i].percent.to_f32()))
     match e {
         .Start(x) => {
@@ -330,8 +330,8 @@ priv fn DockFrame.tabs<Msg>(f: DockFrame, mut v: ui.View<Msg>, d: DockLayout, i:
         if moving { s.detail } else { "" },p,send)
     dock_tool(mut v,"close","Close ",panel.title,.Close(n.active),panel.locked,false,"",p,send)
     if f.compact {
-        for step in 1u64..8u64 {
-            let id = d.selected((i+step)%8)
+        for step in 1u64..16u64 {
+            let id = d.selected((i+step)%16)
             if id == 0 { continue }
             dock_tool(mut v,"next","Show ",d.catalog[d.find(id)].title,.Select(id),false,false,"",p,send)
             break
@@ -392,7 +392,7 @@ pub fn DockFrame.open<Msg>(f: DockFrame, mut v: ui.View<Msg>, key: str, d: DockL
         dock_tool(mut v,"reopen","Reopen ",d.catalog[0].title,.Reopen(d.catalog[0].id),false,false,"",p,send)
         v.end(move row)
     }
-    for i in 1u64..8u64 {
+    for i in 1u64..16u64 {
         let r = f.boxes[i]
         if r.w <= 0.0 { continue }
         let slot = v.open_col_at("slot",i,ui.Box { w: .Fill,h: .Fill,pad: f.pad(r) })
@@ -405,7 +405,7 @@ pub fn DockFrame.open<Msg>(f: DockFrame, mut v: ui.View<Msg>, key: str, d: DockL
         f.tabs(mut v,d,i,s,p,send)
         v.end(move pane)
     }
-    if s.target != 0 && s.target < 8 && s.rev == d.serial {
+    if s.target != 0 && s.target < 16 && s.rev == d.serial {
         let r = f.boxes[s.target]
         if r.w > 0.0 {
             let mark = match s.site {
@@ -430,7 +430,7 @@ pub fn DockFrame.open<Msg>(f: DockFrame, mut v: ui.View<Msg>, key: str, d: DockL
     move root
 }
 
-/// Iterate group slots 1..8, use selected(i) for the panel ID, end both
+/// Iterate group slots 1..16, use selected(i) for the panel ID, end both
 /// returned groups after drawing the body, then end the root from open.
 pub fn DockFrame.body<Msg>(f: DockFrame, mut v: ui.View<Msg>, d: DockLayout, i: u64,
     p: Palette) -> Option<(ui.Group,ui.Group,ui.Rect)> {

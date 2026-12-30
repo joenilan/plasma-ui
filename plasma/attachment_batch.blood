@@ -1,0 +1,138 @@
+namespace plasma
+
+/// Keep this ticket with the app's transfer job. A retry invalidates the
+/// preceding attempt, even if the file name and its position haven't changed.
+@derive(Copy, Eq)
+pub struct TransferTicket {
+    owner: ui.Id
+    id: u64
+    attempt: u64
+}
+
+@derive(Copy)
+pub enum BatchEvent { Earlier(TransferTicket), Later(TransferTicket), Retry(TransferTicket), Remove(TransferTicket) }
+
+struct BatchEntry {
+    file: Attachment
+    ticket: TransferTicket
+    label: str
+}
+
+pub struct AttachmentBatch {
+    priv owner: ui.Id
+    priv serial: u64 = 0
+    priv items: Vec<BatchEntry> = []
+}
+
+/// Supply a distinct lifetime ID for each draft. Clear the existing batch
+/// between sends to keep its ID sequence, or create a new lifetime ID.
+pub fn AttachmentBatch.new(owner: ui.Id) -> AttachmentBatch { AttachmentBatch { owner } }
+pub fn AttachmentBatch.len(b: AttachmentBatch) -> u64 { b.items.len() }
+pub fn AttachmentBatch.clear(mut b: AttachmentBatch) { b.items.clear() }
+
+pub fn AttachmentBatch.ticket(b: AttachmentBatch,i: u64) -> Option<TransferTicket> {
+    if i >= b.len() { .None } else { .Some(b.items[i].ticket) }
+}
+
+pub fn AttachmentBatch.item(b: AttachmentBatch,i: u64) -> Option<Attachment> {
+    if i >= b.len() { .None } else { .Some(b.items[i].file.clone()) }
+}
+
+pub fn AttachmentBatch.state(b: AttachmentBatch,i: u64) -> Option<Transfer> {
+    if i >= b.len() { .None } else { .Some(b.items[i].file.state) }
+}
+
+pub fn AttachmentBatch.ready(b: AttachmentBatch) -> bool {
+    for entry in b.items { if !(entry.file.state is .Ready) { return false } }
+    true
+}
+
+/// The application validates the source and keeps its handle outside the view.
+pub fn AttachmentBatch.add(mut b: AttachmentBatch,name: str,detail: str) -> Option<TransferTicket> {
+    if b.owner.is_none() || b.serial == std.u64.MAX || name.trim().len == 0 { return .None }
+    b.serial += 1
+    let t = TransferTicket { owner: b.owner,id: b.serial,attempt: 1 }
+    b.items.push(BatchEntry { file: Attachment { id: t.id,name: name.clone(),detail: detail.clone(),state: .Uploading(.None) },
+        ticket: t,label: "${name}, file ${t.id}" })
+    .Some(t)
+}
+
+fn AttachmentBatch.find(b: AttachmentBatch,t: TransferTicket) -> Option<u64> {
+    for i in 0..b.len() { if b.items[i].ticket == t { return .Some(i) } }
+    .None
+}
+
+/// Only the current, unfinished attempt accepts updates. Ignore out-of-order
+/// progress packets, including a late indeterminate state.
+pub fn AttachmentBatch.update(mut b: AttachmentBatch,t: TransferTicket,state: Transfer) -> bool {
+    let .Some(i) = b.find(t) else { return false }
+    let .Uploading(old) = b.items[i].file.state else { return false }
+    if state is .Uploading(value) {
+        if value is .Some(p) {
+            if !(p >= 0.0 && p <= 1.0) || (old is .Some(prev) && p < prev) { return false }
+        } else if old is .Some { return false }
+    }
+    b.items[i].file.state = state
+    true
+}
+
+pub fn AttachmentBatch.retry(mut b: AttachmentBatch,t: TransferTicket) -> Option<TransferTicket> {
+    let i = b.find(t)?
+    if !(b.items[i].file.state is .Failed) || t.attempt == std.u64.MAX { return .None }
+    b.items[i].ticket.attempt += 1
+    b.items[i].file.state = .Uploading(.None)
+    .Some(b.items[i].ticket)
+}
+
+pub fn AttachmentBatch.remove(mut b: AttachmentBatch,t: TransferTicket) -> bool {
+    let .Some(i) = b.find(t) else { return false }
+    let n = b.len()
+    for j in i+1..n { std.slice.swap(mut b.items.slice_mut(0,n),j-1,j) }
+    b.items.truncate(n-1)
+    true
+}
+
+pub fn AttachmentBatch.shift(mut b: AttachmentBatch,t: TransferTicket,later: bool) -> bool {
+    let .Some(i) = b.find(t) else { return false }
+    let n = b.len()
+    if (later && i+1 == n) || (!later && i == 0) { return false }
+    std.slice.swap(mut b.items.slice_mut(0,n),i,if later { i+1 } else { i-1 })
+    true
+}
+
+/// A bounded-height tray. Jobs, retries and cancellation belong to the caller.
+/// The row action IDs are root.index(ticket.id).child("remove" | "retry" | "up" | "down").
+pub fn AttachmentBatch.render<Msg>(b: AttachmentBatch,mut v: ui.View<Msg>,key: str,p: Palette,
+    send: |BatchEvent| -> Msg) {
+    if b.len() == 0 { return }
+    let height = std.num.min<u64>(3,b.len()).to_f32()*36.0
+    let port = v.open_scroll(key,ui.Box { w: .Fill,h: .Fixed(height) })
+    let style = v.style(ui.Style { bg: .Some(ink(p.control)),radius: p.tokens.corners.control })
+    let name = type_style(mut v,13.0,ui.FACE_MEDIUM,p.text)
+    let meta = type_style(mut v,12.0,ui.FACE_REGULAR,p.muted)
+    for i in 0..b.len() {
+        let entry = b.items[i]
+        let t = entry.ticket
+        let row = v.open_row_ix(t.id,ui.Box { w: .Fill,h: .Fixed(36.0),align: .Center,gap: 6.0,pad: ui.Insets.xy(8.0,2.0) })
+        let tile = v.open_row("tile",ui.Box { w: .Fixed(32.0),h: .Fixed(26.0),align: .Center,justify: .Center,style })
+        v.text("index","#${t.id}",meta)
+        v.end(move tile)
+        v.text_box("name",entry.file.name,.Fill,.Fixed(18.0),name)
+        match entry.file.state {
+            .Ready => status_dot(mut v,"ready","Ready",p.success,p)
+            .Uploading(fraction) => v.text("progress",if fraction is .Some(value) { "${(value*100.0).to_u64()}%" } else { "Waiting" },meta)
+            .Failed => {
+                Chip { label: "Retry",color: .Some(p.error),filled: true }.render(mut v,"retry",p,send(.Retry(t)))
+                node_label(mut v,"Retry ",entry.label)
+            }
+        }
+        Chip { label: "↑",width: 28.0,disabled: i == 0 }.render(mut v,"up",p,send(.Earlier(t)))
+        node_label(mut v,"Move earlier ",entry.label)
+        Chip { label: "↓",width: 28.0,disabled: i+1 == b.len() }.render(mut v,"down",p,send(.Later(t)))
+        node_label(mut v,"Move later ",entry.label)
+        Chip { label: "×",width: 28.0,filled: true }.render(mut v,"remove",p,send(.Remove(t)))
+        node_label(mut v,"Remove ",entry.label)
+        v.end(move row)
+    }
+    v.end(move port)
+}

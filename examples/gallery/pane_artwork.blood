@@ -1,0 +1,153 @@
+namespace gallery
+
+pub struct PaneArtwork {
+    visible: bool = false
+    view: plasma.ArtCamera = plasma.ArtCamera { x: 8.0,y: 4.5,scale: 24.0 }
+    pixels: [u8;576] = [0u8;576]
+    alternate: [u8;576] = [0u8;576]
+    width: u32 = 16
+    height: u32 = 9
+    split: f32 = 50.0
+    percent: str = "50 percent"
+    missing: bool = false
+    status: str = "Offline artwork"
+    request: u32 = 0
+    dragging: bool = false
+    last: ui.canvas.Pt = ui.canvas.Pt { x: 0.0,y: 0.0 }
+    ready: bool = false
+    info: str = ""
+}
+
+@derive(Copy)
+pub enum ArtworkEvent {
+    Show,Back,Fit(f32),Actual,Zoom(f32),Pan(f32,f32),Pointer(plasma.DragInput,f32),Divide(f32),Missing,Copy,Paste
+}
+
+fn artwork_test(mut bytes: [u8],p: plasma.Palette,other: bool) {
+    for j in 0..9u64 {
+        for i in 0..16u64 {
+            let n = (j*16+i)*4
+            let sun = (i == 11 || i == 12) && (j == 2 || j == 3)
+            let hill = if i < 6 { 8-i } else if i < 10 { i-2 } else { 7-(i-10)/2 }
+            let fill = if sun { p.warning } else if j >= hill { if other { p.success } else { p.accent } }
+                else if j > 5 { p.outline } else if other { p.control } else { p.hover }
+            let rgb = plasma.Rgba.rgb(fill)
+            bytes[n] = rgb.r
+            bytes[n+1] = rgb.g
+            bytes[n+2] = rgb.b
+            bytes[n+3] = 255u8
+        }
+    }
+}
+
+pub fn PaneArtwork.describe(mut s: PaneArtwork) {
+    let zoom = (s.view.scale*100.0+0.5).to_u64()
+    s.info = "${s.width} × ${s.height} px   /   ${zoom}%"
+}
+
+pub fn PaneArtwork.update(mut s: PaneArtwork,move e: ArtworkEvent,mut cmds: ui.Cmds<PaneStudioEvent>) {
+    if !s.visible && !(e is .Show) { return }
+    match move e {
+        .Show => {
+            s.visible = true
+            if !s.ready {
+                artwork_test(mut s.pixels,plasma.Palette {},false)
+                artwork_test(mut s.alternate,plasma.Palette {},true)
+                s.ready = true
+            }
+            cmds.focus(ui.key("studio").child("artwork").child("bar").child("fit"))
+        }
+        .Back => { s.visible = false; s.dragging = false }
+        .Fit(w) => s.view.frame(ui.Size { w,h: 238.0 },ui.Rect.new(0.0,0.0,s.width.to_f32(),s.height.to_f32()))
+        .Actual => { s.view.scale = 1.0; s.view.x = s.width.to_f32()/2.0; s.view.y = s.height.to_f32()/2.0 }
+        .Zoom(k) => s.view.scale = std.num.clamp<f32>(s.view.scale*k,0.1,128.0)
+        .Pan(x,y) => s.view.pan(x,y)
+        .Pointer(input,w) => {
+            let pt = input.point
+            match input.kind {
+                .Wheel(delta) => s.view.zoom(ui.Size { w,h: 238.0 },pt,if delta > 0.0 { 0.8 } else { 1.25 })
+                .Press => { s.dragging = true; s.last = pt }
+                .Motion | .Release => if s.dragging {
+                    s.view.pan(pt.x-s.last.x,pt.y-s.last.y)
+                    s.last = pt
+                    s.dragging = input.kind is .Motion
+                }
+                _ => s.dragging = false
+            }
+        }
+        .Divide(n) => if !s.missing {
+            s.split = std.num.clamp<f32>(n,0.0,100.0)
+            s.percent = "${s.split.to_u64()} percent"
+        }
+        .Missing => s.missing = !s.missing
+        .Copy => if s.request == 0 { s.request = 1 }
+        .Paste => if s.request == 0 { s.request = 2 }
+    }
+    s.describe()
+}
+
+fn pane_artwork(s: PaneArtwork,mut v: ui.View<PaneStudioEvent>,p: plasma.Palette) {
+    let root = v.open_col("artwork",ui.Box { w: .Fill,h: .Fill,pad: ui.Insets.all(16.0),gap: 10.0,
+        style: v.style(ui.Style { bg: .Some(plasma.ink(p.background)) }) })
+    let w = v.width()-32.0
+    v.key(.Escape,ui.Mods {},.Artwork(.Back))
+    let bar = v.open_row("bar",ui.Box { w: .Fill,gap: 8.0,align: .Center })
+    plasma.status_dot(mut v,"title","ARTWORK",p.accent,p)
+    pane_chip(mut v,"fit","Fit",p,.Artwork(.Fit(w)))
+    pane_chip(mut v,"actual","Actual",p,.Artwork(.Actual))
+    pane_chip(mut v,"minus","Zoom out",p,.Artwork(.Zoom(0.8)))
+    pane_chip(mut v,"plus","Zoom in",p,.Artwork(.Zoom(1.25)))
+    v.spacer("space",.Fill,.Fixed(1.0))
+    pane_chip(mut v,"back","Back",p,.Artwork(.Back))
+    v.end(move bar)
+    let size = ui.Size { w,h: 238.0 }
+    let bg = v.style(ui.Style { focus_for: v.scope_id().child("raster").child("pixels"),radius: p.tokens.corners.row })
+    let frame = v.open_stack("raster",ui.Box { w: .Fixed(w),h: .Fixed(size.h) })
+    let percent = if s.missing { 100.0 } else { s.split }
+    v.canvas_static("upper",size) { mut c =>
+        s.view.compare(mut c,size,s.width.to_u64(),s.height.to_u64(),s.pixels,s.alternate,percent,0)
+    }
+    v.decorative()
+    v.canvas_static("middle",size) { mut c =>
+        s.view.compare(mut c,size,s.width.to_u64(),s.height.to_u64(),s.pixels,s.alternate,percent,3)
+    }
+    v.decorative()
+    v.canvas_static_styled("pixels",size,bg) { mut c =>
+        s.view.compare(mut c,size,s.width.to_u64(),s.height.to_u64(),s.pixels,s.alternate,percent,6)
+        if !s.missing {
+            let x = w*percent/100.0
+            c.line(ui.canvas.Pt.new(x,0.0),ui.canvas.Pt.new(x,238.0),ui.canvas.StrokeStyle { width: 2.0,ink: plasma.ink(p.focus) })
+        }
+    }
+    v.describe_image("Artwork inspector")
+    v.describe(0u8,s.info)
+    v.on_key(.Home,ui.Mods {},.Artwork(.Fit(w)))
+    v.on_key(.Left,ui.Mods {},.Artwork(.Pan(-12.0,0.0)))
+    v.on_key(.Right,ui.Mods {},.Artwork(.Pan(12.0,0.0)))
+    v.on_key(.Up,ui.Mods {},.Artwork(.Pan(0.0,-12.0)))
+    v.on_key(.Down,ui.Mods {},.Artwork(.Pan(0.0,12.0)))
+    v.on_key(.Char { ch: 61 },ui.Mods {},.Artwork(.Zoom(1.25)))
+    v.on_key(.Char { ch: 45 },ui.Mods {},.Artwork(.Zoom(0.8)))
+    let active = s.dragging
+    v.on_input { move e =>
+        let pt = ui.canvas.Pt.new(e.x,e.y)
+        if plasma.drag_input(move e,active) is .Some(input) {
+            return .Send(.Artwork(.Pointer(plasma.DragInput { point: pt,..input },w)))
+        }
+        .Pass
+    }
+    v.end(move frame)
+    let split = v.open_row("split",ui.Box { w: .Fill,gap: 12.0,align: .Center })
+    plasma.typography(mut v,"amount",if s.missing { "After unavailable" } else { s.percent },.Body,p,.Fixed(125.0))
+    plasma.slider(mut v,"wipe","Before visible",s.split,s.percent,plasma.SliderSpec { max: 100.0,length: w-285.0,step: 1.0,disabled: s.missing },p,{ n => .Artwork(.Divide(n)) })
+    pane_chip(mut v,"missing",if s.missing { "Restore after" } else { "Hide after" },p,.Artwork(.Missing))
+    v.end(move split)
+    let copy = v.open_row("transfer",ui.Box { w: .Fill,gap: 10.0,align: .Center })
+    pane_chip(mut v,"copy","Copy PNG",p,.Artwork(.Copy),s.request != 0)
+    pane_chip(mut v,"paste","Paste PNG",p,.Artwork(.Paste),s.request != 0)
+    plasma.typography(mut v,"size",s.info,.Caption,p,.Hug)
+    plasma.typography(mut v,"status",s.status,.Body,p)
+    v.end(move copy)
+    plasma.typography(mut v,"help","Wheel to zoom at pointer. Drag or use arrows to pan. This pixel editor accepts PNGs up to 16 × 9.",.Caption,p)
+    v.end(move root)
+}

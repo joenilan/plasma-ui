@@ -3,6 +3,7 @@ namespace plasma
 @derive(Copy)
 pub enum EditorEvent {
     Focus(bool), Release, Wheel(f32), Key(ui.KeyIn,ui.Mods)
+    Point { slot: u64, x: f32, column: u64, extend: bool, drag: bool }
     Hit { slot: u64, column: u64, gutter: bool, extend: bool, drag: bool }
 }
 
@@ -18,7 +19,7 @@ fn Editor.column(e: Editor, row: u64, at: u64) -> u64 {
     col
 }
 
-priv fn Editor.offset(e: Editor, row: u64, col: u64) -> u64 {
+fn Editor.code_offset(e: Editor, row: u64, col: u64) -> u64 {
     let raw = e.rows[row].raw
     let x = 0u64
     let i = 0u64
@@ -38,10 +39,18 @@ pub fn Editor.handle(mut e: Editor, event: EditorEvent) {
             if dy > 0.0 { e.top = std.num.min<u64>(e.top+3,e.visible.len().saturating_sub(e.page)) }
         }
         .Key(key,mods) => { let _ = e.key(key,mods) }
+        .Point { slot,x,column,extend,drag } => {
+            if slot >= e.visible.len() || (drag && !e.dragging) { return }
+            let row = e.visible[slot]
+            let at = e.code_hit(row+1,x) ?? e.code_offset(row,column)
+            let anchor = if extend || drag { e.pos.anchor } else { at }
+            e.dragging = true
+            e.select(anchor,at)
+        }
         .Hit { slot,column,gutter,extend,drag } => {
             if slot >= e.visible.len() || (drag && !e.dragging) { return }
             let row = e.visible[slot]
-            let at = e.offset(row,column)
+            let at = e.code_offset(row,column)
             let anchor = if extend || drag { e.pos.anchor } else { at }
             e.dragging = !gutter || drag
             e.select(anchor,at)
@@ -92,7 +101,7 @@ priv fn Editor.key(mut e: Editor, key: ui.KeyIn, mods: ui.Mods) -> bool {
         .Up | .Down | .PageUp | .PageDown => {
             let step = if key is .Up | .Down { 1u64 } else { e.page }
             let target = if key is .Up | .PageUp { row.saturating_sub(step) } else { std.num.min<u64>(row+step,e.rows.len()-1) }
-            dest = e.offset(target,e.column(row,c))
+            dest = e.code_offset(target,e.column(row,c))
         }
         .Enter => { e.command(.Enter); return true }
         .Tab => { e.command(if mods.shift { .Outdent } else { .Indent }); return true }
@@ -189,6 +198,30 @@ priv fn Editor.draw_row<Msg>(e: Editor, mut v: ui.View<Msg>, i: u64, g: EditorGe
     let start = e.rows[i].start
     let end = start+e.rows[i].raw.len
     let (a,b) = if e.composing() { (std.num.min<u64>(e.clause.anchor,e.clause.caret),std.num.max<u64>(e.clause.anchor,e.clause.caret)) } else { e.limits() }
+    for j in 0..e.preview_ranges_list.len() {
+        let span = e.preview_ranges_list[j]
+        if span.caret < start || span.anchor > end { continue }
+        let layer = v.open_stack_at("preview",j,ui.Box { w: .Fill,h: .Fill })
+        let x = e.column(i,span.anchor)
+        let right = e.column(i,span.caret)
+        if x != right {
+            let fill = v.style(ui.Style { bg: .Some(p.text_selection()) })
+            editor_mark(mut v,"range",g,x,right,fill)
+        }
+        if right >= g.left && right <= g.left+g.columns {
+            let bar = v.style(ui.Style { bg: .Some(ink(p.accent)) })
+            text_mark(mut v,"cursor",(right-g.left).to_f32()*g.cell,1.5,bar)
+        }
+        v.end(move layer)
+    }
+    let shaped = e.shape_index(i)
+    if shaped < e.shapes.len() && g.left == 0 {
+        let caret: Option<f32> = if current && focused { e.code_caret(i+1,e.head()) } else { .None }
+        e.shapes[shaped].paint(mut v,size,p,a,b,caret)
+        v.end(move stack)
+        v.end(move row)
+        return
+    }
     if a < b && a <= end && b > start {
         let fill = v.style(ui.Style { bg: .Some(p.text_selection()) })
         editor_mark(mut v,"selection",g,e.column(i,a),e.column(i,b)+(if b > end { 1u64 } else { 0u64 }),fill)
@@ -270,6 +303,7 @@ pub fn Editor.render<Msg>(e: Editor, mut v: ui.View<Msg>, key: str, label: str, 
         flags,value_at,value_len: e.doc.len().to_u32() })
     editor_state(mut v,ui.Id.none(),false,false,true)
     let top = e.top
+    let measured = e.shapes.len() != 0 && g.left == 0
     let dragging = e.dragging
     let leave = e.leaving || e.composing()
     let lines = v.open_col("lines",ui.Box { w: .Fill,h: .Fill })
@@ -285,7 +319,9 @@ pub fn Editor.render<Msg>(e: Editor, mut v: ui.View<Msg>, key: str, label: str, 
             if drag && !dragging { .Pass } else {
                 let column = g.left+(std.num.max<f32>(0.0,ev.x-g.gutter)/g.cell+0.5).to_u64()
                 let slot = top+(std.num.max<f32>(0.0,ev.y)/g.height).to_u64()
-                .Send(send(.Hit { slot,column,gutter: ev.x < g.gutter,extend: ev.mods.shift,drag }))
+                if measured && ev.x >= g.gutter {
+                    .Send(send(.Point { slot,x: ev.x-g.gutter,column,extend: ev.mods.shift,drag }))
+                } else { .Send(send(.Hit { slot,column,gutter: ev.x < g.gutter,extend: ev.mods.shift,drag })) }
             }
         }
         .Up { button: .Left } | .Cancel => if dragging { .Send(send(.Release)) } else { .Pass }

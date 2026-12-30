@@ -1,0 +1,214 @@
+namespace gallery
+
+const SOURCE_KEYS: [u64;3] = [11,27,84]
+const SOURCE_NAMES: [str;3] = ["Desk microphone","Remote guest","Studio monitor"]
+
+fn source_links() -> [plasma.Connection;3] {
+    [plasma.Connection.new(11,1,.Connected),plasma.Connection.new(27,0),plasma.Connection.new(84,1,.Unavailable)]
+}
+
+pub struct PaneSources {
+    visible: bool = false
+    links: [plasma.Connection;3] = source_links()
+    selected: u64 = 11
+    favorite: [bool;3] = [false,false,true]
+    recent: [u64;3] = [11,0,0]
+    filter: u64 = 0
+    query: str = ""
+    found: [bool;3] = [true,true,true]
+    muted: [bool;3] = [false,false,false]
+    attempt: [Option<plasma.ConnectionToken>;3] = [.None;3]
+    sequence: u64 = 0
+    notice: str = ""
+    speak: bool = false
+}
+
+pub enum SourceEvent {
+    Back, Query(str), Filter(u64), Select(u64), Star(u64), Change(u64), Identity(u64),
+    Complete(u64), Monitor(u64), Pad(plasma.ConnectionToken,u64,bool), Simulate(u64)
+}
+
+pub fn source_root() -> ui.Id { ui.key("studio").child("sources") }
+pub fn source_row(key: u64) -> ui.Id { source_root().index(key).child("source") }
+
+fn source_index(key: u64) -> u64 {
+    for i in 0..3u64 { if SOURCE_KEYS[i] == key { return i } }
+    3
+}
+
+fn link_label(status: plasma.ConnectionStatus) -> str {
+    match status {
+        .Connected => "Connected"
+        .Retrying => "Retrying"
+        .Unavailable => "Unavailable"
+        .SignedOut => "Signed out"
+        .Configured => "Configured"
+    }
+}
+
+fn link_action(status: plasma.ConnectionStatus) -> str {
+    match status {
+        .Connected => "Disconnect"
+        .Retrying => "Cancel"
+        .Unavailable => "Reconnect"
+        .SignedOut => "Sign in"
+        .Configured => "Connect"
+    }
+}
+
+pub fn PaneSources.key_at(s: PaneSources,slot: u64) -> u64 {
+    if slot >= 3 { return 0 }
+    let key = if s.filter == 2 { s.recent[slot] } else { SOURCE_KEYS[slot] }
+    let i = source_index(key)
+    if i >= 3 || !s.found[i] || (s.filter == 1 && !s.favorite[i]) { return 0 }
+    key
+}
+
+fn PaneSources.shown(s: PaneSources,key: u64) -> bool {
+    for i in 0..3u64 { if s.key_at(i) == key && key != 0 { return true } }
+    false
+}
+
+fn PaneSources.remember(mut s: PaneSources,key: u64) {
+    let next = [key,0u64,0u64]
+    let at = 1u64
+    for prior in s.recent {
+        if prior != 0 && prior != key && at < 3 { next[at] = prior; at += 1 }
+    }
+    s.recent = next
+}
+
+fn PaneSources.monitor(mut s: PaneSources,i: u64) {
+    if i < 3 && s.links[i].ready() && s.selected == SOURCE_KEYS[i] { s.muted[i] = !s.muted[i] }
+}
+
+fn PaneSources.pad(mut s: PaneSources,token: plasma.ConnectionToken,sequence: u64,down: bool) {
+    let i = source_index(token.id)
+    if i < 3 && s.links[i].press(token,sequence,down) { s.monitor(i) }
+}
+
+pub fn PaneSources.update(mut s: PaneSources,move e: SourceEvent,mut cmds: ui.Cmds<PaneStudioEvent>) {
+    if !s.visible { return }
+    match move e {
+        .Back => {
+            s.visible = false
+            s.speak = false
+            cmds.focus(plasma.fan_button(ui.key("studio").child("actions")))
+        }
+        .Query(text) => {
+            s.query = move text
+            let query = std.text.lower(s.query.trim())
+            for i in 0..3u64 { s.found[i] = query.len == 0 || std.text.contains(std.text.lower(SOURCE_NAMES[i]),query) }
+        }
+        .Filter(i) => if i < 3 { s.filter = i }
+        .Select(key) => if s.shown(key) {
+            s.selected = key
+            s.remember(key)
+            cmds.focus(source_row(key))
+        }
+        .Star(key) => if s.shown(key) {
+            let i = source_index(key)
+            s.favorite[i] = !s.favorite[i]
+            if !s.shown(key) { cmds.focus(source_root().child("filters").child("search")) }
+        }
+        .Change(key) => if s.shown(key) {
+            let i = source_index(key)
+            let status = s.links[i].status()
+            if status is .SignedOut { s.links[i].identify(1) }
+            else if status is .Connected || status is .Retrying {
+                let _ = s.links[i].disconnect()
+                s.attempt[i] = .None
+            } else { s.attempt[i] = s.links[i].retry() }
+            s.notice = ""
+        }
+        .Identity(key) => if s.selected == key && key != 0 {
+            let i = source_index(key)
+            let id = s.links[i].token().identity
+            s.links[i].identify(if id == 1 { 2 } else { 1 })
+            s.muted[i] = false
+            s.notice = "Account changed"
+        }
+        .Complete(key) => {
+            let i = source_index(key)
+            if i < 3 && s.attempt[i] is .Some(ticket) {
+                s.attempt[i] = .None
+                if s.links[i].finish(ticket,true) {
+                    let label = SOURCE_NAMES[i]
+                    s.notice = "${label} reconnected"
+                    s.speak = true
+                } else { s.notice = "Old reply ignored" }
+                cmds.focus(if s.shown(key) { source_row(key) } else { source_root().child("filters").child("search") })
+            }
+        }
+        .Monitor(key) => s.monitor(source_index(key))
+        .Pad(token,sequence,down) => s.pad(token,sequence,down)
+        .Simulate(key) => {
+            let i = source_index(key)
+            if i >= 3 || s.sequence > std.u64.MAX-2 { return }
+            let token = s.links[i].token()
+            s.sequence += 2
+            s.pad(token,s.sequence-1,true)
+            s.pad(token,s.sequence,false)
+        }
+    }
+}
+
+fn source_tile(s: PaneSources,mut v: ui.View<PaneStudioEvent>,key: u64,p: plasma.Palette) {
+    let i = source_index(key)
+    let selected = key == s.selected
+    let status = s.links[i].status()
+    let row = v.open_row_ix(key,ui.Box { w: .Fill,h: .Fixed(48.0),gap: 8.0,align: .Center,pad: ui.Insets.xy(8.0,0.0),
+        style: v.style(ui.Style { bg: .Some(plasma.ink(if selected { p.hover } else { p.surface })),radius: 9.0 }) })
+    let face = v.style(ui.Style { color: .Some(plasma.ink(if selected { p.accent } else { p.text })),
+        border: .Some(ui.Color.clear()),pressed_border: .Some(plasma.ink(p.focus)),border_w: p.tokens.interaction.stroke,
+        radius: 6.0,font: ui.Font.sized(14.0,ui.FACE_MEDIUM),pad: ui.Insets.xy(6.0,9.0),hover_bg: .Some(plasma.ink(p.control)) })
+    v.button_box("source",SOURCE_NAMES[i],.Fill,.Fixed(38.0),face,.Sources(.Select(key)))
+    v.describe(if selected { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE },link_label(status))
+    v.on_key(.F { n: 6 },ui.Mods {},.Sources(.Change(key)))
+    plasma.status_dot(mut v,"state",link_label(status),if status is .Connected { p.success } else { p.warning },p)
+    pane_chip(mut v,"star",if s.favorite[i] { "Unstar" } else { "Star" },p,.Sources(.Star(key)))
+    v.describe(0u8,SOURCE_NAMES[i])
+    pane_chip(mut v,"change",link_action(status),p,.Sources(.Change(key)))
+    v.describe(0u8,SOURCE_NAMES[i])
+    if s.attempt[i] is .Some { pane_chip(mut v,"finish","Reply",p,.Sources(.Complete(key))) }
+    v.end(move row)
+}
+
+fn pane_sources(s: PaneSources,mut v: ui.View<PaneStudioEvent>,p: plasma.Palette) {
+    let root = v.open_col("sources",ui.Box { w: .Fill,h: .Fill,pad: ui.Insets.all(16.0),gap: 8.0,
+        style: v.style(ui.Style { bg: .Some(plasma.ink(p.background)) }) })
+    v.key(.Escape,ui.Mods {},.Sources(.Back))
+    let bar = v.open_row("bar",ui.Box { w: .Fill,h: .Fixed(30.0),align: .Center,gap: 12.0 })
+    plasma.status_dot(mut v,"title","SOURCES",p.accent,p)
+    if s.notice.len > 0 { plasma.typography(mut v,"notice",s.notice,.Body,p) }
+    else { v.spacer("gap",.Fill,.Fixed(1.0)) }
+    pane_chip(mut v,"back","Back",p,.Sources(.Back))
+    v.end(move bar)
+    let filters = v.open_row("filters",ui.Box { w: .Fill,h: .Fixed(34.0),align: .Center,gap: 6.0 })
+    let style = plasma.field_style(mut v,p)
+    v.field("search","Find source",s.query,ui.FieldSpec { w: .Fill,h: .Fixed(34.0),style },{ move text => .Sources(.Query(move text)) })
+    let labels = ["All","Favorites","Recent"]
+    for i in 0..3u64 {
+        plasma.Chip { label: labels[i].clone(),height: 28.0,selected: s.filter == i,filled: true }.render(mut v,labels[i],p,.Sources(.Filter(i)))
+    }
+    v.end(move filters)
+    let empty = true
+    for slot in 0..3u64 {
+        let key = s.key_at(slot)
+        if key == 0 { continue }
+        empty = false
+        source_tile(s,mut v,key,p)
+    }
+    if empty { plasma.typography(mut v,"empty","No matching sources",.Caption,p) }
+    v.spacer("space",.Fill,.Fill)
+    let key = s.selected
+    let i = source_index(key)
+    let actions = v.open_row("commands",ui.Box { w: .Fill,align: .Center,gap: 6.0 })
+    plasma.typography(mut v,"name",SOURCE_NAMES[i],.Body,p)
+    pane_chip(mut v,"user","Switch user",p,.Sources(.Identity(key)))
+    pane_chip(mut v,"monitor",if s.muted[i] { "Unmute" } else { "Mute" },p,.Sources(.Monitor(key)),!s.links[i].ready())
+    pane_chip(mut v,"pad","Pad press",p,.Sources(.Simulate(key)),!s.links[i].ready())
+    v.end(move actions)
+    plasma.typography(mut v,"help","Offline simulation. F6 changes the connection. Reply completes an attempt.",.Caption,p)
+    v.end(move root)
+}

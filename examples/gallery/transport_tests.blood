@@ -1,0 +1,36 @@
+namespace gallery.tests
+
+test "panes transport MEDIA-07 snap trim and keyframes independently of zoom" {
+    let s = gallery.PaneTransport { visible: true }
+    let c = ui.Cmds.new<gallery.PaneStudioEvent>()
+    s.update(.Trim(0,8,38),mut c)
+    s.update(.Marker(1,43),mut c)
+    s.update(.Zoom,mut c)
+    assert s.tracks[0].start == 10 && s.tracks[0].stop == 40 && s.tracks[1].marker == 45
+    assert s.tracks[0].marker == 30 && s.media.position == 20
+    assert !s.tracks[0].trim(20,20,60)
+}
+
+test "panes transport MEDIA-18 replacement invalidates pending seek and rejects stale samples" {
+    let t = plasma.Transport {}
+    t.load(1,.Some(60))
+    t.sync(1,15,70)
+    let .Some(first) = t.seek(35) else { assert false; return }
+    assert t.settle(first,false) && t.position == 15 && t.buffered == 60
+    let .Some(next) = t.seek(55) else { assert false; return }
+    t.load(2,.None)
+    t.sync(1,30,40)
+    assert !t.settle(next,true) && t.position == 0 && t.buffered == 0 && t.seek(10) is .None
+}
+
+test "panes transport APP-12 artwork and order retain selected video and position" {
+    let s = gallery.PaneTransport { visible: true }
+    let c = ui.Cmds.new<gallery.PaneStudioEvent>()
+    s.update(.Load(1),mut c)
+    s.update(.Sample,mut c)
+    s.update(.Library,mut c)
+    s.update(.Sort,mut c)
+    s.update(.Artwork,mut c)
+    s.update(.Load(1),mut c)
+    assert s.media.source == 1 && s.media.position == 5 && s.artwork && s.reverse && !s.library
+}

@@ -202,7 +202,7 @@ priv fn code_ink(kind: CodeKind, p: Palette) -> u32 {
 }
 
 /// height excludes the header. Settle area at root.child("scroll").child("body") after layout.
-pub fn CodeBlock.render<Msg>(b: CodeBlock, mut v: ui.View<Msg>, key: str, language: str,
+pub fn CodeBlock.render<Msg: std.Storable>(b: CodeBlock, mut v: ui.View<Msg>, key: str, language: str,
     width: f32, height: f32, p: Palette, send: |CodeEvent| -> Msg) {
     let frame = code_frame(mut v,key,width,p)
     let head = code_header(mut v,p)
@@ -214,15 +214,15 @@ pub fn CodeBlock.render<Msg>(b: CodeBlock, mut v: ui.View<Msg>, key: str, langua
     let gutter = if b.numbers { code_digits(mut v,p,b.len())+p.metrics().gap*3.0 } else { p.metrics().gap }
     let spec = ScrollSpec { width,height,axes: .Both,content_width: gutter+size+code_cell(mut v,p)*b.columns.to_f32(),
         fades: false,bars: false }
-    v.scope("scroll",|move e: ScrollEvent| -> Msg { send(.Scroll(e)) }) { mut v =>
-        b.body(mut v,language,spec,p)
-    }
+    let scroll = v.open_col("scroll",ui.Box.hug())
+    b.body(mut v,language,spec,p,send)
+    v.end(move scroll)
     v.end(move frame)
 }
 
-priv fn CodeBlock.body(b: CodeBlock, mut v: ui.View<ScrollEvent>, language: str, spec: ScrollSpec,
-    p: Palette) {
-    b.area.render(mut v,"body",language,spec,p,|e| e) { mut v =>
+priv fn CodeBlock.body<Msg: std.Storable>(b: CodeBlock, mut v: ui.View<Msg>, language: str, spec: ScrollSpec,
+    p: Palette,send: |CodeEvent| -> Msg) {
+    b.area.render(mut v,"body",language,spec,p,|e| send(.Scroll(e))) { mut v =>
         let h = code_height(p)
         let size = p.tokens.type_scale.body
         let gutter = if b.numbers { code_digits(mut v,p,b.len())+p.metrics().gap*3.0 } else { p.metrics().gap }

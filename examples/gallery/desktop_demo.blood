@@ -1,0 +1,904 @@
+namespace gallery
+
+pub const DESK_CODE: str = "let rows = plasma.VirtualRows.variable(heights, 48.0)\nlist.sync(rows, viewport, item, index)"
+const DESK_NAMES: [str;10] = ["Conversation surfaces","Live message history","Routing matrix","Timeline and levels",
+    "Channel levels","Keyboard shortcuts","Design review","Scratchpad","Appearance","Workspace setup"]
+const DESK_LABELS: [str;10] = ["Desktop · Coordinator","10,000 interactive rows","Studio · Audio tracks","Studio · Transport",
+    "Editable grid","Recording and conflicts","Review colors and spacing","Local draft","Type and color","Profile and review"]
+
+pub enum DeskEvent {
+    Setup(SetupEvent), Family(plasma.FontPickEvent), Wheel(plasma.WheelEvent), Style(StyleTab), Preset(plasma.TreeEvent),
+    Rail, Threads, Group, Studio, Query(str), Pick(u64), Theme, Density, Back, Forward, Copy, Jump(u64), Accent,
+    Compose(plasma.ComposerAction), Choose(u64), Cancel, Reset, Detail, Edit, Read,
+    Files(plasma.BatchEvent), Browse(plasma.MediaPickEvent), Paste(PasteChoice),
+    Minimize, Maximize, Quit, History(f32), ShiftArchive(bool), Toggle(u64), Erase(u64), Preview(u64), Loaded(u64), Track(u64,u64), Disconnect, Seek(f32),
+    Grid(plasma.DataGridEvent), Inspect, Property(plasma.PropertyEvent), Cell, Draft(str), Save, Discard, Reverse,
+    Find(str), Match(bool), Marker(u64), Reveal, SaveSearch, RecallSearch, Review(ReviewEvent), Tokens(plasma.TokenEvent),
+    Complete, Queue(plasma.QueueEvent), Dispatch, Record,
+    Region(f32,f32), Zoom, Gain(f32), GainDraft(str), Apply, Run, Channel,
+    Scrub(plasma.ScrubEvent), GainHistory(plasma.HistoryRequest), ClearLabels(plasma.HoldEvent)
+}
+
+pub struct DeskThread {
+    draft: plasma.Textarea
+    messages: Vec<str> = []
+    files: plasma.AttachmentBatch
+    due: u64 = 0
+    busy: bool = false
+    pending: plasma.Queue = plasma.Queue {}
+}
+
+pub struct DeskDemo {
+    setup: DeskSetup = DeskSetup {}
+    fonts: plasma.FontPicker = desk_fonts()
+    tint: plasma.ColorPicker = desk_ink()
+    style_tab: StyleTab = .Family
+    presets: plasma.PathPicker = desk_presets()
+    loading_preset: Option<plasma.PathRequest> = .None
+    preset_due: u64 = 0
+    retried: bool = false
+    font_due: u64 = 0
+    font_done: bool = false
+    theme: plasma.Theme = plasma.Theme {}
+    threads: Vec<DeskThread> = []
+    selected: u64 = 0
+    rail: bool = true
+    browsing: bool = false
+    reveal_thread: bool = false
+    group: bool = true
+    studio: bool = true
+    focused: bool = false
+    refocus: bool = false
+    query: str = ""
+    recording: plasma.ShortcutRecorder = plasma.ShortcutRecorder {}
+    grid: plasma.DataGrid = desktop_grid()
+    property: Option<plasma.PropertyField> = .None
+    edit: Option<plasma.CellEdit> = .None
+    reverse: bool = false
+    model: u64 = 0
+    effort: u64 = 1
+    access: bool = false
+    menu: u64 = 0
+    copied: bool = false
+    copy: bool = false
+    detail: bool = false
+    jump: Option<u64> = .None
+    active: u64 = 1
+    notice: str = ""
+    serial: u64 = 100
+    command: u64 = 0
+    height: f32 = 880.0
+    remembered: plasma.ActionFocus = plasma.ActionFocus {}
+    history: plasma.VirtualList = plasma.VirtualList.new()
+    geometry: plasma.VirtualRows = plasma.VirtualRows.uniform(10000,48.0)
+    tokens: plasma.TokenField = plasma.TokenField.new()
+    shelf: DeskAssets = DeskAssets {}
+    offer_focus: bool = false
+    offer_name: str = ""
+    pasting: Option<plasma.DraftPaste> = .None
+    decision: Option<PasteChoice> = .None
+    review: ReviewDesk = ReviewDesk {}
+    saved_search: Option<SavedSearch> = .None
+    find: HistorySearch = HistorySearch {}
+    data: DeskArchive = DeskArchive {}
+    artwork: Artwork = Artwork {}
+    preview: Option<u64> = .None
+    loading: bool = false
+    due: u64 = 0
+    return_to: ui.Id = ui.Id.none()
+    origin: u64 = 1001
+    picked: Option<u64> = .None
+    routing: [bool;16] = [true,false,true,false,false,true,true,false,true,false,false,true,false,true,false,true]
+    disconnected: bool = false
+    playhead: f32 = 0.34
+    lower: f32 = 0.24
+    upper: f32 = 0.65
+    zoom: bool = false
+    clear_labels: plasma.HoldButton = plasma.HoldButton.new(900)
+    scrub: plasma.NumberScrub = plasma.NumberScrub.new()
+    gain_log: plasma.History<plasma.NumberChange> = plasma.History.new<plasma.NumberChange>(plasma.HistorySpec {})
+    clock: u64 = 0
+    gain: i64 = 65
+    amount: str = "65"
+    scope: plasma.Scope = plasma.Scope.new()
+    running: bool = false
+    right: bool = false
+    phase: f32 = 0.0
+}
+
+fn desktop_grid() -> plasma.DataGrid {
+    let grid = plasma.DataGrid.new([plasma.DataGridColumn { id: 1,title: "Channel",width: 172.0 },
+        plasma.DataGridColumn { id: 2,title: "Gain (%)",width: 112.0 },
+        plasma.DataGridColumn { id: 3,title: "Output",width: 160.0 }],4)
+    let _ = grid.replace([plasma.DataGridRow { id: 12,cells: ["Microphone","65","Monitor"] },
+        plasma.DataGridRow { id: 15,cells: ["Music","34","Preview"] },
+        plasma.DataGridRow { id: 19,cells: ["Voice chat","88","Record"] },
+        plasma.DataGridRow { id: 27,cells: ["Desktop","26","Live"] }])
+    move grid
+}
+
+pub fn DeskDemo.new() -> DeskDemo {
+    let a = DeskDemo {}
+    a.data.load(a.origin)
+    a.refresh_history()
+    a.sample()
+    for i in 0..10u64 {
+        let .Some(draft) = move plasma.Textarea.new(ui.key("session").index(i),"") else { break }
+        a.threads.push(DeskThread { draft: move draft,files: plasma.AttachmentBatch.new(ui.key("files").index(i)) })
+    }
+    move a
+}
+
+pub fn DeskDemo.colors(a: DeskDemo) -> plasma.Palette {
+    let p = a.theme.palette()
+    p.tokens.type_scale.body = 13.0
+    p.tokens.type_scale.caption = 12.0
+    move p
+}
+
+pub fn desk_field() -> ui.Id { ui.key("desktop").child("main").child("pane").child("dock").child("frame").child("compose").child("draft") }
+pub fn desk_thread(i: u64) -> ui.Id {
+    ui.key("desktop").child("rail").child("threads").index(i).child("thread").child("cell").child("target")
+}
+
+pub fn DeskDemo.viewport(mut a: DeskDemo,width: f32,height: f32) {
+    a.height = height
+    if width > 820.0 { a.browsing = false; a.reveal_thread = false }
+}
+
+// Blood admits keyboard focus once the target is in the displayed scroll port.
+pub fn DeskDemo.settle_threads(mut a: DeskDemo,mut scene: ui.Scene<DeskEvent>) -> bool {
+    if !a.reveal_thread { return false }
+    a.reveal_thread = false
+    if !a.browsing { return false }
+    let port = ui.key("desktop").child("rail").child("threads")
+    let row = desk_thread(a.selected)
+    let .Some(item) = scene.rect_of(row) else { return false }
+    if scene.rect_of(port) is .Some(frame) && scene.scroll_range_of(port) is .Some(range) {
+        let delta = if item.y < frame.y { item.y-frame.y } else { std.num.max<f32>(item.bottom()-frame.bottom(),0.0) }
+        if delta != 0.0 && scene.eph.scroll_by(port,delta,range.most,scene.now_ns) {
+            a.reveal_thread = true
+            scene.invalidate()
+            return true
+        }
+    }
+    if scene.focused() == row { return false }
+    let _ = scene.eph.focus_to(row)
+    scene.invalidate()
+    true
+}
+
+pub fn desk_port() -> ui.Id { ui.key("desktop").child("main").child("pane").child("reading").child("port") }
+fn DeskDemo.select(mut a: DeskDemo, i: u64) {
+    if i >= a.threads.len() { return }
+    a.refocus = false
+    a.clear_labels.cancel()
+    a.scrub.cancel()
+    a.recording.status = .Idle
+    a.shelf.open = false
+    a.pasting = .None
+    a.offer_focus = false
+    a.offer_name = ""
+    a.decision = .None
+    a.review.open = .None
+    a.property = .None
+    a.setup.identity.revealed = false
+    a.selected = i
+    a.return_to = ui.Id.none()
+    a.remembered = plasma.ActionFocus {}
+    a.menu = 0
+    a.notice = ""
+    a.detail = false
+    a.copied = false
+    a.jump = .Some(0)
+}
+
+fn DeskDemo.replace(mut a: DeskDemo, move text: str) -> bool {
+    a.serial += 1
+    if move plasma.Textarea.new(ui.key("session").index(a.serial),move text) is .Some(next) { a.threads[a.selected].draft = move next; return true }
+    false
+}
+
+fn DeskDemo.submit_key(mut a: DeskDemo,mut scene: ui.Scene<DeskEvent>, steer: bool) {
+    let i = a.selected
+    let .Some(pos) = a.threads[i].draft.position() else { return }
+    let text = a.threads[i].draft.value().to_owned()
+    if a.pasting is .Some || a.shelf.open { return }
+    if !a.threads[i].files.ready() { a.notice = "Wait for images or remove failed items"; return }
+    if text.trim_view().len == 0 && a.threads[i].files.len() == 0 { return }
+    if text.len > 0 && !a.threads[i].draft.replace_range(mut scene,desk_field(),pos,0,text.len,"") { return }
+    a.serial += 1
+    a.post(text,steer)
+}
+
+fn DeskDemo.submit(mut a: DeskDemo, steer: bool = false) {
+    let i = a.selected
+    if a.threads[i].draft.composing() { return }
+    let text = a.threads[i].draft.value().to_owned()
+    if a.pasting is .Some || a.shelf.open { return }
+    if !a.threads[i].files.ready() { a.notice = "Wait for images or remove failed items"; return }
+    if text.trim_view().len == 0 && a.threads[i].files.len() == 0 { return }
+    if !a.replace("") { a.notice = "Could not save draft"; return }
+    a.refocus = true
+    a.post(text,steer)
+}
+
+fn DeskDemo.post(mut a: DeskDemo,text: str,steer: bool) {
+    let i = a.selected
+    let body = text.clone()
+    for j in 0..a.threads[i].files.len() {
+        if a.threads[i].files.item(j) is .Some(file) {
+            if body.len > 0 { body.push("\n") }
+            body.push("${file.name} · #${file.id}")
+        }
+    }
+    if a.threads[i].busy && !steer {
+        a.threads[i].pending.items.push(plasma.QueueItem { key: a.serial,title: move body })
+    } else {
+        a.threads[i].messages.push(move body)
+        a.threads[i].busy = true
+    }
+    a.threads[i].files.clear()
+    a.threads[i].due = 0
+    a.jump = .Some(2)
+    a.notice = ""
+    a.menu = 0
+}
+
+fn DeskDemo.compose(mut a: DeskDemo, e: plasma.ComposerAction) {
+    let i = a.selected
+    match e {
+        .Attach => {
+            a.shelf.open = !a.shelf.open
+            a.menu = 0
+            a.notice = ""
+        }
+        .Assistant | .Model => a.menu = if a.menu == 1 { 0 } else { 1 }
+        .Effort => a.menu = if a.menu == 2 { 0 } else { 2 }
+        .Access => a.menu = if a.menu == 3 { 0 } else { 3 }
+        .Submit => a.submit()
+        .Steer => if a.threads[i].busy { a.submit(true) }
+        .Stop => { a.threads[i].busy = false; a.notice = "Stopped · drafts retained" }
+        _ => ()
+    }
+}
+
+fn DeskDemo.order(mut a: DeskDemo,flip: bool) {
+    let n = a.grid.count()
+    let rows: Vec<plasma.DataGridRow> = []
+    let cells: Vec<str> = []
+    let ids: Vec<u64> = []
+    for i in 0..n {
+        for j in 0..3u64 {
+            let .Some(c) = a.grid.edit(i,j) else { return }
+            if j == 0 { ids.push(c.row) }
+            cells.push(c.draft.clone())
+        }
+    }
+    let indices: Vec<u64> = []
+    if a.grid.sort is .Some(s) { indices = plasma.TableSort { column: s.column-1,descending: s.descending }.order(3,cells.view_of()) }
+    else { for i in 0..n { indices.push(if flip { n-i-1 } else { i }) } }
+    for i in indices {
+        let offset = 3*i
+        rows.push(plasma.DataGridRow { id: ids[i],cells: [cells[offset].clone(),cells[offset+1].clone(),cells[offset+2].clone()] })
+    }
+    let _ = a.grid.replace(move rows)
+}
+
+pub fn desk_on(mut a: DeskDemo, move event: DeskEvent, move cmds: ui.Cmds<DeskEvent>) -> ui.Cmds<DeskEvent> {
+    match move event {
+        .Setup(e) => if a.selected == 9 { a.setup.handle(move e,mut cmds) }
+        .Family(e) => if a.selected == 8 && a.style_tab is .Family {
+            let _ = a.fonts.handle(move e,style_root().child("body").child("settings").child("fonts"),mut cmds)
+        }
+        .Wheel(e) => if a.selected == 8 && a.style_tab is .Color { a.tint.handle_wheel(move e) }
+        .Style(tab) => if a.selected == 8 { a.style_tab = tab }
+        .Preset(e) => if a.selected == 8 && a.style_tab is .Presets { a.pick_preset(e) }
+        .Group => a.group = !a.group
+        .Studio => a.studio = !a.studio
+        .Rail => a.rail = !a.rail
+        .Query(text) => a.query = move text
+        .Threads => {
+            a.browsing = true
+            a.reveal_thread = true
+            a.menu = 0
+            if a.selected < 2 { a.group = true }
+            else if a.selected < 5 { a.studio = true }
+            if !std.text.contains(std.text.lower(DESK_NAMES[a.selected]),std.text.lower(a.query)) { a.query = "" }
+            cmds.focus(desk_thread(a.selected))
+        }
+        .Pick(i) => {
+            if !a.browsing || a.selected != i { a.select(i) }
+            if a.browsing {
+                a.browsing = false
+                if i == 0 || (i >= 5 && i < 8) { cmds.focus(desk_field()) }
+                else { cmds.focus(ui.key("desktop").child("main").child("header").child("show")) }
+            }
+        }
+        .Back => a.select((a.selected+9)%10)
+        .Forward => a.select((a.selected+1)%10)
+        .Theme => {
+            a.theme.mode = match a.theme.mode { .Dark => .Light, .Light => .HighContrast, _ => .Dark }
+            a.tint.against(a.colors().control)
+        }
+        .Accent => a.theme.accent = match a.theme.accent {
+            .Lilac => .Blue, .Blue => .Mint, .Mint => .Amber, .Amber => .Rose, .Rose => .Lilac
+        }
+        .Density => a.theme.density = if a.theme.density is .Regular { .Compact } else { .Regular }
+        .Copy => a.copy = true
+        .Jump(i) => a.jump = .Some(i)
+        .Compose(e) => {
+            if a.pasting is .None {
+                if !(e is .Attach) { a.shelf.open = false }
+                a.compose(e)
+                if a.shelf.open { cmds.focus(desk_picker().child("bar").child("search")) }
+                else if a.menu == 0 { cmds.focus(desk_field()) }
+            }
+        }
+        .Choose(i) => {
+            if a.menu == 1 { a.model = i }
+            if a.menu == 2 { a.effort = i }
+            if a.menu == 3 { a.access = i == 1 }
+            a.menu = 0
+            cmds.focus(desk_field())
+        }
+        .Cancel => { a.menu = 0; cmds.focus(desk_field()) }
+        .Reset => { a.threads[a.selected].messages = []; a.jump = .Some(0); a.notice = "" }
+        .Edit => {
+            if a.threads[a.selected].draft.value() == "" {
+                let _ = a.replace("Can you keep the message in place when the image loads?")
+                cmds.focus(desk_field())
+            } else { a.notice = "Keep or clear your draft before editing" }
+        }
+        .Detail => a.detail = !a.detail
+        .Files(e) => a.threads[a.selected].batch(e,mut cmds)
+        .Browse(e) => a.browse(move e,mut cmds)
+        .Paste(choice) => if a.pasting is .Some {
+            a.decision = .Some(choice)
+            cmds.focus(desk_field())
+        }
+        .Read => a.select(1)
+        .Grid(e) => {
+            a.grid.handle(e)
+            if e is .Sort(_) { a.reverse = false; a.order(false) }
+        }
+        .Inspect => if a.selected == 4 && a.edit is .None {
+            a.property = a.grid.property(1)
+            a.notice = ""
+            if a.property is .Some { cmds.focus(levels_root().child("property").child("line").child("value")) }
+        }
+        .Property(e) => if a.selected == 4 && a.property is .Some {
+            let .Some(field) = move std.mem.replace(mut a.property,.None) else { return move cmds }
+            a.notice = ""
+            let close = false
+            match move e {
+                .Edit(t) => field.edit(move t)
+                .Apply => {
+                    a.notice = a.grid.apply_property(field,|_r,_c,t| (plasma.NumberSpec {}).parse(t) is .Valid(_))
+                    close = a.notice == ""
+                }
+                .Cancel => close = true
+            }
+            if close {
+                let tools = levels_root().child("tools")
+                cmds.focus(if a.grid.summary() is .Unchecked { tools.child("all") } else { tools.child("inspect") })
+            } else { a.property = .Some(move field) }
+        }
+        .Cell => {
+            a.edit = a.grid.edit(a.grid.row,1)
+            a.notice = ""
+            cmds.focus(ui.key("desktop").child("main").child("pane").child("levels").child("value"))
+        }
+        .Draft(text) => if a.edit is .Some(e) { a.edit = .Some(plasma.CellEdit { draft: move text,..e.clone() }) }
+        .Discard => { a.edit = .None; a.notice = "" }
+        .Save => if a.edit is .Some(e) {
+            a.notice = a.grid.commit([e.clone()],|_r,_c,t| (plasma.NumberSpec {}).parse(t) is .Valid(_))
+            if a.notice == "" { a.edit = .None }
+        }
+        .Reverse => { a.grid.sort = .None; a.order(true); a.reverse = !a.reverse }
+        .Record => a.recording.status = if a.recording.listening() { .Canceled } else { .Listening }
+        .Queue(e) => {
+            let id = desk_port().child("flow").child("pending")
+            a.threads[a.selected].pending.handle(e,id,desk_field(),mut cmds)
+        }
+        .Complete | .Dispatch => {
+            let i = a.selected
+            let items = a.threads[i].pending.items.len()
+            if items > 0 {
+                let key = a.threads[i].pending.items[0].key
+                if move a.threads[i].pending.dispatch(key) is .Some(job) {
+                    a.threads[i].messages.push(job.title.clone())
+                    a.threads[i].busy = true
+                }
+            } else {
+                a.threads[i].busy = false
+                a.notice = "Complete · local demo"
+            }
+            a.jump = .Some(2)
+            cmds.focus(desk_field())
+        }
+        .Minimize => a.command = 1
+        .Maximize => a.command = 2
+        .Quit => a.command = 3
+        .Find(text) => a.find_history(move text)
+        .Marker(k) => { let _ = a.find.map.preview(k) }
+        .Match(forward) => a.find.map.step(forward)
+        .Reveal => a.reveal_match()
+        .ClearLabels(e) => if a.selected == 7 && a.tokens.len() > 0 {
+            if a.clear_labels.handle(e) {
+                a.tokens.clear()
+                cmds.focus(label_editor())
+            }
+        }
+        .Tokens(e) => if a.selected == 7 {
+            a.clear_labels.cancel()
+            let root = desk_port().child("flow").child("labels")
+            a.tokens.handle(move e,root,mut cmds,|text| if std.text.contains(text," ") { "Use a hyphen instead of a space" } else { "" })
+        }
+        .Review(e) => if a.selected == 6 { a.review.handle(e,mut cmds) }
+        .SaveSearch => if a.find.map.current() is .Some(hit) {
+            a.saved_search = .Some(SavedSearch { query: a.find.query.clone(),key: hit.key })
+        }
+        .RecallSearch => if a.saved_search is .Some(saved) {
+            let k = saved.key
+            let q = saved.query.clone()
+            a.find_history(move q)
+            let _ = a.find.map.preview(k)
+            cmds.focus(search_field())
+        }
+        .History(dy) => a.archive(.History(dy))
+        .ShiftArchive(previous) => a.archive(.ShiftArchive(previous))
+        .Toggle(i) => a.archive(.Toggle(i))
+        .Erase(i) => a.archive(.Erase(i))
+        .Preview(i) => a.archive(.Preview(i))
+        .Loaded(i) => a.archive(.Loaded(i))
+        .Track(i,j) => { if i < 4 && j < 4 && !(i == 1 && a.disconnected) { let t = i*4+j; a.routing[t] = !a.routing[t] } }
+        .Seek(x) => a.playhead = ui.clamp01(x)
+        .Disconnect => a.disconnected = !a.disconnected
+        .Region(lo,hi) => { a.lower = lo; a.upper = hi }
+        .Zoom => a.zoom = !a.zoom
+        .Gain(x) => a.commit_gain(x.to_i64(),true)
+        .Scrub(e) => if a.selected == 3 {
+            if a.scrub.handle(e,a.gain,plasma.NumberSpec {}) is .Some(change) { a.commit_gain(change.after) }
+            if e is .Edit { cmds.focus(gain_root().child("amount")) }
+        }
+        .GainHistory(request) => if a.selected == 3 { a.replay_gain(request,mut cmds) }
+        .GainDraft(t) => a.amount = move t
+        .Apply => if (plasma.NumberSpec {}).parse(a.amount) is .Valid(n) { a.commit_gain(n) }
+        .Run => a.running = !a.running
+        .Channel => { a.right = !a.right; a.scope = plasma.Scope.new(); a.sample() }
+    }
+    move cmds
+}
+
+fn workbench_label(mut v: ui.View<DeskEvent>, key: str, text: str, color: u32, size: f32, strong: bool = false) {
+    let font = plasma.type_style(mut v,size,if strong { ui.FACE_SEMIBOLD } else { ui.FACE_REGULAR },color)
+    v.text(key,text,font)
+}
+
+fn desk_heading(mut v: ui.View<DeskEvent>, key: str, text: str, p: plasma.Palette,height: f32 = 29.0) {
+    let row = v.open_row(key,ui.Box { h: .Fixed(height),align: .Center,pad: ui.Insets.xy(8.0,0.0) })
+    workbench_label(mut v,"label",text,p.muted,11.0,true)
+    v.end(move row)
+}
+
+fn desk_chip(mut v: ui.View<DeskEvent>, key: str, label: str, p: plasma.Palette, move e: DeskEvent, on: bool = false) {
+    plasma.Chip { label: label.clone(),selected: on }.render(mut v,key,p,move e)
+}
+
+fn desk_accent(mut v: ui.View<DeskEvent>,theme: plasma.Theme,p: plasma.Palette) {
+    let names = ["Lilac","Blue","Mint","Amber","Rose"]
+    plasma.Chip { label: names[theme.accent.index()].clone(),color: .Some(p.accent) }.render(mut v,"accent",p,.Accent)
+    v.describe(0u8,"Change accent")
+}
+
+fn desk_rail(a: DeskDemo, mut v: ui.View<DeskEvent>, width: f32, p: plasma.Palette, s: plasma.DesktopSurfaces) {
+    let rail = v.open_col("rail",ui.Box { w: .Fixed(width),h: .Fill,pad: ui.Insets.xy(10.0,0.0),gap: 6.0 })
+    let logo = v.open_row("brand",ui.Box { h: .Fixed(38.0),gap: 9.0,align: .Center,pad: ui.Insets.xy(7.0,0.0) })
+    workbench_label(mut v,"logo","//",p.accent,19.0,true)
+    workbench_label(mut v,"name","Plasma",p.text,15.0,true)
+    workbench_label(mut v,"mode","STUDIO",p.warning,10.0,true)
+    v.spacer("push",.Fill,.Fixed(1.0))
+    if v.width() <= 820.0 { desk_chip(mut v,"resume","Resume ›",p,.Pick(a.selected)) }
+    else { desk_chip(mut v,"hide","Hide",p,.Rail) }
+    v.end(move logo)
+    let search = plasma.field_style(mut v,p)
+    v.field("query","Search threads",a.query,ui.FieldSpec { h: .Fixed(29.0),style: search },{ move t => .Query(move t) })
+    let port = v.open_scroll("threads",ui.Box { w: .Fill,h: .Fill })
+    let matching = std.text.lower(a.query)
+    let found = false
+    for i in 0..10u64 {
+        if i == 0 || i == 2 {
+            let first = i == 0
+            let expanded = if first { a.group } else { a.studio }
+            let group = plasma.RailItem { title: if first { "Plasma UI" } else { "Podcast Studio" },
+                detail: if first { "2 minutes ago" } else { "1 hour ago" },mark: if first { "PL" } else { "PS" },
+                group: true,expanded,gap_before: if first { 0.0 } else { 4.0 },tint: .Some(if first { p.accent } else { p.warning }),trailing: if first { "2" } else { "3" } }
+            if matching.len == 0 {
+                group.render(mut v,if first { "plasma" } else { "studio" },s,p,if first { .Group } else { .Studio })
+            }
+        }
+        if matching.len == 0 {
+            if (i < 2 && !a.group) || (i >= 2 && i < 5 && !a.studio) { continue }
+            if i == 5 { v.spacer("active-gap",.Fill,.Fixed(4.0)); desk_heading(mut v,"active","WORKING",p,19.0) }
+            if i == 6 { v.spacer("recent-gap",.Fill,.Fixed(4.0)); desk_heading(mut v,"recent","RECENT",p,19.0) }
+        } else if !std.text.contains(std.text.lower(DESK_NAMES[i]),matching) { continue }
+        let gap = if matching.len == 0 || found { 4.0f32 } else { 0.0f32 }
+        found = true
+        let item = v.open_col_ix(i,ui.Box { w: .Fill })
+        plasma.RailItem { title: DESK_NAMES[i].clone(),detail: DESK_LABELS[i].clone(),active: a.selected == i,
+            nested: matching.len == 0 && i < 5,gap_before: gap,mark: if i == 5 { "CI" } else if i == 6 { "DS" } else if i == 7 { "S" } else { "" },
+            tint: if i == 5 { .Some(p.success) } else { .None },trailing: if i == 0 { "2m" } else { "" } }.render(mut v,"thread",s,p,.Pick(i))
+        v.end(move item)
+    }
+    if !found { workbench_label(mut v,"none","No matching threads",p.muted,13.0) }
+    v.end(move port)
+    let meter = v.open_row("meter",ui.Box { align: .Center,h: .Fixed(24.0),gap: 8.0,pad: ui.Insets.xy(8.0,0.0) })
+    workbench_label(mut v,"label","Weekly",p.muted,12.0,true)
+    plasma.level(mut v,"used",0.5,plasma.LevelSpec { length: 95.0 },p)
+    workbench_label(mut v,"value","50%",p.muted,12.0)
+    v.end(move meter)
+    let footer = v.open_row("tools",ui.Box { h: .Fixed(36.0),align: .Center,gap: 4.0 })
+    desk_chip(mut v,"theme",if a.theme.mode is .Dark { "Dark" } else if a.theme.mode is .Light { "Light" } else { "Contrast" },p,.Theme)
+    desk_chip(mut v,"size",if a.theme.density is .Compact { "Compact" } else { "Regular" },p,.Density)
+    if width >= 250.0 { desk_accent(mut v,a.theme,p) }
+    v.end(move footer)
+    v.end(move rail)
+}
+
+fn desk_message(mut v: ui.View<DeskEvent>, key: str, text: str, width: f32, p: plasma.Palette, s: plasma.DesktopSurfaces) {
+    let group = v.open_col(key,ui.Box { w: .Fill,align: .End,gap: 5.0 })
+    plasma.thread_byline(mut v,"by","You","2:20 pm",p,"",true)
+    let b = v.open_col("bubble",ui.Box { max_w: std.num.min<f32>(width*0.82,548.0),
+        pad: ui.Insets.xy(14.0,12.0),style: v.style(s.bubble.style()) })
+    let font = plasma.type_style(mut v,15.0,ui.FACE_REGULAR,p.text)
+    v.text_box("body",text,.Fill,.Hug,font)
+    v.end(move b)
+    v.end(move group)
+}
+
+fn desk_transcript(a: DeskDemo, mut v: ui.View<DeskEvent>, width: f32, p: plasma.Palette, s: plasma.DesktopSurfaces) {
+    let row = v.open_row("reading",ui.Box { w: .Fill,h: .Fill,pad: ui.Insets.xy(6.0,0.0) })
+    let port = v.open_scroll("port",ui.Box { w: .Fill,h: .Fill })
+    let inset = std.num.max<f32>(28.0,(width-840.0)*0.5)
+    let flow = v.open_col("flow",ui.Box { w: .Fill,gap: if p.density is .Compact { 7.0 } else { 12.0 },
+        pad: ui.Insets { left: inset,right: inset-16.0,top: 18.0,bottom: 24.0 } })
+    let body = plasma.type_style(mut v,15.0,ui.FACE_REGULAR,p.text)
+    if a.selected == 0 {
+        plasma.thread_byline(mut v,"earlier","Studio","2:16 pm",p,"AI")
+        v.text_box("intro","The history is keyed by message. Only the rows near the viewport need a live control.",.Fill,.Hug,body)
+        plasma.snippet(mut v,"sample","Blood",DESK_CODE,a.copied,s,p,.Copy)
+        v.spacer("break",.Fill,.Fixed(8.0))
+        desk_message(mut v,"request","Can you keep the message in place when the image loads? I want to keep reading while new replies come in.",width,p,s)
+        let tools = v.open_row("edit",ui.Box { w: .Fill,justify: .End,align: .Center })
+        desk_chip(mut v,"edit","Edit message",p,.Edit)
+        v.end(move tools)
+        plasma.thread_byline(mut v,"author","Studio","2:23 pm",p,"AI")
+        let report = v.open_row("report",ui.Box { w: .Fill,align: .Center,gap: 6.0 })
+        plasma.status_dot(mut v,"state","Ready",p.success,p)
+        desk_chip(mut v,"details",if a.detail { "Hide details" } else { "Show details" },p,.Detail)
+        v.end(move report)
+        if a.detail {
+            v.text_box("expanded","A height correction above the viewport shifts its offset by the same amount. The reading anchor uses the message ID.",.Fill,.Hug,body)
+        }
+        v.text_box("reply","Yes. The scroll position follows the first visible message. You can keep a selection, inspect an earlier reply and jump back to the latest message when you’re ready.",.Fill,.Hug,body)
+        let action = v.open_row("result",ui.Box { w: .Fill,gap: 8.0,align: .Center })
+        plasma.Chip { label: "View 10,000 rows",filled: true }.render(mut v,"history",p,.Read)
+        workbench_label(mut v,"hint","Local example",p.muted,12.0)
+        v.end(move action)
+    } else if a.selected == 7 {
+        workbench_label(mut v,"title","Labels",p.text,15.0,true)
+        v.text_box("help","Separate labels with commas and press Enter. Use Up to review or remove a label.",.Fill,.Hug,body)
+        a.tokens.render(mut v,"labels","Add labels",p,{ move e => .Tokens(move e) })
+        if a.tokens.len() > 0 {
+            a.clear_labels.render(mut v,"clear","Hold to clear labels","Confirm clear",155.0,p,|e| .ClearLabels(e))
+        }
+    } else if a.selected == 6 {
+        a.review.render(mut v,p)
+    } else {
+        plasma.thread_byline(mut v,"author","Studio","Today",p,"AI")
+        v.text_box("intro",DESK_LABELS[a.selected],.Fill,.Hug,body)
+        v.text_box("instructions","Write a message below. Each thread keeps its own draft and local history.",.Fill,.Hug,body)
+    }
+    if a.selected == 5 {
+        a.recording.render(mut v,"shortcut","Additional send shortcut",.Linux,p,.Record)
+        workbench_label(mut v,"hint","Backspace clears the shortcut. Escape keeps the previous one.",p.muted,13.0)
+    }
+    let n = 0u64
+    for text in a.threads[a.selected].messages {
+        let item = v.open_col_ix(n,ui.Box { w: .Fill })
+        desk_message(mut v,"text",text,width,p,s)
+        v.end(move item)
+        n += 1
+    }
+    if n > 0 { desk_chip(mut v,"clear","Clear local messages",p,.Reset) }
+    if a.threads[a.selected].pending.items.len() > 0 {
+        desk_heading(mut v,"later","QUEUED",p)
+        a.threads[a.selected].pending.render(mut v,"pending",p,|e| .Queue(e))
+        desk_chip(mut v,"dispatch","Send first now",p,.Dispatch)
+    }
+    v.end(move flow)
+    v.end(move port)
+    plasma.document_marks(mut v,"marks",["Beginning","Middle","Latest"],a.active,p,|i| .Jump(i))
+    v.end(move row)
+}
+
+fn desk_composer(a: DeskDemo, mut v: ui.View<DeskEvent>, width: f32, p: plasma.Palette, s: plasma.DesktopSurfaces) {
+    let pad = std.num.max<f32>(16.0,(width-1072.0)*0.5)
+    let dock = v.open_col("dock",ui.Box { w: .Fill,pad: ui.Insets { left: pad,right: pad,bottom: 18.0 },gap: 6.0 })
+    let models = ["Studio Small","Studio Pro","Studio Fast"]
+    let efforts = ["Low","Medium","High"]
+    let permissions = ["Ask first","Full access"]
+    if a.menu != 0 {
+        let choices = v.open_row("choices",ui.Box { h: .Fixed(40.0),w: .Fill,align: .Center,gap: 4.0,
+            pad: ui.Insets.xy(8.0,0.0),style: v.style(s.popup.style()) })
+        let count = if a.menu == 3 { 2u64 } else { 3u64 }
+        for i in 0..count {
+            let option = v.open_row_ix(i,ui.Box { w: .Hug })
+            let selected = if a.menu == 1 { a.model == i } else if a.menu == 2 { a.effort == i } else { a.access == (i == 1) }
+            desk_chip(mut v,"choice",if a.menu == 1 { models[i] } else if a.menu == 2 { efforts[i] } else { permissions[i] },p,.Choose(i),selected)
+            v.end(move option)
+        }
+        v.spacer("fill",.Fill,.Fixed(1.0))
+        desk_chip(mut v,"cancel","Close",p,.Cancel)
+        v.end(move choices)
+    } else if a.notice != "" { plasma.status_dot(mut v,"notice",a.notice,p.success,p) }
+    desk_files(a,mut v,width-2.0*pad,p,s)
+    let count = a.threads[a.selected].files.len()
+    if a.threads[a.selected].busy && !a.shelf.open {
+        let status = v.open_row("working",ui.Box { w: .Fill,align: .Center,gap: 6.0,pad: ui.Insets.xy(8.0,0.0) })
+        plasma.status_dot(mut v,"status","Working · local demo",p.success,p)
+        v.spacer("middle",.Fill,.Fixed(1.0))
+        if count > 1 && a.threads[a.selected].draft.value().trim_view().len == 0 {
+            desk_chip(mut v,"queue-files","Queue files",p,.Compose(.Submit))
+        }
+        desk_chip(mut v,"done","Finish turn",p,.Complete)
+        if a.threads[a.selected].draft.value().trim_view().len > 0 || count > 0 {
+            desk_chip(mut v,"steer","→  Send now",p,.Compose(.Steer))
+        }
+        v.end(move status)
+    }
+    let frame = v.open_col("frame",ui.Box { w: .Fill,style: v.style(s.dock.style()) })
+    plasma.AssistantComposer { width: width-2.0*pad,model: models[a.model].clone(),effort: efforts[a.effort].clone(),
+        permission: if a.access { "Full access" } else { "Ask first" },focused: a.focused,attached: count == 1,
+        placeholder: "Write a message",running: a.threads[a.selected].busy,context_percent: 36 }.render(mut v,"compose",a.threads[a.selected].draft,p,|e| .Compose(e))
+    v.end(move frame)
+    v.end(move dock)
+}
+
+pub fn DeskDemo.sample(mut a: DeskDemo) {
+    let data = [0.0f32;64]
+    for i in 0..64u64 {
+        let x = a.phase+i.to_f32()*0.15
+        data[i] = std.f32.sin(x)*std.f32.cos(x*0.21)*a.gain.to_f32()*0.01
+    }
+    a.phase += 9.6
+    if a.phase >= 4096.0 { a.phase = 0.0 }
+    let _ = a.scope.push(data,.Live)
+}
+
+fn desk_studio(a: DeskDemo, mut v: ui.View<DeskEvent>, width: f32, p: plasma.Palette) {
+    let content = v.open_scroll("studio",ui.Box { w: .Fill,h: .Fill,gap: 14.0,pad: ui.Insets.all(20.0) })
+    if a.selected == 2 {
+        desk_heading(mut v,"sources","OUTPUT ROUTING",p)
+        let sources = [plasma.Endpoint { id: 0,name: "Microphone" },plasma.Endpoint { id: 1,name: "Music",available: !a.disconnected },
+            plasma.Endpoint { id: 2,name: "Voice chat" },plasma.Endpoint { id: 3,name: "Desktop" }]
+        let buses = [plasma.Endpoint { id: 0,name: "Live" },plasma.Endpoint { id: 1,name: "Record" },
+            plasma.Endpoint { id: 2,name: "Monitor" },plasma.Endpoint { id: 3,name: "Preview" }]
+        plasma.routing_matrix(mut v,"matrix",sources,buses,p,|i,j| a.routing[4*i+j],|i,j| .Track(i,j))
+        desk_chip(mut v,"disconnect",if a.disconnected { "Reconnect music" } else { "Disconnect music" },p,.Disconnect)
+        workbench_label(mut v,"tip","Routes are retained while a source is offline.",p.muted,13.0)
+    } else {
+        let length = width-66.0
+        let top = v.open_row("bar",ui.Box { w: .Fill,gap: 8.0,align: .Center })
+        workbench_label(mut v,"track","SESSION   /   TAKE 02",p.text,14.0,true)
+        v.spacer("space",.Fill,.Fixed(1.0))
+        let name = if a.right { "Right" } else { "Left" }
+        desk_chip(mut v,"channel",name,p,.Channel)
+        desk_chip(mut v,"zoom",if a.zoom { "Full clip" } else { "Zoom to selection" },p,.Zoom,a.zoom)
+        v.end(move top)
+        let lo = if a.zoom { a.lower } else { 0.0f32 }
+        let hi = if a.zoom { a.upper } else { 1.0f32 }
+        plasma.Waveform { width: length,height: 144.0,start: lo,end: hi,lower: a.lower,upper: a.upper,cursor: a.playhead }.render(
+            mut v,"audio",if a.right { "Right channel · 100 seconds" } else { "Left channel · 100 seconds" },p,240,{ i =>
+            let x = i.to_f32()*(if a.right { 0.14f32 } else { 0.1f32 })
+            let y = 0.1+std.f32.abs(std.f32.sin(x)*0.6+std.f32.sin(x*9.0)*0.23)
+            plasma.Peak { low: -y*0.85,high: y }
+        })
+        let start = (a.lower*100.0+0.5).to_u64()
+        let stop = (a.upper*100.0+0.5).to_u64()
+        workbench_label(mut v,"selected","Region  ${start}–${stop} s",p.text,14.0,true)
+        plasma.range_slider(mut v,"region",plasma.RangeThumb { label: "Start",formatted: "${start} seconds",value: a.lower },
+            plasma.RangeThumb { label: "End",formatted: "${stop} seconds",value: a.upper },0.01,
+            plasma.SliderSpec { length,step: 0.01 },p,|x,y| .Region(x,y))
+        workbench_label(mut v,"position","Position    ${(a.playhead*100.0+0.5).to_u64()} s",p.text,14.0,true)
+        plasma.slider(mut v,"seek","Position",a.playhead,"${(a.playhead*100.0+0.5).to_u64()} seconds",plasma.SliderSpec { length,step: 0.01 },p,|value| .Seek(value))
+        let volume = v.open_row("gain",ui.Box { w: .Fill,gap: 10.0,align: .Center })
+        let shown = a.scrub.value(a.gain)
+        plasma.knob(mut v,"knob","Gain",shown.to_f32(),"${shown} percent",65.0,plasma.SliderSpec { length: 78.0,max: 100.0,step: 1.0 },p,|x| .Gain(x))
+        a.scrub.render(mut v,"value","↔ Gain",plasma.NumberSpec {},p,|e| .Scrub(e))
+        let style = plasma.field_style(mut v,p)
+        v.field("amount","Percent",if a.scrub.active() { "${shown}" } else { a.amount.clone() },ui.FieldSpec { w: .Fixed(78.0),h: .Fixed(32.0),style },{ move t => .GainDraft(move t) })
+        let valid = (plasma.NumberSpec {}).parse(a.amount) is .Valid(_)
+        plasma.Chip { label: if valid { "Apply" } else { "Use 0–100" },disabled: !valid,filled: true }.render(mut v,"apply",p,.Apply)
+        desk_chip(mut v,"reset","Reset",p,.Gain(65.0))
+        a.gain_log.buttons(mut v,"changes",p,|request| .GainHistory(request))
+        plasma.history_shortcuts(mut v,|request| .GainHistory(request))
+        v.end(move volume)
+        let scope = v.open_row("scope",ui.Box { w: .Fill,align: .Center,gap: 10.0 })
+        workbench_label(mut v,"name","Signal monitor   /   synthetic input",p.muted,13.0)
+        desk_chip(mut v,"run",if a.running { "Pause" } else { "Start" },p,.Run,a.running)
+        v.end(move scope)
+        a.scope.render(mut v,"trace",name,p,ui.Size { w: length,h: 92.0 })
+    }
+    v.end(move content)
+}
+
+pub fn levels_root() -> ui.Id { ui.key("desktop").child("main").child("pane").child("levels") }
+
+fn desk_levels(a: DeskDemo,mut v: ui.View<DeskEvent>,width: f32,p: plasma.Palette) {
+    let root = v.open_scroll("levels",ui.Box { w: .Fill,h: .Fill,pad: ui.Insets.all(24.0),gap: 12.0 })
+    desk_heading(mut v,"caption","STUDIO   /   GAIN STAGING",p)
+    a.grid.render(mut v,"grid",std.num.min<f32>(width-58.0,460.0),p,|e| .Grid(e))
+    let tools = v.open_row("tools",ui.Box { w: .Fill,gap: 8.0,align: .Center })
+    if a.edit is .None && a.property is .None {
+        desk_chip(mut v,"edit","Edit gain",p,.Cell,true)
+    }
+    desk_chip(mut v,"order","Reverse rows",p,.Reverse,a.reverse)
+    if a.edit is .None {
+        desk_chip(mut v,"all",if a.grid.summary() is .Checked { "Deselect all" } else { "Select all" },p,.Grid(.All))
+        if a.property is .None {
+            plasma.Chip { label: "Edit selected",disabled: a.grid.summary() is .Unchecked,filled: true }.render(mut v,"inspect",p,.Inspect)
+        }
+    }
+    v.end(move tools)
+    if a.property is .Some(field) {
+        field.render(mut v,"property","Gain (%)",p,{ move e => .Property(move e) })
+        if a.notice != "" {
+            let message = if a.notice == "Invalid value" { "Enter a whole number from 0 to 100" } else { a.notice.clone() }
+            plasma.status_dot(mut v,"alert",message,p.warning,p)
+            v.describe_live_polite()
+        }
+    }
+    if a.edit is .Some(e) {
+        let name = match e.row { 12 => "Microphone",15 => "Music",19 => "Voice chat",_ => "Desktop" }
+        workbench_label(mut v,"name","${name}   /   Gain (%)",p.text,14.0,true)
+        let style = plasma.field_style(mut v,p)
+        v.field("value","Gain 0–100",e.draft,ui.FieldSpec { w: .Fixed(132.0),h: .Fixed(34.0),style },{ move t => .Draft(move t) })
+        v.on_key(.Enter,ui.Mods {},.Save)
+        v.on_key(.Escape,ui.Mods {},.Discard)
+        let actions = v.open_row("actions",ui.Box { w: .Fill,gap: 8.0,align: .Center })
+        desk_chip(mut v,"save","Save",p,.Save,true)
+        desk_chip(mut v,"cancel","Cancel",p,.Discard)
+        v.end(move actions)
+        if a.notice != "" {
+            plasma.status_dot(mut v,"error","Enter a whole number from 0 to 100",p.warning,p)
+            v.describe_live_polite()
+        }
+    }
+    v.end(move root)
+}
+
+pub fn desk_draw(a: DeskDemo, mut v: ui.View<DeskEvent>) {
+    let p = a.colors()
+    let surfaces = plasma.DesktopSurfaces.from_palette(p,a.theme.mode)
+    let side = if a.rail && v.width() > 820.0 { std.num.min<f32>(401.0,v.width()*0.257) } else { 0.0f32 }
+    let width = v.width()-side-14.0
+    let root = v.open_row("desktop",ui.Box { w: .Fill,h: .Fill,pad: ui.Insets { right: 9.0,bottom: 9.0 },
+        style: v.style(ui.Style { bg: .Some(plasma.ink(p.background)) }) })
+    if v.width() <= 820.0 && a.browsing {
+        let available = v.width()-9.0
+        desk_rail(a,mut v,available,p,surfaces)
+        v.end(move root)
+        return
+    }
+    if side > 0.0 { desk_rail(a,mut v,side,p,surfaces) }
+    let main = v.open_col("main",ui.Box { w: .Fill,h: .Fill })
+    let header = v.open_row("header",ui.Box { w: .Fill,h: .Fixed(42.0),gap: 4.0,align: .Center })
+    if side == 0.0 { desk_chip(mut v,"show",if v.width() > 820.0 { "Projects" } else { "‹ Threads" },p,if v.width() > 820.0 { .Rail } else { .Threads }) }
+    desk_chip(mut v,"previous","‹",p,.Back)
+    desk_chip(mut v,"next","›",p,.Forward)
+    if width > 700.0 {
+        workbench_label(mut v,"path","plasma-ui    ›",p.muted,13.0)
+        v.spacer("gap",.Fixed(6.0),.Fixed(1.0))
+    }
+    let strong = plasma.type_style(mut v,14.0,ui.FACE_MEDIUM,p.text)
+    v.text_box("title",DESK_NAMES[a.selected],.Fill,.Fixed(19.0),strong)
+    if width > 720.0 {
+        desk_chip(mut v,"chat","Assistant",p,.Pick(0))
+        desk_chip(mut v,"audio","Studio",p,.Pick(2))
+    }
+    if side < 250.0 { desk_accent(mut v,a.theme,p) }
+    desk_chip(mut v,"min","−",p,.Minimize)
+    desk_chip(mut v,"max","□",p,.Maximize)
+    desk_chip(mut v,"close","×",p,.Quit)
+    v.end(move header)
+    let panel = v.open_col("pane",ui.Box { w: .Fill,h: .Fill,style: v.style(surfaces.pane.style()) })
+    if a.selected == 9 { a.setup.render(mut v,width,p) }
+    else if a.selected == 8 { desk_appearance(a,mut v,width,p,surfaces) }
+    else if a.selected == 1 { desk_history(a,mut v,p) }
+    else if a.selected == 4 { desk_levels(a,mut v,width,p) }
+    else if a.selected == 2 || a.selected == 3 { desk_studio(a,mut v,width,p) }
+    else {
+        desk_transcript(a,mut v,width,p,surfaces)
+        desk_composer(a,mut v,width,p,surfaces)
+    }
+    v.end(move panel)
+    v.end(move main)
+    v.end(move root)
+}
+
+pub fn desk_input(mut a: DeskDemo, mut scene: ui.Scene<DeskEvent>, window: ui.Window, ev: ui.engine.HostEvent) -> bool needs { ui.WindowHost } {
+    if ev.kind != ui.engine.EV_KEY && ev.kind != ui.engine.EV_TEXT && ev.kind != ui.engine.EV_PREEDIT && ev.kind != ui.engine.EV_COMMIT { return false }
+    let .Some(input) = window.event_input(ev,0.0,0.0) else { return false }
+    if a.browsing { return false }
+    if a.selected == 9 && a.setup.step == 2 && a.setup.request.form.composing_enter(scene,setup_root().child("request"),input) { return true }
+    let id = desk_field()
+    if (a.shelf.open || a.pasting is .Some) && input is .Key { key: .Escape } {
+        a.pasting = .None
+        a.offer_focus = false
+        a.offer_name = ""
+        a.decision = .None
+        a.shelf.open = false
+        let _ = scene.eph.focus_to(id)
+        scene.invalidate()
+        return true
+    }
+    if a.selected == 6 && input is .Key { key: .Escape } && a.review.open is .Some(k) {
+        a.shelf.open = false
+    a.pasting = .None
+    a.offer_focus = false
+    a.offer_name = ""
+    a.decision = .None
+    a.review.open = .None
+        let _ = scene.eph.focus_to(review_root().index(k).child("inspect"))
+        scene.invalidate()
+        return true
+    }
+    if a.selected == 1 && input is .Key { key,mods } {
+        let field = search_field()
+        if mods.cmd && key is .Char(102u32) {
+            let _ = scene.eph.focus_to(field)
+        } else if a.find.query.len() > 0 && key is .Escape {
+            a.find_history("")
+            let _ = scene.eph.focus_to(field)
+        } else if scene.focused() == field && key is .Enter { a.reveal_match() }
+        else if scene.focused() == field && key is .Up | .Down { a.find.map.step(key is .Down) }
+        else { return false }
+        scene.invalidate()
+        return true
+    }
+    if a.menu != 0 && input is .Key { key: .Escape,.. } {
+        a.menu = 0
+        let _ = scene.eph.focus_to(id)
+        scene.invalidate()
+        return true
+    }
+    if a.selected == 5 && a.recording.listening() {
+        let taken = a.recording.capture(input,[plasma.Shortcut { key: .Char { ch: 99 },mods: ui.Mods { cmd: true } }])
+        scene.invalidate()
+        if taken { return true }
+    }
+    if scene.focused() != id { return false }
+    let i = a.selected
+    if input is .Key { key,mods } && a.threads[i].busy && !a.threads[i].draft.composing() &&
+        ((key is .Enter && mods == (ui.Mods { cmd: true,shift: true })) ||
+        (a.recording.binding is .Some(binding) && binding.key == key && binding.mods == mods)) {
+        a.submit_key(mut scene,true)
+        scene.invalidate()
+        return true
+    }
+    if input is .Key { key: .Enter,mods } && mods == (ui.Mods {}) && !a.threads[i].draft.composing() {
+        a.submit_key(mut scene,false)
+        scene.invalidate()
+        return true
+    }
+    if input is .Key { key,mods } && ui.edit_key(key,mods) is .Paste && !a.threads[i].draft.composing() {
+        if move a.threads[i].draft.inspect_paste(scene,id,input,{ => window.clipboard_read() }) is .Some(offer) {
+            a.paste(mut scene,move offer)
+        }
+        return true
+    }
+    if a.threads[i].draft.clipboard(mut scene,id,input,{ => window.clipboard_read() },{ text => window.clipboard_write(text) }) is .Some(_) { return true }
+    a.threads[i].draft.input(mut scene,id,input)
+}

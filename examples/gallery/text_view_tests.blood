@@ -193,3 +193,165 @@ test "text view reflows wrapped HTML links, preserves distinct names and skips d
         assert a.demo.notice == "Select text to copy."
     }
 }
+
+test "rich text drags both ways across table cells and a code fence, then forgets the old document" {
+    provide { ui.WindowHost } {
+        let window = ui.Window.headless(.Dark)
+        for reverse in [false,true] {
+            let a = TextViewApp {}
+            a.demo.notes.replace("**First** é\n| Source | Value |\n| --- | --- |\n| Café | 👩‍🚀 |\n~~~\nlet gain = 7\nnext()\n~~~",.Markdown)
+            let w = ui.Scene.new<TextViewMsg>(270.0,400.0)
+            assert a.demo.prepare(mut window,270.0,a.theme.palette())
+            text_view_step(mut w,a)
+            let top = w.rect_of(text_view_id(0)) ?? ui.Rect.zero()
+            let bottom = w.rect_of(text_view_id(5)) ?? ui.Rect.zero()
+            assert top.h > 0.0 && bottom.y > top.y
+            let x = if reverse { bottom.right()-2.0 } else { top.x+0.5 }
+            let y = if reverse { bottom.bottom()-3.0 } else { top.y+3.0 }
+            let end_x = if reverse { top.x+0.5 } else { bottom.right()-2.0 }
+            let end_y = if reverse { top.y+3.0 } else { bottom.bottom()-3.0 }
+            text_view_input(mut w,mut a,.Move { x,y })
+            text_view_input(mut w,mut a,.Down { x,y })
+            text_view_input(mut w,mut a,.Move { x: end_x,y: end_y })
+            text_view_input(mut w,mut a,.Up { x: end_x,y: end_y })
+            let expected = "First é\nSource\tValue\nCafé\t👩‍🚀\nlet gain = 7\nnext()"
+            assert a.demo.notes.selected() == expected
+            text_view_input(mut w,mut a,.Key { key: .Char(99u32),mods: ui.Mods { cmd: true } })
+            assert a.demo.pending == .Some(expected)
+            a.demo.notes.replace("**First** é\nA different ending",.Markdown)
+            assert a.demo.notes.selected() == ""
+        }
+    }
+}
+
+test "rich shift selection crosses a rule, clears on escape and keeps block select all" {
+    provide { ui.WindowHost } {
+        let window = ui.Window.headless(.Dark)
+        let a = TextViewApp {}
+        a.demo.notes.replace("Intro\n---\n| One | Two |",.Markdown)
+        let w = ui.Scene.new<TextViewMsg>(270.0,400.0)
+        assert a.demo.prepare(mut window,270.0,a.theme.palette())
+        text_view_step(mut w,a)
+        text_view_input(mut w,mut a,.Focus(text_view_id(0)))
+        for _ in 0..2u64 { text_view_input(mut w,mut a,.Key { key: .Down,mods: ui.Mods { shift: true } }) }
+        assert a.demo.notes.selected() == "Intro\nOne\tTwo"
+        text_view_input(mut w,mut a,.Key { key: .Escape })
+        assert a.demo.notes.selected() == ""
+        text_view_input(mut w,mut a,.Key { key: .Char(97u32),mods: ui.Mods { cmd: true } })
+        assert a.demo.notes.selected() == "Intro"
+        a.demo.notes.clear_selection()
+        assert a.demo.notes.selected() == ""
+    }
+}
+
+test "rich stream keeps a parsed prefix beyond both one-shot limits and reparses an unfinished suffix" {
+    let d = plasma.TextView.new("",.Markdown)
+    let line = "**Voice** first, then music. Café 👩‍🚀 • keep the mix under -6 dB.\n"
+    for i in 0..340u64 {
+        assert d.append_markdown(line) == .Some(i*line.len)
+    }
+    let prefix = 340*line.len
+    assert prefix > 16384 && !d.truncated && d.len() == 340
+    assert d.text(0) == d.text(339) && d.text(339) == "Voice first, then music. Café 👩‍🚀 • keep the mix under -6 dB."
+    assert d.append_markdown("e") == .Some(prefix)
+    assert d.append_markdown("́ [Guide](https://example.org)\n") == .Some(prefix)
+    assert d.text(340) == "é Guide" && d.url(0) == .Some("https://example.org")
+    let fence = d.append_markdown("~~~\nfirst\n")
+    assert fence is .Some(k) && k > prefix
+    assert d.append_markdown("second\n~~~\n") == fence
+    assert d.text(341) == "first\nsecond" && d.url(1) is .None
+    let too_big = ""
+    for _ in 0..4100u64 { too_big.push(line) }
+    assert d.append_markdown(too_big) is .None && d.len() == 342 && !d.truncated
+    d.replace("<p>A</p>",.Html)
+    assert d.append_markdown("rejected") is .None && d.text(0) == "A"
+    d.replace("New\n",.Markdown)
+    assert d.append_markdown("next") == .Some(4) && d.len() == 2
+}
+
+test "rich stream keeps selection only on a sealed prefix and enforces its block budget" {
+    provide { ui.WindowHost } {
+        let window = ui.Window.headless(.Dark)
+        let a = TextViewApp {}
+        a.demo.notes.replace("A\nB\npart",.Markdown)
+        assert a.demo.prepare(mut window,270.0,a.theme.palette())
+        let _ = a.demo.notes.handle(.Select(0,.Key { key: .Down,mods: ui.Mods { shift: true } }))
+        assert a.demo.notes.selected() == "A\nB"
+        assert a.demo.notes.append_markdown("ial") == .Some(4)
+        assert a.demo.notes.selected() == "A\nB" && a.demo.notes.text(2) == "partial"
+        assert a.demo.prepare(mut window,270.0,a.theme.palette())
+        let _ = a.demo.notes.handle(.Select(2,.Key { key: .Char(97u32),mods: ui.Mods { cmd: true } }))
+        assert a.demo.notes.selected() == "partial"
+        assert a.demo.notes.append_markdown(" line\n") == .Some(4) && a.demo.notes.selected() == ""
+    }
+    let many = ""
+    for _ in 0..4097u64 { many.push("a\n") }
+    let d = plasma.TextView.new("",.Markdown)
+    assert d.append_markdown(many) == .Some(0) && d.truncated && d.len() == 4096
+    assert d.append_markdown("extra") is .None
+    d.replace(many,.Markdown)
+    assert d.truncated && d.len() == 256
+}
+
+test "rich wrapped pictures resolve to source bytes and copy their entire fallback in one step" {
+    provide { ui.WindowHost } {
+        let window = ui.Window.headless(.Dark)
+        let a = TextViewApp {}
+        let source = "# É\n  >   **Cover** ![Night sky](asset) ![New](tag)"
+        a.demo.notes.replace(source,.Markdown)
+        let img = plasma.ImageSource { id: ui.ImageId { raw: 4 },width: 80.0,height: 20.0 }
+        assert !a.demo.notes.set_inline(1,0,.Picture(plasma.ImageSource {}),40.0,20.0)
+        assert !a.demo.notes.set_inline(1,1,.Badge(.Info),std.f32.NAN,20.0)
+        assert a.demo.notes.set_inline(1,0,.Picture(img),112.0,26.0)
+        assert a.demo.notes.set_inline(1,1,.Badge(.Success),60.0,26.0)
+        assert a.demo.prepare(mut window,158.0,a.theme.palette())
+        let .Some(hit) = a.demo.notes.inline_hit(1,33.0,32.0) else { assert false; return }
+        assert source[hit.start..hit.end] == "![Night sky](asset)"
+        assert a.demo.notes.text(1)[hit.first..hit.last] == "[Image: Night sky]"
+        assert a.demo.notes.inline_hit(1,10.0,5.0) is .None
+        assert a.demo.notes.inline_hit(1,4.0,61.0) == a.demo.notes.inline_range(1,1)
+        let _ = a.demo.notes.handle(.Select(1,.Press { x: 3.0,y: 34.0,clicks: 2,extend: false }))
+        let _ = a.demo.notes.handle(.Select(1,.Release))
+        assert a.demo.notes.selected() == "[Image: Night sky]"
+        let _ = a.demo.notes.handle(.Select(1,.Press { x: 1.0,y: 32.0,clicks: 1,extend: false }))
+        let _ = a.demo.notes.handle(.Select(1,.Release))
+        let _ = a.demo.notes.handle(.Select(1,.Key { key: .Right,mods: ui.Mods { shift: true } }))
+        assert a.demo.notes.selected() == "[Image: Night sky]"
+        let _ = a.demo.notes.handle(.Select(1,.Press { x: 3.0,y: 5.0,clicks: 2,extend: false }))
+        let _ = a.demo.notes.handle(.Select(1,.Release))
+        assert a.demo.notes.selected() == "Cover"
+        assert a.demo.notes.set_inline(1,0,.Picture(img),44.0,26.0)
+        assert a.demo.prepare(mut window,158.0,a.theme.palette())
+        assert a.demo.notes.selected() == "Cover" && a.demo.notes.inline_hit(1,70.0,5.0) == .Some(hit)
+        assert a.demo.notes.set_inline(1,0,.Text,0.0,0.0)
+        assert a.demo.prepare(mut window,158.0,a.theme.palette())
+        assert a.demo.notes.inline_hit(1,70.0,5.0) is .None
+    }
+}
+
+test "rich same-row drags traverse neighboring cells in either direction and survive a refit" {
+    provide { ui.WindowHost } {
+        let window = ui.Window.headless(.Dark)
+        for reverse in [false,true] {
+            let a = TextViewApp {}
+            a.demo.notes.replace("| Café | é | 👩‍🚀 |\n| A | B | C |",.Markdown)
+            let w = ui.Scene.new<TextViewMsg>(270.0,400.0)
+            assert a.demo.prepare(mut window,270.0,a.theme.palette())
+            text_view_step(mut w,a)
+            let first = w.rect_of(text_view_id(0)) ?? ui.Rect.zero()
+            let cell = ui.key("host").child("text-view").child("notes").child("row").index(0).child("block").index(2).child("select")
+            let .Some(last) = w.rect_of(cell) else { assert false; return }
+            assert last.x > first.x && last.y == first.y
+            let x = if reverse { last.right()-1.0 } else { first.x+0.5 }
+            let to = if reverse { first.x+0.5 } else { last.right()-1.0 }
+            let y = first.y+5.0
+            text_view_input(mut w,mut a,.Move { x,y })
+            text_view_input(mut w,mut a,.Down { x,y })
+            text_view_input(mut w,mut a,.Move { x: to,y })
+            text_view_input(mut w,mut a,.Up { x: to,y })
+            assert a.demo.notes.selected() == "Café\té\t👩‍🚀"
+            assert a.demo.prepare(mut window,420.0,a.theme.palette())
+            assert a.demo.notes.selected() == "Café\té\t👩‍🚀"
+        }
+    }
+}

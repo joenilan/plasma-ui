@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+"""Validate the proposed desktop checks offline, independently of framework parity."""
+from collections import Counter
+from functools import cache
+from pathlib import Path
+import re
+
+ROOT = Path(__file__).resolve().parents[1]
+DOC = ROOT / "docs/desktop-backlog.md"
+MODES = ("Add", "Extend", "Compose", "Host")
+API = re.compile(r"\[`(\w+)`\]\(\.\./plasma/([\w-]+\.blood)\)")
+SOURCE = re.compile(r"\[[^\]]+\]\((https://[^\s)]+)\)")
+ID = re.compile(r"[A-Z]+-\d{2,}")
+
+
+@cache
+def exports(filename):
+    path = ROOT / "plasma" / filename
+    if not path.is_file():
+        return set()
+    return set(re.findall(r"^pub (?:fn|struct|enum) (\w+)(?![.\w])", path.read_text(), re.M))
+
+
+def check_test(key, entry):
+    """Require a discoverable check. Running it still belongs to the native and gallery suites."""
+    match = re.fullmatch(r"\[`([^`]+)`\]\(\.\./(examples/gallery/[\w-]+_tests\.blood|scripts/native/[\w-]+\.py)\)", entry)
+    if not match or not (ROOT / match[2]).is_file():
+        raise ValueError(f"missing test link for {key}")
+    source = (ROOT / match[2]).read_text()
+    name = re.escape(match[1])
+    if match[2].endswith(".blood"):
+        pattern = rf'^test "{name}[^"]*"\s*\{{'
+    else:
+        pattern = rf'\bcapture\("{name}"[,)]'
+    if len(re.findall(pattern, source, re.M)) != 1:
+        raise ValueError(f"missing or ambiguous test for {key}: {match[1]}")
+
+
+def check(text):
+    totals = {}
+    counts = {}
+    ids = set()
+    names = set()
+    sources = set()
+    area = ""
+    desktop = 0
+    for n, line in enumerate(text.splitlines(), 1):
+        if line.startswith("## "):
+            area = line[3:]
+        if not line.startswith("| "):
+            continue
+        fields = [x.strip() for x in line.strip("|").split("|")]
+        if fields[0] in ("ID", "Area", "---"):
+            continue
+        if len(fields) != 6 or not all(fields):
+            raise ValueError(f"line {n} needs six nonempty cells")
+        if area == "Index":
+            label = fields[0]
+            if label == "**Total**":
+                title = "Total"
+            else:
+                title = label.split("]")[0].lstrip("[")
+                anchor = title.lower().replace(",", "").replace(" ", "-")
+                if label != f"[{title}](#{anchor})":
+                    raise ValueError(f"line {n} has an invalid area link")
+            if title in totals:
+                raise ValueError(f"line {n} repeats {title}")
+            totals[title] = list(map(int, fields[1:]))
+            continue
+
+        key, name, mode, api, _, evidence = fields
+        if not ID.fullmatch(key) or key in ids or name.casefold() in names:
+            raise ValueError(f"line {n} needs a distinct ID and interaction")
+        ids.add(key)
+        names.add(name.casefold())
+        if mode not in MODES:
+            raise ValueError(f"line {n} has unknown approach {mode}")
+        counts.setdefault(area, Counter())[mode] += 1
+        for item in api.split(", "):
+            link = API.fullmatch(item)
+            if not link or link[1] not in exports(link[2]):
+                raise ValueError(f"line {n} has an unresolved public API {item}")
+        kind, _, links = evidence.partition(" · ")
+        if kind not in ("Desktop", "Reference") or (kind == "Reference" and not links):
+            raise ValueError(f"line {n} needs desktop evidence or a comparison link")
+        desktop += kind == "Desktop"
+        if links:
+            for item in links.split(", "):
+                source = SOURCE.fullmatch(item)
+                if not source:
+                    raise ValueError(f"line {n} has a malformed comparison link")
+                sources.add(source[1])
+
+    if not ids or totals.keys() != counts.keys() | {"Total"}:
+        raise ValueError("index and sections disagree")
+    counts["Total"] = sum(counts.values(), Counter())
+    for area, group in counts.items():
+        expected = [group[m] for m in MODES] + [sum(group.values())]
+        if totals[area] != expected:
+            raise ValueError(f"{area} index should read {expected}")
+    for key in set(ID.findall(text)) - ids:
+        raise ValueError(f"unknown priority reference {key}")
+    evidence = (ROOT / "docs/desktop-example.md").read_text().split("## Desktop checks with implementation evidence\n")[-1]
+    started = set()
+    for line in evidence.splitlines():
+        if not line.startswith("| ") or line.startswith(("| ID ", "| --- ")):
+            continue
+        key, entry, note, test = (cell.strip() for cell in line.strip("|").split("|"))
+        if key not in ids or key in started or not note:
+            raise ValueError(f"unknown, duplicate or empty implementation entry {key}")
+        link = re.fullmatch(r"\[`([\w.]+)`\]\(\.\./((?:plasma|examples/gallery|linux/desktop)/[\w-]+\.blood)\)", entry)
+        if not link or not (ROOT / link[2]).is_file():
+            raise ValueError(f"invalid implementation link for {key}")
+        symbol = re.escape(link[1])
+        if not re.search(rf"^pub (?:struct|fn|enum) {symbol}\b", (ROOT / link[2]).read_text(), re.M):
+            raise ValueError(f"unknown implementation entry point for {key}")
+        check_test(key, test)
+        started.add(key)
+    if not started:
+        raise ValueError("missing desktop implementation evidence")
+    summary = re.search(r"(\d+) of (\d+) proposals have code", evidence)
+    if not summary or (int(summary[1]), int(summary[2])) != (len(started), len(ids)):
+        raise ValueError(f"update the desktop summary to {len(started)} of {len(ids)}")
+    return (f"{len(ids)} proposals ({desktop} desktop, {len(ids)-desktop} reference only), "
+            f"{len(sources)} distinct comparison links, {len(started)} with implementation evidence")
+
+
+if __name__ == "__main__":
+    try:
+        print(check(DOC.read_text()))
+    except ValueError as error:
+        raise SystemExit(f"{DOC.name}: {error}")

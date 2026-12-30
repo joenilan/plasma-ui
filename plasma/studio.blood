@@ -1,0 +1,142 @@
+namespace plasma
+
+/// Normalized peak envelope from the application, one pair per time bin.
+/// Decoder, streaming and choice of peak pyramid level stay outside the UI.
+@derive(Copy)
+pub struct Peak {
+    low: f32
+    high: f32
+}
+
+priv fn signal(x: f32) -> f32 {
+    if std.f32.is_finite(x) { std.num.clamp<f32>(x,-1.0,1.0) } else { 0.0 }
+}
+
+@derive(Copy)
+pub struct Waveform {
+    width: f32
+    height: f32 = 112.0
+    start: f32 = 0.0
+    end: f32 = 1.0
+    lower: f32 = 0.0
+    upper: f32 = 1.0
+    cursor: f32 = 0.0
+}
+
+pub fn Waveform.render<Msg>(s: Waveform,mut v: ui.View<Msg>,key: str,label: str,p: Palette,
+    bins: u64, peak: |u64| -> Peak) {
+    if !std.f32.is_finite(s.width) || !std.f32.is_finite(s.height) || s.width < 1.0 || s.height < 2.0 { return }
+    let first = ui.clamp01(signal(s.start))
+    let stop = ui.clamp01(signal(s.end))
+    if stop <= first || bins == 0 { return }
+    let bars = std.num.min<u64>(bins,std.num.min<f32>(2048.0,s.width).to_u64())
+    let step = s.width/bars.to_f32()
+    let center = s.height*0.5
+    v.canvas_static(key,ui.Size { w: s.width,h: s.height }) { mut c =>
+        let base = ui.canvas.StrokeStyle { width: 1.0,ink: ink(p.outline) }
+        c.line(ui.canvas.Pt.new(0.0,center),ui.canvas.Pt.new(s.width,center),base)
+        for i in 0..bars {
+            let t = first+(i.to_f32()+0.5)/bars.to_f32()*(stop-first)
+            let sample = peak(std.num.min<u64>(bins-1,(t.to_f64()*bins.to_f64()).to_u64()))
+            let x = (i.to_f32()+0.5)*step
+            let color = if t >= s.lower && t <= s.upper { p.accent } else { p.muted }
+            c.line(ui.canvas.Pt.new(x,center-signal(sample.high)*(center-1.0)),
+                ui.canvas.Pt.new(x,center-signal(sample.low)*(center-1.0)),
+                ui.canvas.StrokeStyle { width: std.num.max<f32>(1.0,step*0.7),ink: ink(color) })
+        }
+        if s.cursor >= first && s.cursor <= stop {
+            let x = (s.cursor-first)*s.width/(stop-first)
+            c.line(ui.canvas.Pt.new(x,0.0),ui.canvas.Pt.new(x,s.height),ui.canvas.StrokeStyle { width: 2.0,ink: ink(p.text) })
+        }
+    }
+    v.describe_image(label)
+}
+
+/// A fixed-size, oldest-first trace. Ingest only the most recent screenful.
+/// A hidden or paused scope has no redraw request and retains the last trace.
+pub struct Scope {
+    priv samples: [f32;256] = [0.0;256]
+    priv cursor: u64 = 0
+    priv count: u64 = 0
+}
+
+@derive(Copy)
+pub enum ScopeMode { Live, Hidden, Paused }
+
+pub fn Scope.new() -> Scope { Scope {} }
+
+pub fn Scope.push(mut s: Scope, batch: [f32], mode: ScopeMode) -> bool {
+    if !(mode is .Live) || batch.len == 0 { return false }
+    for i in batch.len.saturating_sub(256)..batch.len {
+        s.samples[s.cursor] = signal(batch[i])
+        s.cursor = (s.cursor+1)%256
+        if s.count < 256 { s.count += 1 }
+    }
+    true
+}
+
+pub fn Scope.len(s: Scope) -> u64 { s.count }
+
+pub fn Scope.sample(s: Scope,i: u64) -> Option<f32> {
+    if i >= s.count { .None } else { .Some(s.samples[(s.cursor+256-s.count+i)%256]) }
+}
+
+pub fn Scope.render<Msg>(s: Scope,mut v: ui.View<Msg>,key: str,label: str,p: Palette,size: ui.Size) {
+    if size.w <= 0.0 || size.h <= 2.0 || s.count == 0 { return }
+    let h = size.h*0.5
+    let last = s.samples[(s.cursor+255)%256]
+    let n = s.count
+    v.canvas_static(key,size) { mut c =>
+        let pen = ui.canvas.StrokeStyle { width: 1.5,ink: ink(p.accent) }
+        let prev = ui.canvas.Pt.new(0.0,h)
+        for i in 0..n {
+            let x = size.w*i.to_f32()/std.num.max<u64>(1,n-1).to_f32()
+            let point = ui.canvas.Pt.new(x,h-(h-1.0)*(s.sample(i) ?? 0.0))
+            if i > 0 { c.line(prev,point,pen) }
+            prev = point
+        }
+    }
+    let percent = (last*100.0).to_i64()
+    v.describe_image("${label} · ${percent}%")
+    v.describe(0u8,"${n} samples")
+}
+
+/// Same accessible action ID and adjustment semantics as slider. Drag up
+/// the face, use arrows or Page Up/Down, or press Backspace to reset.
+pub fn knob<Msg>(mut v: ui.View<Msg>, key: str, label: str, value: f32, formatted: str,
+    reset: f32, spec: SliderSpec, p: Palette, change: |f32| -> Msg) {
+    let s = SliderSpec { vertical: true,..spec.safe() }
+    let current = bounded(value,s)
+    let ratio = if s.max == s.min { 0.0f32 } else {
+        ((current.to_f64()-s.min.to_f64())/(s.max.to_f64()-s.min.to_f64())).to_f32()
+    }
+    let d = std.num.max<f32>(40.0,s.length)
+    let mid = d*0.5
+    let action = slider_action(mut v,s,p)
+    v.stack(key,ui.Box { w: .Fixed(d),h: .Fixed(d) }) { mut v =>
+        v.button_box("action",label,.Fill,.Fill,action,change(advance(current,1,s)))
+        v.describe(if s.disabled { ui.DISABLED } else { 0u8 },formatted)
+        v.describe_range(current,s.min,s.max,!s.disabled,true)
+        slider_step(mut v,s)
+        if !s.disabled {
+            v.on_key(.Backspace,ui.Mods {},change(bounded(reset,s)))
+            v.on_drag(|ev: ui.DragEvent| -> Option<Msg> {
+                if ev.kind is .Cancel { return .None }
+                let next = pointer_value(ev,s,true)
+                if next == current { .None } else { .Some(change(next)) }
+            })
+            v.on_input(|move ev| adjust(move ev,s,current,false,change))
+        }
+        v.canvas_static("dial",ui.Size { w: d,h: d }) { mut c =>
+            let start = 2.3561945f32
+            let end = start+4.712389*ratio
+            let center = ui.canvas.Pt.new(mid,mid)
+            let fg = if s.disabled { p.outline } else { p.accent }
+            let pen = ui.canvas.StrokeStyle { width: 4.0,ink: ink(fg),caps: ui.CAP_ROUND }
+            c.arc(center,mid-7.0,start,start+4.712389,ui.canvas.StrokeStyle { width: 4.0,ink: ink(p.track),caps: ui.CAP_ROUND })
+            if ratio > 0.0 { c.arc(center,mid-7.0,start,end,pen) }
+            c.line(center,ui.canvas.Pt.new(mid+(mid-14.0)*std.f32.cos(end),mid+(mid-14.0)*std.f32.sin(end)),pen)
+        }
+        v.decorative()
+    }
+}

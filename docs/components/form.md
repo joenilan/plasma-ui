@@ -1,5 +1,7 @@
 # Form
 
+See [Workspace setup](../desktop-example.md#workspace-setup) for a conditional step, draft retention and first-error focus.
+
 Combine editable fields and an action row when the person needs to review a draft before saving.
 
 ## In a view

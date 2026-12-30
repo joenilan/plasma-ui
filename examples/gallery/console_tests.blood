@@ -1,0 +1,79 @@
+namespace gallery.tests
+
+test "panes terminal covers wide cells backwards selection and provisional input" {
+    let c = gallery.PaneConsole {}
+    let cmds = ui.Cmds.new<gallery.PaneStudioEvent>()
+    c.update(.Show,mut cmds)
+    assert c.grid.top == 3
+    c.grid.handle(.Point(8,6,false,false))
+    c.grid.handle(.Point(8,5,true,true))
+    c.grid.handle(.Release)
+    assert c.grid.selected_text() == "🎧"
+    c.grid.handle(.Point(8,4,false,false))
+    c.grid.handle(.Key(.Right,ui.Mods { shift: true }))
+    assert c.grid.selected_text() == "🎧"
+    assert c.grid.input(.Preedit { text: "に" }) is .None && c.grid.composition() == "に"
+    assert c.grid.input(.Commit { text: "日本",composed: true }) is .Some(s) && s == "日本"
+    assert c.grid.composition() == ""
+    c.grid.handle(.Key(.PageUp,ui.Mods {}))
+    assert c.grid.top == 1
+    c.grid.handle(.Scroll(false))
+    assert c.grid.top == 0
+    let line = plasma.TerminalLine {}
+    assert !line.append(plasma.TerminalCell { text: "ab" })
+    assert !line.append(plasma.TerminalCell { text: "a",columns: 3 })
+}
+
+test "panes searchable output retains paused position during eviction" {
+    let c = gallery.PaneConsole {}
+    let cmds = ui.Cmds.new<gallery.PaneStudioEvent>()
+    c.update(.Show,mut cmds)
+    c.update(.Errors,mut cmds)
+    c.update(.Query("input"),mut cmds)
+    assert c.filtered.len() == 1
+    c.update(.Pause,mut cmds)
+    c.update(.More,mut cmds)
+    assert c.retention == "Discarded 1 · Matching 2"
+    assert c.filtered.line(c.filtered.selected) == "Error · Input muted"
+    c.update(.More,mut cmds)
+    assert c.filtered.line(c.filtered.selected) == "Error · Input lost" && c.paused
+    c.update(.Pause,mut cmds)
+    assert c.filtered.following
+}
+
+test "panes caption ids replace interim words but preserve completed segments" {
+    let c = gallery.PaneConsole {}
+    let cmds = ui.Cmds.new<gallery.PaneStudioEvent>()
+    c.update(.Caption,mut cmds)
+    c.update(.Caption,mut cmds)
+    assert !c.speak && c.captions.len() == 1 && c.captions[0].text == "Room tone"
+    c.update(.Caption,mut cmds)
+    assert c.speak && c.captions[0].done
+    assert !c.caption(gallery.Caption { id: 1,text: "late",done: false })
+    c.update(.Caption,mut cmds)
+    c.update(.Size,mut cmds)
+    assert c.captions.len() == 2 && c.captions[0].text == "Room tone recorded" && c.large
+}
+
+test "panes preview hands focus to the dialog and restores its trigger" {
+    let a = gallery.PaneWorkspace {}
+    let cmds = ui.Cmds.new<gallery.PaneStudioEvent>()
+    let w = ui.Scene.new<gallery.PaneStudioEvent>(540.0,400.0)
+    defer w.close()
+    a.script.visible = true
+    a.console.update(.Show,mut cmds)
+    a.console.update(.Mode(3),mut cmds)
+    assert a.console.preview.refresh(0,false)
+    assert !a.console.preview.ready
+    assert a.console.preview.refresh(8,true)
+    render_pane(a,mut w)
+    let root = gallery.preview_root()
+    assert w.rect_of(root.child("socket")) is .Some
+    let trigger = root.child("actions").child("dialog")
+    panes_key(mut a,mut w,.Focus(trigger))
+    panes_key(mut a,mut w,.Key { key: .Enter,mods: ui.Mods {} })
+    assert a.console.preview.dialog && w.rect_of(root.child("socket")) is .None
+    assert w.focused() == root.child("details").child("done")
+    panes_key(mut a,mut w,.Key { key: .Escape,mods: ui.Mods {} })
+    assert !a.console.preview.dialog && w.focused() == trigger
+}

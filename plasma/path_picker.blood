@@ -1,0 +1,136 @@
+namespace plasma
+
+/// Keys are unique across a catalog. Labels only need to identify siblings.
+pub struct PathItem {
+    key: str
+    label: str
+    branch: bool = false
+    disabled: bool = false
+}
+
+@derive(Eq)
+pub struct PathRequest { key: str, attempt: u64 }
+
+/// A single-selection tree with one outstanding load per picker. The application
+/// owns I/O. Poll request() again after each input or completion to drain work.
+pub struct PathPicker {
+    priv tree: Tree
+    priv selected: str = ""
+    priv path: str = ""
+    priv pending: Option<PathRequest> = .None
+    priv serial: u64 = 0
+}
+
+fn PathPicker.append(mut p: PathPicker,parent: str,items: [PathItem]) -> bool {
+    let seen = Map.new<str,u64>()
+    for n in p.tree.nodes { seen.insert(n.key.clone(),1) }
+    for item in items {
+        if item.key.trim().len == 0 || item.label.trim().len == 0 || seen.contains_str(item.key) { return false }
+        seen.insert(item.key.clone(),1)
+    }
+    for item in items {
+        p.tree.nodes.push(TreeNode { key: item.key.clone(),label: item.label.clone(),parent: parent.clone(),
+            has_children: item.branch,disabled: item.disabled,icon: if item.branch { .Folder } else { .File },
+            load: if item.branch { .Loading } else { .Ready } })
+    }
+    true
+}
+
+pub fn PathPicker.empty() -> PathPicker { PathPicker { tree: Tree.new() } }
+
+pub fn PathPicker.new(roots: [PathItem]) -> Option<PathPicker> {
+    let p = PathPicker.empty()
+    if !p.append("",roots) { return .None }
+    p.tree.flatten()
+    .Some(move p)
+}
+
+pub fn PathPicker.key(p: PathPicker) -> view str from { p } { p.selected }
+pub fn PathPicker.path(p: PathPicker) -> view str from { p } { p.path }
+pub fn PathPicker.focus_key(p: PathPicker) -> str { p.tree.focus_key() }
+
+pub fn PathPicker.request(mut p: PathPicker) -> Option<PathRequest> {
+    if p.pending is .Some { return .None }
+    for row in p.tree.rows {
+        if row.status is .Loading {
+            p.serial += 1
+            let req = PathRequest { key: p.tree.nodes[row.node].key.clone(),attempt: p.serial }
+            p.pending = .Some(req.clone())
+            return .Some(move req)
+        }
+    }
+    .None
+}
+
+/// An invalid response leaves the request outstanding. The host can correct
+/// the batch or fail it. Closed branches stay closed when late data arrives.
+pub fn PathPicker.complete(mut p: PathPicker,req: PathRequest,items: [PathItem]) -> bool {
+    if !(p.pending is .Some(expected) && expected == req) { return false }
+    let index = for i in 0..p.tree.nodes.len() { if p.tree.nodes[i].key == req.key { break i } } else { return false }
+    if !p.append(req.key,items) { return false }
+    p.tree.nodes[index].load = .Ready
+    if items.len == 0 { p.tree.nodes[index].trailing = "Empty" }
+    p.pending = .None
+    p.tree.flatten()
+    true
+}
+
+pub fn PathPicker.fail(mut p: PathPicker,req: PathRequest) -> bool {
+    if !(p.pending is .Some(expected) && expected == req) { return false }
+    for i in 0..p.tree.nodes.len() {
+        if p.tree.nodes[i].key == req.key {
+            p.tree.nodes[i].load = .Failed
+            p.pending = .None
+            p.tree.flatten()
+            return true
+        }
+    }
+    false
+}
+
+fn PathPicker.choose(mut p: PathPicker,index: u64) {
+    p.selected = p.tree.nodes[index].key.clone()
+    p.path = p.tree.nodes[index].label.clone()
+    let parent = p.tree.nodes[index].parent.clone()
+    while parent.len > 0 {
+        let at = for i in 0..p.tree.nodes.len() { if p.tree.nodes[i].key == parent { break i } } else { break }
+        p.path = "${p.tree.nodes[at].label} / ${p.path}"
+        parent = p.tree.nodes[at].parent.clone()
+    }
+}
+
+/// Click, Enter or Space opens a folder or accepts a leaf. Navigation alone
+/// never replaces the selection. Retry dispatches a fresh request ticket.
+pub fn PathPicker.handle(mut p: PathPicker,e: TreeEvent) -> bool {
+    if e is .Press(hit,_) {
+        if hit.row >= p.tree.rows.len() || p.tree.rows[hit.row].status is .Loading ||
+            p.tree.nodes[p.tree.rows[hit.row].node].disabled { return false }
+        p.tree.cursor = hit.row
+    }
+    if e is .Press(_,_) | .Key(.Enter,_,_) | .Key(.Space,_,_) {
+        let row = p.tree.cursor
+        if row >= p.tree.rows.len() { return false }
+        let at = p.tree.rows[row].node
+        if p.tree.nodes[at].disabled || p.tree.rows[row].status is .Loading { return false }
+        if p.tree.rows[row].status is .Failed {
+            p.tree.nodes[at].load = .Loading
+            p.tree.flatten()
+        } else if p.tree.nodes[at].has_children {
+            p.tree.nodes[at].open = !p.tree.nodes[at].open
+            p.tree.flatten()
+        } else {
+            p.choose(at)
+            for i in 0..p.tree.nodes.len() { p.tree.nodes[i].selected = i == at }
+            return true
+        }
+    } else { let _ = p.tree.handle(e) }
+    false
+}
+
+pub fn PathPicker.render<Msg>(p: PathPicker,mut v: ui.View<Msg>,key: str,colors: Palette,send: |move TreeEvent| -> Msg) {
+    let root = v.open_col(key,ui.Box { w: .Fill,gap: 10.0 })
+    p.tree.render(mut v,"tree",colors,send)
+    typography(mut v,"path",if p.selected.len > 0 { p.path } else { "Choose a location" },.Body,colors)
+    v.describe_live_polite()
+    v.end(move root)
+}

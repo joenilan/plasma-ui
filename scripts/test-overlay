@@ -38,6 +38,8 @@ fi
 # The working-tree package may name dependencies the consumer lock lacks.
 blood pkg lock
 blood --frozen pkg fetch --offline
+# Type-check even the controls the offline demo does not instantiate.
+blood --frozen check build/plasma
 revision=$(blood --frozen --json pkg info ui | jq -er --arg tag "v$version" '
     if .source.tag == $tag then .source.commit else error("Expected ui at " + $tag) end')
 for name in abi color gpu motion ui ui.authority ui.doc ui.handoff ui.render_plan ui.tokens; do

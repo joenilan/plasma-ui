@@ -1,0 +1,318 @@
+namespace gallery
+
+// Sorted message IDs stand in for a local archive. Rebuild the window on
+// paging or deletion only. The renderer and thumbnail updates never scan it.
+pub struct DeskArchive {
+    keys: Vec<u64> = []
+    removed: Set<u64> = Set.new<u64>()
+}
+
+fn DeskArchive.load(mut data: DeskArchive, first: u64) {
+    let keys = Vec.with_capacity<u64>(10000)
+    for k in first..first+10000 {
+        if !data.removed.contains(k) { keys.push(k) }
+    }
+    data.keys = move keys
+}
+
+fn DeskArchive.index(data: DeskArchive, key: u64) -> u64 {
+    let lo = 0u64
+    let hi = data.keys.len()
+    while lo < hi {
+        let mid = lo+(hi-lo)/2
+        if data.keys[mid] < key { lo = mid+1 } else { hi = mid }
+    }
+    if lo < data.keys.len() && data.keys[lo] == key { lo } else { data.keys.len() }
+}
+
+fn DeskArchive.item(data: DeskArchive, i: u64) -> plasma.VirtualItem {
+    plasma.VirtualItem { key: data.keys[i] }
+}
+
+pub fn history_root() -> ui.Id { ui.key("desktop").child("main").child("pane").child("results").child("events") }
+
+fn DeskDemo.history_height(a: DeskDemo,key: u64) -> f32 {
+    let pin = if a.picked == .Some(key) { 36.0f32 } else { 0.0f32 }
+    let image = if a.preview != .Some(key) { 0.0f32 } else if a.loading { 36.0f32 } else { 120.0f32 }
+    48.0+pin+image
+}
+
+fn DeskDemo.resize_message(mut a: DeskDemo,key: u64) {
+    let i = a.data.index(key)
+    let h = a.history_height(key)
+    let _ = a.geometry.measure(i,h)
+}
+
+fn DeskDemo.refresh_history(mut a: DeskDemo) {
+    let sizes = Vec.with_capacity<f32>(a.data.keys.len())
+    for i in 0..a.data.keys.len() { sizes.push(a.history_height(a.data.keys[i])) }
+    a.geometry = plasma.VirtualRows.variable(sizes.view_of(),48.0)
+}
+
+fn DeskArchive.scroll(data: DeskArchive, mut view: plasma.VirtualList, rows: plasma.VirtualRows, h: f32, offset: f64) {
+    view.scroll(rows,h,offset,|i| data.item(i))
+}
+
+fn DeskArchive.sync(data: DeskArchive, mut view: plasma.VirtualList, rows: plasma.VirtualRows, h: f32) {
+    view.sync(rows,h,|i| data.item(i),|k| data.index(k))
+}
+
+fn DeskArchive.recover(data: DeskArchive, mut view: plasma.VirtualList, rows: plasma.VirtualRows, h: f32,
+    key: u64, pos: u64) -> Option<u64> {
+    view.recover_action(rows,h,key,pos,|i| data.item(i),|k| data.index(k))
+}
+
+fn DeskDemo.archive(mut a: DeskDemo, event: DeskEvent) {
+    let h = a.height-120.0
+    let offset = a.history.offset
+    let change = if event is .History(dy) { dy.to_f64() } else { 0.0f64 }
+    a.data.scroll(mut a.history,a.geometry,h,offset+change)
+    if event is .History(_) { return }
+    let rebuild = false
+    let removed: Option<u64> = .None
+    if event is .ShiftArchive(earlier) {
+        if earlier && a.origin <= 20 { return }
+        a.origin = if earlier { a.origin-20 } else { a.origin+20 }
+        rebuild = true
+    }
+    if event is .Erase(key) {
+        let pos = a.data.index(key)
+        if pos == a.data.keys.len() { return }
+        removed = .Some(pos)
+        let _ = a.data.removed.insert(key)
+        rebuild = true
+    }
+    if event is .Toggle(key) {
+        if a.data.index(key) == a.data.keys.len() { return }
+        let old = a.picked
+        a.picked = if old == .Some(key) { .None } else { .Some(key) }
+        if old is .Some(k) { a.resize_message(k) }
+        a.resize_message(key)
+    }
+    if event is .Preview(key) {
+        if a.data.index(key) == a.data.keys.len() { return }
+        let old = a.preview
+        a.preview = if old == .Some(key) { .None } else { .Some(key) }
+        a.loading = a.preview is .Some
+        a.due = 0
+        if old is .Some(k) { a.resize_message(k) }
+        a.resize_message(key)
+    }
+    if event is .Loaded(key) {
+        if a.preview != .Some(key) || !a.loading { return }
+        a.loading = false
+        a.resize_message(key)
+    }
+    if rebuild {
+        a.data.load(a.origin)
+        let n = a.data.keys.len()
+        if a.picked is .Some(k) && a.data.index(k) == n { a.picked = .None }
+        if a.preview is .Some(k) && a.data.index(k) == n {
+            a.preview = .None
+            a.loading = false
+        }
+        a.refresh_history()
+        if a.find.query.len() > 0 { a.find.collect(a.data) }
+    }
+    a.data.sync(mut a.history,a.geometry,h)
+    if event is .Erase(key) && removed is .Some(pos) {
+        a.remembered = plasma.ActionFocus {}
+        let next = a.data.recover(mut a.history,a.geometry,h,key,pos)
+        a.return_to = if next is .Some(k) { history_root().index(k).child("line").child("pin") }
+            else { ui.key("desktop").child("main").child("pane").child("pages").child("back") }
+    }
+}
+
+pub fn DeskDemo.settle_history(mut a: DeskDemo, mut scene: ui.Scene<DeskEvent>) -> bool {
+    if !a.return_to.is_none() {
+        let id = a.return_to
+        a.return_to = ui.Id.none()
+        if scene.eph.focus_to(id) { scene.invalidate(); return true }
+    }
+    a.remembered.settle(mut scene,history_root())
+}
+
+// Simulate a delayed result on the UI thread, with no clock or upload in draw.
+// The host sleeps to the deadline and does not poll while history is hidden.
+pub fn DeskDemo.media_wait(mut a: DeskDemo, mut window: ui.Window, now: u64) -> u64 needs { ui.WindowHost } {
+    if a.selected != 1 {
+        let delay = a.shelf.wait(mut window,now)
+        return std.num.min<u64>(delay,a.threads[a.selected].tick_files(now))
+    }
+    if !a.loading { return 2000 }
+    if a.due == 0 { a.due = now+900000000 }
+    if now < a.due { return (a.due-now+999999)/1000000 }
+    if a.preview is .Some(k) {
+        let _ = a.artwork.prepare(mut window)
+        a.archive(.Loaded(k))
+    }
+    0
+}
+
+// A repeating studio conversation with stable IDs, independent of paging.
+const HISTORY_LINES: [str;16] = [
+    "Here’s the cover for Afterglow.", "I like the reflection on the water.",
+    "Can we use it for the episode too?", "Yes, I’ll save a wide version.",
+    "The first mix is ready.", "I’ll check it on headphones.",
+    "The intro is a little loud.", "I’ll bring it down two steps.",
+    "New artwork is ready for review.", "That works at thumbnail size.",
+    "How does the mix sound now?", "Much clearer. I can hear both voices.",
+    "I’ve marked the start of each chapter.", "Can you check the last transition?",
+    "It sounds good here.", "Great, I’ll export the final cut."
+]
+
+fn desk_history(a: DeskDemo, mut v: ui.View<DeskEvent>, p: plasma.Palette) {
+    let count = a.data.keys.len()
+    a.find.header(mut v,count,p,a.saved_search)
+    let results = v.open_row("results",ui.Box { w: .Fill,h: .Fixed(v.height()-120.0) })
+    a.history.actions(mut v,"events","History",a.geometry,plasma.VirtualSpec { viewport: v.height()-120.0 },
+        |dy| .History(dy),|i| a.data.item(i),{ mut v,i =>
+        let key = a.data.keys[i]
+        let position = i+1
+        let pinned = a.picked == .Some(key)
+        let open = a.preview == .Some(key)
+        let row = v.open_row("line",ui.Box { h: .Fixed(48.0),w: .Fill,pad: ui.Insets.xy(14.0,0.0),align: .Center,gap: 8.0 })
+        let line = (key+7)%16
+        let speaker = [0u64,1,2,0,2,1,1,2,0,1,2,1,2,2,0,2][line]
+        plasma.MessageLine { author: ["Mira","Jules","Sam"][speaker].clone(),mark: ["M","J","S"][speaker].clone(),
+            tint: .Some([p.accent,p.success,p.muted][speaker]),detail: "#${key}",
+            body: HISTORY_LINES[line].clone() }.render(mut v,"event",p)
+        if key%8 == 1 {
+            desk_chip(mut v,"preview",if open { "Hide artwork" } else { "View artwork" },p,.Preview(key),open)
+            v.describe_label(if open { "Hide artwork ${key}" } else { "View artwork ${key}" })
+        }
+        desk_chip(mut v,"erase","Remove",p,.Erase(key))
+        v.describe_label("Remove message ${key}")
+        desk_chip(mut v,"pin",if pinned { "Pinned" } else { "Pin" },p,.Toggle(key),pinned)
+        plasma.node_label(mut v,if pinned { "Unpin ${key}" } else { "Pin ${key}" },", ${position} of ${count}")
+        v.end(move row)
+        if pinned {
+            let detail = v.open_row("detail",ui.Box { h: .Fixed(36.0),w: .Fill,pad: ui.Insets.xy(54.0,0.0) })
+            plasma.status_dot(mut v,"saved","Pinned to this thread",p.success,p)
+            v.end(move detail)
+        }
+        if open {
+            let media = v.open_row("attachment",ui.Box { h: .Fixed(if a.loading { 36.0 } else { 120.0 }),w: .Fill,
+                gap: 12.0,pad: ui.Insets.xy(54.0,0.0) })
+            if a.loading { plasma.status_dot(mut v,"progress","Loading artwork…",p.muted,p) }
+            else {
+                plasma.Image { source: a.artwork.cover,width: 240.0,height: 108.0 }.render(mut v,"cover","Sunset over a mountain lake",p)
+                let caption = v.open_col("caption",ui.Box { gap: 4.0,pad: ui.Insets.xy(0.0,8.0) })
+                workbench_label(mut v,"title","Afterglow",p.text,14.0,true)
+                workbench_label(mut v,"type","Cover artwork",p.muted,12.0)
+                v.end(move caption)
+            }
+            v.end(move media)
+        }
+    })
+    let map_height = v.height()-120.0
+    a.find.map.render(mut v,"matches",map_height,p,|k| .Marker(k))
+    v.end(move results)
+    v.rect("separator",ui.Box { w: .Fill,h: .Fixed(1.0),style: v.style(ui.Style { bg: .Some(plasma.ink(p.border)) }) })
+    let footer = v.open_row("pages",ui.Box { w: .Fill,h: .Fixed(36.0),align: .Center,gap: 8.0,pad: ui.Insets.xy(6.0,0.0) })
+    desk_chip(mut v,"back","Conversation",p,.Pick(0))
+    plasma.Chip { label: "Load earlier",disabled: a.origin <= 20 }.render(mut v,"earlier",p,.ShiftArchive(true))
+    desk_chip(mut v,"append","Load newer",p,.ShiftArchive(false))
+    if count > 0 { workbench_label(mut v,"start","From ${a.data.keys[0]}",p.muted,12.0) }
+    v.end(move footer)
+}
+
+pub struct SavedSearch {
+    query: str
+    key: u64
+}
+
+fn search_field() -> ui.Id { ui.key("desktop").child("main").child("pane").child("items").child("search") }
+
+pub struct HistorySearch {
+    query: str = ""
+    map: plasma.DocumentMap = plasma.DocumentMap.new()
+    saved: Option<plasma.ReadingPosition> = .None
+    original: Option<u64> = .None
+    opened: Option<u64> = .None
+    artwork: bool = false
+}
+
+fn HistorySearch.collect(mut find: HistorySearch,data: DeskArchive) {
+    let q = std.text.lower(find.query)
+    let lines = [false;16]
+    for i in 0..16u64 { lines[i] = std.text.contains(std.text.lower(HISTORY_LINES[i]),q) }
+    let artwork = std.text.contains("afterglow cover artwork",q)
+    find.artwork = artwork
+    find.map.collect(data.keys.len(),{ i =>
+        let key = data.keys[i]
+        if lines[(key+7)%16] || (artwork && key%8 == 1) { .Some(key) } else { .None }
+    })
+}
+
+fn DeskArchive.restore(data: DeskArchive,mut view: plasma.VirtualList,saved: plasma.ReadingPosition,rows: plasma.VirtualRows,h: f32) {
+    view.restore_position(saved,rows,h,|i| data.item(i),|k| data.index(k))
+}
+
+fn DeskArchive.reveal(data: DeskArchive,mut view: plasma.VirtualList,key: u64,rows: plasma.VirtualRows,h: f32) {
+    view.reveal(rows,h,key,|i| data.item(i),|k| data.index(k))
+}
+
+fn DeskDemo.find_history(mut a: DeskDemo,move text: str) {
+    if text.len() == 0 {
+        if a.find.opened is .Some(k) && a.preview == .Some(k) {
+            a.archive(.Preview(k))
+            if a.find.original is .Some(key) { a.archive(.Preview(key)) }
+        }
+        if a.find.saved is .Some(saved) { a.data.restore(mut a.history,saved,a.geometry,a.height-120.0) }
+        a.find = HistorySearch {}
+        return
+    }
+    if a.find.saved is .None {
+        a.archive(.History(0.0))
+        a.find.saved = .Some(a.history.bookmark())
+        a.find.original = a.preview
+    }
+    a.find.query = move text
+    a.find.collect(a.data)
+}
+
+fn DeskDemo.reveal_match(mut a: DeskDemo) {
+    let .Some(hit) = a.find.map.current() else { return }
+    if a.data.index(hit.key) != hit.row { return }
+    if a.find.artwork && hit.key%8 == 1 && a.preview != .Some(hit.key) {
+        a.archive(.Preview(hit.key))
+        a.find.opened = .Some(hit.key)
+    }
+    a.data.reveal(mut a.history,hit.key,a.geometry,a.height-120.0)
+}
+
+fn HistorySearch.header(find: HistorySearch,mut v: ui.View<DeskEvent>,count: u64,p: plasma.Palette,saved: Option<SavedSearch>) {
+    let row = v.open_row("items",ui.Box { w: .Fill,h: .Fixed(29.0),align: .Center,gap: 5.0,pad: ui.Insets.xy(8.0,0.0) })
+    let active = find.query.len() > 0
+    if !active {
+        workbench_label(mut v,"count",if count == 10000 { "10,000 MESSAGES" } else { "${count} MESSAGES" },p.muted,11.0,true)
+        v.spacer("fill",.Fill,.Fixed(1.0))
+        if saved is .Some(last) {
+            desk_chip(mut v,"recall","Restore search",p,.RecallSearch)
+            v.describe_label(last.query)
+        }
+    }
+    let style = plasma.field_style(mut v,p)
+    v.field("search","Find messages",find.query,ui.FieldSpec { w: .Fixed(156.0),h: .Fixed(25.0),style },{ move t => .Find(move t) })
+    if active {
+        let total = find.map.len()
+        let current = find.map.position()
+        workbench_label(mut v,"number","${current} of ${total}",p.muted,12.0)
+        let body = plasma.type_style(mut v,12.0,ui.FACE_REGULAR,p.text)
+        if find.map.current() is .Some(hit) {
+            let title = if find.artwork && hit.key%8 == 1 { "Afterglow · Cover artwork" } else { HISTORY_LINES[(hit.key+7)%16] }
+            workbench_label(mut v,"identity","#${hit.key}",p.muted,12.0)
+            v.text_box("preview",title,.Fill,.Fixed(17.0),body)
+        } else { v.text_box("preview","No matches",.Fill,.Fixed(17.0),body) }
+        plasma.Chip { label: "↑",disabled: total == 0 }.render(mut v,"prev",p,.Match(false))
+        v.describe_label("Previous match")
+        plasma.Chip { label: "↓",disabled: total == 0 }.render(mut v,"next",p,.Match(true))
+        v.describe_label("Next match")
+        plasma.Chip { label: "Jump",disabled: total == 0,filled: true }.render(mut v,"go",p,.Reveal)
+        let stored = saved is .Some(last) && last.query == find.query && find.map.current() is .Some(hit) && last.key == hit.key
+        plasma.Chip { label: if stored { "Saved" } else { "Save" },disabled: total == 0 || stored }.render(mut v,"save",p,.SaveSearch)
+        desk_chip(mut v,"clear","Clear",p,.Find(""))
+    }
+    v.end(move row)
+}

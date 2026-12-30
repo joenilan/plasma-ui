@@ -1,0 +1,73 @@
+namespace plasma
+
+@derive(Copy)
+pub struct NumberChange { before: i64, after: i64 }
+
+@derive(Copy)
+pub enum ScrubEvent { Start(f32), Move(f32,bool), Finish(f32,bool), Cancel, Step(bool), Edit }
+
+/// A transient drag preview in NumberSpec ticks. Only Finish or a keyboard
+/// step produces a change. Record that change once in the caller's History.
+@derive(Copy)
+pub struct NumberScrub {
+    priv dragging: bool = false
+    priv last: f32 = 0.0
+    priv ticks: f64 = 0.0
+    priv initial: i64 = 0
+}
+
+pub fn NumberScrub.new() -> NumberScrub { NumberScrub {} }
+pub fn NumberScrub.active(s: NumberScrub) -> bool { s.dragging }
+pub fn NumberScrub.cancel(mut s: NumberScrub) { s.dragging = false }
+pub fn NumberScrub.value(s: NumberScrub,committed: i64) -> i64 {
+    if !s.dragging || s.initial != committed { return committed }
+    if s.ticks < 0.0 { (s.ticks-0.5).to_i64() } else { (s.ticks+0.5).to_i64() }
+}
+
+pub fn NumberScrub.handle(mut s: NumberScrub,event: ScrubEvent,current: i64,spec: NumberSpec) -> Option<NumberChange> {
+    if !spec.valid() || spec.disabled || current < spec.minimum || current > spec.maximum ||
+        (s.dragging && s.initial != current) { s.cancel(); return .None }
+    let next = current
+    match event {
+        .Start(x) => if !s.dragging && std.f32.is_finite(x) {
+            s.dragging = true
+            s.initial = current
+            s.last = x
+            s.ticks = current.to_f64()
+        }
+        .Cancel | .Edit => s.cancel()
+        .Step(up) => if !s.dragging {
+            next = std.num.clamp<i64>(if up { current+spec.step } else { current-spec.step },spec.minimum,spec.maximum)
+        }
+        .Move(x,fine) | .Finish(x,fine) => if s.dragging {
+            if !std.f32.is_finite(x) { s.cancel(); return .None }
+            let delta = (x.to_f64()-s.last.to_f64())*spec.step.to_f64()/(if fine { 40.0 } else { 4.0 })
+            s.ticks = std.num.clamp<f64>(s.ticks+delta,spec.minimum.to_f64(),spec.maximum.to_f64())
+            s.last = x
+            if event is .Finish(_,_) { next = s.value(current); s.cancel() }
+        }
+    }
+    if current == next { .None } else { .Some(NumberChange { before: current,after: next }) }
+}
+
+/// Pair with an exact-value field. Route Edit to focus that field.
+pub fn NumberScrub.render<Msg>(s: NumberScrub,mut v: ui.View<Msg>,control: str,label: str,spec: NumberSpec,
+    p: Palette,send: |ScrubEvent| -> Msg) {
+    let rtl = v.rtl()
+    Chip { label: label.clone(),filled: true,disabled: spec.disabled,selected: s.dragging,height: p.metrics().control }.render(mut v,control,p,send(.Edit))
+    if spec.disabled { return }
+    v.describe(0u8,"Drag to adjust, Shift for fine steps, Enter to type")
+    v.on_input(|move e| {
+        let x = if rtl { -(e.x+e.rect.x) } else { e.x+e.rect.x }
+        match e.kind {
+            .Down { button: .Left,clicks } => if clicks == 2 { .Send(send(.Edit)) } else { .Send(send(.Start(x))) }
+            .Move => if s.dragging { .Send(send(.Move(x,e.mods.shift))) } else { .Pass }
+            .Up { button: .Left } => .Send(send(.Finish(x,e.mods.shift)))
+            .Cancel | .Blur | .Key { key: .Escape,.. } => if s.dragging { .Send(send(.Cancel)) } else { .Pass }
+            .Key { key,.. } => if key is .Left | .Right | .Up | .Down {
+                .Send(send(.Step(key is .Up || (key is .Right && !rtl) || (key is .Left && rtl))))
+            } else { .Pass }
+            _ => .Pass
+        }
+    })
+}

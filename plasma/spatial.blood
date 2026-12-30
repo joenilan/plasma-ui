@@ -1,0 +1,117 @@
+namespace plasma
+
+/// Give cards to this packer in reading order. Mount each returned rectangle
+/// in the same stack, in that order, so reflow never changes Tab or AT order.
+pub struct Masonry {
+    priv heights: [f32;16] = [0.0;16]
+    priv width: f32
+    priv gap: f32
+    priv count: u64
+    height: f32 = 0.0
+}
+
+pub fn Masonry.new(width: f32, minimum: f32, gap: f32, limit: u64 = 16) -> Masonry {
+    let m = Masonry { width: 0.0,gap: 0.0,count: 0 }
+    if !positive_length(width) || !positive_length(minimum) || !valid_position(gap) || gap < 0.0 || limit == 0 { return m }
+    m.gap = gap
+    m.count = 1
+    while m.count < limit && m.count < 16 && (m.count+1).to_f32()*(minimum+gap) <= width+gap { m.count += 1 }
+    m.width = (width+gap)/m.count.to_f32()-gap
+    m
+}
+
+pub fn Masonry.columns(m: Masonry) -> u64 { m.count }
+
+pub fn Masonry.push(mut m: Masonry, height: f32) -> Option<ui.Rect> {
+    if !positive_length(height) || m.count == 0 { return .None }
+    let at = 0u64
+    for i in 1..m.count { if m.heights[i] < m.heights[at] { at = i } }
+    let r = ui.Rect.new(at.to_f32()*(m.width+m.gap),m.heights[at],m.width,height)
+    if !valid_box(r) || !positive_length(r.bottom()) { return .None }
+    m.heights[at] = r.bottom()+m.gap
+    m.height = std.num.max<f32>(m.height,r.bottom())
+    .Some(r)
+}
+
+/// Use inside an open stack. The containing stack owns the total height.
+pub fn open_tile<Msg>(mut v: ui.View<Msg>, key: u64, r: ui.Rect) -> ui.Group {
+    v.open_stack_ix(key,ui.Box { w: .Fixed(r.right()),h: .Fixed(r.bottom()),pad: ui.Insets { top: r.y,left: r.x } })
+}
+
+@derive(Copy)
+pub struct SpatialTile {
+    key: u64
+    rect: ui.Rect
+    disabled: bool = false
+}
+
+pub fn SpatialTile.live(t: SpatialTile) -> bool { t.key != 0 && !t.disabled && valid_box(t.rect) }
+
+/// Prefer a card crossing the movement axis. Within the beam use edge
+/// distance, then centre alignment. Exact ties retain declaration order.
+pub fn spatial_next(tiles: [SpatialTile], from: u64, key: ui.KeyIn) -> u64 {
+    let horizontal = key is .Left || key is .Right
+    if !horizontal && !(key is .Up) && !(key is .Down) { return 0 }
+    let forward = key is .Right || key is .Down
+    let source = tiles.len
+    for i in 0..tiles.len { if tiles[i].key == from && tiles[i].live() { source = i; break } }
+    if source == tiles.len { return 0 }
+    let a = tiles[source].rect
+    let best = 0u64
+    let beam = false
+    let cost = 0.0f32
+    for tile in tiles {
+        if !tile.live() || tile.key == from { continue }
+        let b = tile.rect
+        let dx = b.x-a.x+(b.w-a.w)*0.5
+        let dy = b.y-a.y+(b.h-a.h)*0.5
+        let along = if horizontal { dx } else { dy }
+        if (if forward { along } else { -along }) <= 0.0 { continue }
+        let across = std.f32.abs(if horizontal { dy } else { dx })
+        let aligned = across <= (if horizontal { b.h } else { b.w })*0.5
+        let gap = std.f32.abs(along)-(if horizontal { a.w+b.w } else { a.h+b.h })*0.5
+        if !aligned && across > std.f32.abs(along)*2.0 { continue }
+        let score = if aligned { std.num.max<f32>(0.0,gap)*2.0+across } else { std.f32.abs(along)+across }
+        if best == 0 || (aligned && !beam) || (aligned == beam && score < cost) {
+            best = tile.key
+            beam = aligned
+            cost = score
+        }
+    }
+    best
+}
+
+@derive(Copy, Eq)
+pub enum SpatialSource { Keyboard, Controller }
+
+@derive(Copy)
+pub struct SpatialFocus {
+    current: u64 = 0
+    priv last: Option<ui.KeyIn> = .None
+    priv device: SpatialSource = .Keyboard
+    priv stamp: u64 = 0
+}
+
+/// Use the same monotonic clock for both devices. Do not coalesce repeats
+/// from a single device or a rapid change of direction.
+pub fn SpatialFocus.step(mut f: SpatialFocus, key: ui.KeyIn, target: u64, device: SpatialSource, now_ns: u64) -> bool {
+    if target == 0 || !(key is .Left || key is .Right || key is .Up || key is .Down) { return false }
+    if f.last is .Some && (now_ns < f.stamp ||
+        (f.device != device && f.last == .Some(key) && now_ns-f.stamp < 45_000_000)) { return false }
+    f.stamp = now_ns
+    f.device = device
+    f.last = .Some(key)
+    f.current = target
+    true
+}
+
+pub fn SpatialFocus.restore(f: SpatialFocus, tiles: [SpatialTile]) -> u64 {
+    let first = 0u64
+    for tile in tiles {
+        if !tile.live() { continue }
+        if tile.key == f.current { return tile.key }
+        if first == 0 { first = tile.key }
+    }
+    first
+}
+pub fn SpatialFocus.new() -> SpatialFocus { SpatialFocus {} }

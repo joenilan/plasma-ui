@@ -1,0 +1,121 @@
+namespace gallery
+
+pub fn style_root() -> ui.Id { ui.key("desktop").child("main").child("pane").child("appearance") }
+
+fn desk_fonts() -> plasma.FontPicker {
+    let f = plasma.FontPicker.new(ui.FACE_REGULAR,"System")
+    let _ = f.add(plasma.FontFamily { id: 1,name: "System",status: .Ready(ui.FACE_REGULAR) })
+    let _ = f.add(plasma.FontFamily { id: 2,name: "Monospace",status: .Ready(ui.FACE_MONO) })
+    let _ = f.add(plasma.FontFamily { id: 3,name: "Serif",status: .Loading })
+    let _ = f.add(plasma.FontFamily { id: 4,name: "Studio Script",status: .Missing })
+    let _ = f.add(plasma.FontFamily { id: 5,name: "Liberation Sans",status: .Loading })
+    let _ = f.add(plasma.FontFamily { id: 6,name: "Noto Serif",status: .Loading })
+    let _ = f.select(1)
+    move f
+}
+
+fn desk_ink() -> plasma.ColorPicker {
+    let p = plasma.Theme {}.palette()
+    let c = plasma.ColorPicker.new(plasma.Rgba.rgb(p.accent),p.control,[p.accent,
+        plasma.Theme { accent: .Blue }.palette().accent,plasma.Theme { accent: .Mint }.palette().accent,
+        plasma.Theme { accent: .Amber }.palette().accent,plasma.Theme { accent: .Rose }.palette().accent,
+        p.text,p.muted,p.control])
+    let _ = c.name_samples(["Lilac","Blue","Mint","Amber","Rose","Text","Muted","Charcoal"])
+    move c
+}
+
+/// Load on demand. Keep the generic serif request pending briefly so the
+/// change of face and the permanent missing-family fallback can be compared.
+pub fn DeskDemo.font_wait(mut a: DeskDemo,mut window: ui.Window,now: u64) -> u64 needs { ui.WindowHost } {
+    if a.selected != 8 || a.font_done { return 2000 }
+    if a.font_due == 0 {
+        let names = ["Liberation Sans","Noto Serif"]
+        for i in 0..2u64 {
+            let slot = (18+i).to_u8()
+            let ok = window.font(slot,names[i],ui.FACE_REGULAR)
+            let _ = a.fonts.resolve(i+5,if ok { .Ready(slot) } else { .Missing })
+        }
+        a.font_due = now+2400000000
+        return 0
+    }
+    if now < a.font_due { return (a.font_due-now)/1000000+1 }
+    let ok = window.font(17u8,"serif",ui.FACE_REGULAR)
+    let _ = a.fonts.resolve(3,if ok { .Ready(17u8) } else { .Missing })
+    a.font_done = true
+    0
+}
+
+@derive(Copy)
+pub enum StyleTab { Family, Color, Presets }
+
+fn desk_presets() -> plasma.PathPicker {
+    let .Some(p) = move plasma.PathPicker.new([plasma.PathItem { key: "print",label: "Editorial",branch: true },
+        plasma.PathItem { key: "audio",label: "Studio",branch: true }]) else { return plasma.PathPicker.empty() }
+    move p
+}
+
+fn DeskDemo.pick_preset(mut a: DeskDemo,e: plasma.TreeEvent) {
+    if !a.presets.handle(e) { return }
+    let print = a.presets.key() == "article"
+    let _ = a.fonts.select(if print { 3 } else { 2 })
+    a.tint.handle(.Swatch(if print { 3 } else { 2 }))
+}
+
+pub fn DeskDemo.preset_wait(mut a: DeskDemo,now: u64) -> u64 {
+    if a.selected != 8 || !(a.style_tab is .Presets) { return 2000 }
+    if a.loading_preset is .None {
+        a.loading_preset = a.presets.request()
+        if a.loading_preset is .None { return 2000 }
+        a.preset_due = now+550000000
+    }
+    if now < a.preset_due { return (a.preset_due-now)/1000000+1 }
+    let .Some(req) = move std.mem.replace(mut a.loading_preset,.None) else { return 2000 }
+    if req.key == "print" && !a.retried {
+        a.retried = true
+        let _ = a.presets.fail(req)
+    } else {
+        let _ = a.presets.complete(req,[plasma.PathItem { key: if req.key == "print" { "article" } else { "broadcast" },label: "Night shift" }])
+    }
+    0
+}
+
+fn desk_appearance(a: DeskDemo,mut v: ui.View<DeskEvent>,width: f32,p: plasma.Palette,s: plasma.DesktopSurfaces) {
+    let slim = width < 710.0
+    let span = if slim { 280.0f32 } else { std.num.min<f32>(404.0,width*0.47) }
+    let root = v.open_col("appearance",ui.Box { w: .Fill,h: .Fill,pad: ui.Insets.all(if slim { 12.0 } else { 24.0 }),gap: 12.0 })
+    let bar = v.open_row("mode",ui.Box { w: .Fill,gap: 6.0,align: .Center })
+    desk_chip(mut v,"font","Font family",p,.Style(.Family),a.style_tab is .Family)
+    desk_chip(mut v,"color","Color wheel",p,.Style(.Color),a.style_tab is .Color)
+    desk_chip(mut v,"presets","Presets",p,.Style(.Presets),a.style_tab is .Presets)
+    v.end(move bar)
+    let body = v.open_row("body",ui.Box { w: .Fill,gap: if slim { 10.0 } else { 24.0 } })
+    let settings = v.open_col("settings",ui.Box { w: .Fixed(span),gap: 8.0 })
+    if a.style_tab is .Presets {
+        a.presets.render(mut v,"presets",p,{ move e => .Preset(move e) })
+        plasma.typography(mut v,"hint","Open a folder and choose a preset.",.Caption,p)
+    } else if a.style_tab is .Color { a.tint.render_wheel(mut v,"tint",p,{ move e => .Wheel(move e) },span) }
+    else { a.fonts.render(mut v,"fonts",p,{ move e => .Family(move e) }) }
+    v.end(move settings)
+    let sample = v.open_col("specimen",ui.Box { w: .Fill,gap: 12.0,pad: ui.Insets.all(if slim { 12.0 } else { 22.0 }),style: v.style(s.group.style()) })
+    workbench_label(mut v,"heading","TYPE SPECIMEN",p.muted,11.0,true)
+    let face = a.fonts.face()
+    let title = plasma.type_style(mut v,if slim { 42.0 } else { 64.0 },face,p.text)
+    v.text_box("sample","Aa 09",.Fill,.Hug,title)
+    let body_style = plasma.type_style(mut v,if slim { 16.0 } else { 21.0 },face,p.text)
+    v.text_box("line","The night shift",.Fill,.Hug,body_style)
+    let strip = v.open_row("ink",ui.Box { w: .Fill,h: .Fixed(38.0),style: v.style(ui.Style { bg: .Some(plasma.ink(a.tint.value().packed())),
+        radius: p.tokens.corners.control,border: .Some(plasma.ink(p.outline)),border_w: p.tokens.interaction.stroke }) })
+    v.decorative()
+    v.end(move strip)
+    workbench_label(mut v,"name",a.fonts.name(),p.text,14.0,true)
+    workbench_label(mut v,"state",a.fonts.detail(),p.muted,12.0)
+    v.describe_live_polite()
+    if a.style_tab is .Color {
+        let note = plasma.type_style(mut v,12.0,ui.FACE_REGULAR,p.muted)
+        v.text_box("help","Left / right   Hue",.Fill,.Hug,note)
+        v.text_box("sat","Up / down   Saturation",.Fill,.Hug,note)
+    }
+    v.end(move sample)
+    v.end(move body)
+    v.end(move root)
+}

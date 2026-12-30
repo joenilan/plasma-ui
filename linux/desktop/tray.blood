@@ -1,0 +1,33 @@
+namespace plasma.desktop
+
+/// Optional XEmbed support in the staged X11 host. A missing manager never
+/// hides the app. The registration belongs to the window's X connection.
+@derive(Copy, Eq)
+pub enum TrayActivation { Pointer, Keyboard }
+
+pub fn request_tray(w: ui.Window,accent: u32,background: u32) -> bool needs { WindowHost } {
+    w.host_handle() != 0 && WindowHost.tray(w.host_handle(),0,accent,background) == 1
+}
+
+pub fn tray_attached(w: ui.Window) -> bool needs { WindowHost } {
+    w.host_handle() != 0 && WindowHost.tray(w.host_handle(),1,0,0) == 1
+}
+
+pub fn take_tray(w: ui.Window) -> Option<TrayActivation> needs { WindowHost } {
+    if w.host_handle() == 0 { return .None }
+    match WindowHost.tray(w.host_handle(),2,0,0) {
+        1 => .Some(.Pointer)
+        2 => .Some(.Keyboard)
+        _ => .None
+    }
+}
+
+/// The caller relaxes size constraints before entering the 344 × 168 flyout.
+/// The request can be ignored by the WM. Leave the restore control reachable.
+pub fn compact_window(w: ui.Window,source: TrayActivation) -> bool needs { WindowHost } {
+    w.host_handle() != 0 && WindowHost.tray(w.host_handle(),if source is .Pointer { 3 } else { 4 },0,0) == 1
+}
+
+pub fn expand_window(w: ui.Window) -> bool needs { WindowHost } {
+    w.host_handle() != 0 && WindowHost.tray(w.host_handle(),5,0,0) == 1
+}

@@ -1,0 +1,52 @@
+namespace gallery.tests
+
+test "panes system alert restores only its live document" {
+    let a = gallery.PaneWorkspace {}
+    let c = ui.Cmds.new<gallery.PaneStudioEvent>()
+    a.alert(.Send,mut c)
+    a.alert(.Done(true),mut c)
+    assert a.tabs.active() == 3
+    a.alert(.Send,mut c)
+    let _ = a.tabs.handle(.Close(3),gallery.pane_tabs(),mut c)
+    let _ = a.tabs.handle(.Confirm(3),gallery.pane_tabs(),mut c)
+    let id = a.tabs.active()
+    a.alert(.Done(true),mut c)
+    assert id != 3 && a.tabs.active() == id && a.tabs.count() == 5
+    assert a.alerts.status == "Target unavailable"
+}
+
+test "panes quiet private summary hides the source before delivery" {
+    let a = gallery.PaneWorkspace {}
+    let c = ui.Cmds.new<gallery.PaneStudioEvent>()
+    a.alert(.Send,mut c)
+    assert a.alerts.summary == "Document ready" && a.alerts.quiet
+    a.alert(.Redact,mut c)
+    assert a.alerts.private_mode
+    a.alert(.Done(false),mut c)
+    a.alert(.Redact,mut c)
+    a.alert(.Mute,mut c)
+    a.alert(.Send,mut c)
+    assert !a.alerts.quiet && a.alerts.summary == "Chapters · rehearsal ready"
+    a.alert(.Cancel,mut c)
+    a.alert(.Done(true),mut c)
+    assert a.tabs.active() == 2
+}
+
+test "panes contextual accelerator respects input modal and active view" {
+    let a = gallery.PaneWorkspace {}
+    let key = ui.KeyIn.F { n: 8 }
+    let mods = ui.Mods {}
+    let focus = gallery.preview_root()
+    a.console.visible = true
+    a.console.mode = 4
+    assert a.shortcut(focus,false,key,mods) is .Some(.Alert(.Mute))
+    assert a.shortcut(focus,true,key,mods) is .None
+    a.console.mode = 1
+    assert a.shortcut(focus.child("filter").child("search"),false,key,mods) is .None
+    assert a.shortcut(focus,false,key,mods) is .Some(.Console(.Pause))
+    a.console.mode = 3
+    a.console.preview.dialog = true
+    assert a.shortcut(focus,false,key,mods) is .None
+    a.console.preview.dialog = false
+    assert a.shortcut(focus,false,key,mods) is .Some(.Console(.Details(true)))
+}

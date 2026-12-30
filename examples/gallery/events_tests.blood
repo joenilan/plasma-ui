@@ -1,0 +1,36 @@
+namespace gallery.tests
+
+test "panes events DATA-16 late insertion keeps groups and previous failure order" {
+    let s = gallery.PaneEvents { visible: true }
+    let cmds = ui.Cmds.new<gallery.PaneStudioEvent>()
+    s.update(.Insert,mut cmds)
+    s.update(.Insert,mut cmds)
+    assert s.log.count() == 4 && s.log.open(1) && !s.log.open(0)
+    assert s.log.previous() && s.log.current == 4
+    assert s.log.previous() && s.log.current == 2 && s.log.open(0)
+    assert !s.log.previous()
+}
+
+test "panes events DATA-17 duplicate threshold keeps earned reward" {
+    let s = gallery.PaneEvents { visible: true }
+    let cmds = ui.Cmds.new<gallery.PaneStudioEvent>()
+    for draft in ["5","20","22","bad"] {
+        s.update(.Edit(draft.clone()),mut cmds)
+        s.update(.Save,mut cmds)
+        assert s.goals[1].threshold == 10
+    }
+    s.update(.Edit("19"),mut cmds)
+    s.update(.Save,mut cmds)
+    assert s.goals[1].threshold == 19 && s.goals[1].reward == 2 && s.goals[1].completed
+}
+
+test "panes events DATA-18 scroll outline keeps reading position through expansion" {
+    let s = gallery.PaneEvents { visible: true }
+    let cmds = ui.Cmds.new<gallery.PaneStudioEvent>()
+    for _ in 0..3u64 { s.update(.Scroll(true),mut cmds) }
+    s.update(.Expand,mut cmds)
+    assert s.anchor.section == 1 && s.anchor.offset == 1
+    s.update(.Jump(2),mut cmds)
+    s.update(.Scroll(false),mut cmds)
+    assert s.anchor.section == 1 && s.anchor.offset == 3
+}

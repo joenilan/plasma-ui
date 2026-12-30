@@ -1,0 +1,167 @@
+namespace gallery.tests
+
+fn style_step(a: gallery.DeskDemo,mut w: ui.Scene<gallery.DeskEvent>) {
+    let shell = ui.FakeShell {}
+    let _ = w.step_with(a,mut shell,ui.OutlineText {},gallery.desk_draw)
+}
+
+fn style_input(mut a: gallery.DeskDemo,mut w: ui.Scene<gallery.DeskEvent>,e: ui.Input) {
+    w.input_with(mut a,e,gallery.desk_draw,gallery.desk_on)
+    style_step(a,mut w)
+}
+
+test "appearance font picker keeps its requested family while the face arrives" {
+    let a = gallery.DeskDemo.new()
+    a.selected = 8
+    let w = ui.Scene.new<gallery.DeskEvent>(570.0,470.0)
+    defer w.close()
+    style_step(a,mut w)
+    let root = gallery.style_root().child("body").child("settings").child("fonts")
+    let id = root.index(3).child("family")
+    style_input(mut a,mut w,.Focus(root.child("search")))
+    style_input(mut a,mut w,.Key { key: .Down })
+    style_input(mut a,mut w,.Key { key: .Down })
+    style_input(mut a,mut w,.Key { key: .Down })
+    assert a.fonts.current() == .Some(3) && a.fonts.face() == ui.FACE_REGULAR
+    assert w.focused() == id && std.text.contains(w.a11y.speak(id),"Loading")
+    assert a.fonts.resolve(3,.Ready(17u8))
+    w.invalidate()
+    style_step(a,mut w)
+    assert w.focused() == id && a.fonts.face() == 17u8 && a.fonts.current() == .Some(3)
+    style_input(mut a,mut w,.Key { key: .Down })
+    assert a.fonts.face() == ui.FACE_REGULAR && a.fonts.detail() == "Missing · System"
+    assert a.fonts.resolve(5,.Ready(19u8)) && a.fonts.current() == .Some(4)
+    style_input(mut a,mut w,.Key { key: .End })
+    assert a.fonts.visible(4) == .Some(6) && a.fonts.current() == .Some(6)
+    assert w.focused() == root.index(6).child("family")
+    style_input(mut a,mut w,.Key { key: .Escape })
+    assert w.focused() == root.child("search") && a.fonts.current() == .Some(6)
+}
+
+test "appearance filtered families reject stale picks and preserve hidden choices" {
+    let a = gallery.DeskDemo.new()
+    let cmds = ui.Cmds.new<gallery.DeskEvent>()
+    let root = ui.key("fonts")
+    assert !a.fonts.add(plasma.FontFamily { id: 2,name: "Other",status: .Loading })
+    assert !a.fonts.resolve(20,.Ready(17u8))
+    let _ = a.fonts.handle(.Search("SERIF"),root,mut cmds)
+    assert a.fonts.count() == 2 && a.fonts.visible(0) == .Some(3) && a.fonts.visible(1) == .Some(6)
+    assert a.fonts.handle(.Pick(4),root,mut cmds) is .None && a.fonts.current() == .Some(1)
+    assert a.fonts.handle(.Next(true),root,mut cmds) == .Some(3)
+    let _ = a.fonts.handle(.Search("ZZZ"),root,mut cmds)
+    assert a.fonts.count() == 0 && a.fonts.handle(.Next(false),root,mut cmds) is .None
+    assert a.fonts.resolve(3,.Ready(17u8)) && a.fonts.face() == 17u8 && a.fonts.name() == "Serif"
+}
+
+test "appearance wheel remembers hue through gray and black and clamps outside drags" {
+    let a = gallery.DeskDemo.new()
+    a.tint.set(plasma.Rgba.rgb(0xff0000,90u8))
+    a.tint.handle_wheel(.Point(0.0,2.0))
+    assert a.tint.hsv().h == 90.0 && a.tint.hsv().s == 1.0
+    a.tint.handle_wheel(.Point(0.0,0.0))
+    assert a.tint.hsv().h == 90.0 && a.tint.hsv().s == 0.0 && a.tint.value().a == 90u8
+    a.tint.handle_wheel(.Turn(false))
+    a.tint.handle_wheel(.Value(0.0))
+    a.tint.handle_wheel(.Value(100.0))
+    assert a.tint.hsv().h == 89.0 && a.tint.value().packed() == 0xffffff
+    a.tint.handle_wheel(.Point(1.0,0.0))
+    a.tint.handle_wheel(.Turn(false))
+    assert a.tint.hsv().h == 359.0
+    a.tint.handle_wheel(.Turn(true))
+    assert a.tint.hsv().h == 0.0
+    a.tint.disabled = true
+    a.tint.handle_wheel(.Point(-1.0,0.0))
+    a.tint.handle_wheel(.Picker(.Cycle(true)))
+    assert a.tint.value() == plasma.Rgba.rgb(0xff0000,90u8)
+}
+
+test "appearance named swatches expose the selected name and value and the wheel accepts keys" {
+    let a = gallery.DeskDemo.new()
+    a.selected = 8
+    a.style_tab = .Color
+    let w = ui.Scene.new<gallery.DeskEvent>(570.0,470.0)
+    defer w.close()
+    style_step(a,mut w)
+    let root = gallery.style_root().child("body").child("settings").child("tint")
+    let wheel = root.child("wheel").child("action")
+    let swatches = root.child("swatches").child("action")
+    let r = w.rect_of(wheel) ?? ui.Rect.zero()
+    assert r.h == 200.0 && r.w == 280.0
+    style_input(mut a,mut w,.Down { x: r.x+140.0,y: r.y+100.0 })
+    style_input(mut a,mut w,.Up { x: r.x+140.0,y: r.y+100.0 })
+    let h = a.tint.hsv().h
+    assert a.tint.hsv().s == 0.0
+    style_input(mut a,mut w,.Focus(wheel))
+    style_input(mut a,mut w,.Key { key: .Right })
+    style_input(mut a,mut w,.Key { key: .Up })
+    assert a.tint.hsv().h == h+1.0 && a.tint.hsv().s == 0.01
+    assert std.text.contains(w.a11y.speak(wheel),"degrees")
+    style_input(mut a,mut w,.Focus(swatches))
+    style_input(mut a,mut w,.Key { key: .Home })
+    style_input(mut a,mut w,.Key { key: .Right })
+    assert std.text.contains(w.a11y.speak(swatches),"Blue, 2 of 8")
+    assert std.text.contains(w.a11y.speak(swatches),a.tint.value().hex())
+    assert !a.tint.name_samples(["a","b","c","","e","f","g","h"]) && std.text.contains(a.tint.sample_description(),"Blue")
+    style_input(mut a,mut w,.Key { key: .End })
+    style_input(mut a,mut w,.Key { key: .Right })
+    assert std.text.contains(w.a11y.speak(swatches),"Lilac, 1 of 8")
+}
+
+test "appearance path picker retries one branch and distinguishes equal leaf labels" {
+    let a = gallery.DeskDemo.new()
+    a.selected = 8
+    a.style_tab = .Presets
+    let w = ui.Scene.new<gallery.DeskEvent>(570.0,470.0)
+    defer w.close()
+    style_step(a,mut w)
+    let root = gallery.style_root().child("body").child("settings").child("presets")
+    style_input(mut a,mut w,.Focus(root.child("tree")))
+    style_input(mut a,mut w,.Key { key: .Right })
+    assert a.preset_wait(1) > 0 && a.loading_preset is .Some
+    assert a.preset_wait(600000000) == 0
+    w.invalidate()
+    style_step(a,mut w)
+    style_input(mut a,mut w,.Key { key: .Down })
+    assert std.text.contains(w.a11y.speak(root.child("tree")),"retry")
+    style_input(mut a,mut w,.Key { key: .Enter })
+    assert a.preset_wait(600000001) > 0 && a.preset_wait(1200000000) == 0
+    w.invalidate()
+    style_step(a,mut w)
+    style_input(mut a,mut w,.Key { key: .Down })
+    style_input(mut a,mut w,.Key { key: .Enter })
+    assert a.presets.key() == "article" && a.presets.path() == "Editorial / Night shift"
+    assert a.fonts.current() == .Some(3) && std.text.contains(a.tint.sample_description(),"Amber")
+    style_input(mut a,mut w,.Key { key: .Down })
+    style_input(mut a,mut w,.Key { key: .Enter })
+    assert a.preset_wait(1200000001) > 0 && a.preset_wait(1800000000) == 0
+    w.invalidate()
+    style_step(a,mut w)
+    assert a.presets.key() == "article"
+    style_input(mut a,mut w,.Key { key: .Down })
+    style_input(mut a,mut w,.Key { key: .Space })
+    assert a.presets.key() == "broadcast" && a.presets.path() == "Studio / Night shift"
+    assert a.fonts.current() == .Some(2) && std.text.contains(a.tint.sample_description(),"Mint")
+}
+
+test "appearance path picker rejects late callbacks duplicate keys and disabled rows" {
+    let .Some(p) = move plasma.PathPicker.new([plasma.PathItem { key: "one",label: "One",branch: true }]) else { assert false; return }
+    assert p.request() is .None
+    let _ = p.handle(.Key(.Right,ui.Mods {},false))
+    let .Some(first) = p.request() else { assert false; return }
+    assert p.request() is .None && p.fail(first)
+    let _ = p.handle(.Press(plasma.TreeHit { row: 1 },ui.Mods {}))
+    let .Some(next) = p.request() else { assert false; return }
+    assert !p.fail(first) && !p.complete(first,[])
+    let folder = plasma.PathItem { key: "sub",label: "Two",branch: true }
+    assert !p.complete(next,[folder.clone(),folder.clone()])
+    let _ = p.handle(.Key(.Left,ui.Mods {},false))
+    assert p.complete(next,[folder.clone()]) && !p.complete(next,[])
+    assert !p.handle(.Press(plasma.TreeHit { row: 1 },ui.Mods {})) && p.request() is .None
+    let _ = p.handle(.Key(.Right,ui.Mods {},false))
+    let _ = p.handle(.Key(.Down,ui.Mods {},false))
+    let _ = p.handle(.Key(.Right,ui.Mods {},false))
+    let .Some(child) = p.request() else { assert false; return }
+    assert p.complete(child,[plasma.PathItem { key: "off",label: "Hidden",disabled: true },plasma.PathItem { key: "end",label: "Three" }])
+    assert !p.handle(.Press(plasma.TreeHit { row: 2 },ui.Mods {})) && p.key() == ""
+    assert p.handle(.Press(plasma.TreeHit { row: 3 },ui.Mods {})) && p.path() == "One / Two / Three"
+}

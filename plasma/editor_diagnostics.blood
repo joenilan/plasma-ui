@@ -1,0 +1,62 @@
+namespace plasma
+
+@derive(Copy, Eq)
+pub enum FindingKind { Info, Warning, Error }
+
+pub struct CodeFinding {
+    line: u64
+    severity: FindingKind
+    message: str
+    signature: str = ""
+}
+
+/// The owning application supplies diagnostics for one document. Responses
+/// cannot replace current results after an edit or during composition.
+pub struct Findings {
+    priv revision: u64 = 0
+    priv entries: Vec<CodeFinding> = []
+    priv active: u64 = 0
+}
+
+pub fn Findings.new() -> Findings { Findings {} }
+
+pub fn Findings.resolve(mut d: Findings,e: Editor,revision: u64,move items: Vec<CodeFinding>) -> bool {
+    if revision != e.revision() || e.composing() { return false }
+    for item in items {
+        if item.line == 0 || item.line > e.line_count() || item.message.trim_view().len() == 0 { return false }
+    }
+    d.entries = move items
+    d.revision = revision
+    d.active = 0
+    true
+}
+
+pub fn Findings.count(d: Findings,e: Editor) -> u64 {
+    if d.revision == e.revision() && !e.composing() { d.entries.len() } else { 0 }
+}
+
+pub fn Findings.signature(d: Findings,e: Editor) -> view str from { d } {
+    if d.count(e) == 0 { return "" }
+    d.entries[d.active].signature
+}
+
+pub fn Findings.message(d: Findings,e: Editor) -> view str from { d } {
+    if d.count(e) == 0 { return "" }
+    d.entries[d.active].message
+}
+
+pub fn Findings.severity(d: Findings,e: Editor) -> Option<FindingKind> {
+    if d.count(e) > 0 { return .Some(d.entries[d.active].severity) }
+    .None
+}
+
+pub fn Findings.reveal(mut d: Findings,mut e: Editor,offset: i32) -> bool {
+    let n = d.count(e)
+    if n == 0 { return false }
+    if offset < 0 { d.active = (d.active+n-1)%n }
+    else if offset > 0 { d.active = (d.active+1)%n }
+    let item = d.entries[d.active]
+    if !e.go_to(item.line) { return false }
+    let kind = match item.severity { .Error => "Error", .Warning => "Warning", .Info => "Info" }
+    e.diagnostic(item.line,"${kind}. ${item.message}")
+}

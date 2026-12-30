@@ -1,0 +1,86 @@
+namespace plasma
+
+/// Accumulate monotonic app timestamps. Pausing settles the interval exactly
+/// once, including time for which no frames were presented.
+@derive(Copy)
+pub struct ProgramClock {
+    elapsed: u64 = 0
+    last: u64 = 0
+    running: bool = false
+}
+
+pub fn ProgramClock.advance(mut c: ProgramClock,now: u64) {
+    if now < c.last { return }
+    if c.running { c.elapsed += std.num.min<u64>(std.u64.MAX-c.elapsed,now-c.last) }
+    c.last = now
+}
+
+pub fn ProgramClock.run(mut c: ProgramClock,now: u64,running: bool) {
+    c.advance(now)
+    c.running = running
+}
+
+pub fn ProgramClock.remaining(c: ProgramClock,total: u64) -> u64 { total-std.num.min<u64>(total,c.elapsed) }
+
+/// The host acknowledges a requested take. Selection and preview are
+/// independent from the pending target and the actual program output.
+@derive(Copy)
+pub struct ProgramSwitch {
+    selected: u64 = 0
+    preview: u64 = 0
+    live: u64 = 0
+    generation: u64 = 0
+    pending: Option<u64> = .None
+}
+
+pub fn ProgramSwitch.request(mut s: ProgramSwitch) -> u64 {
+    s.generation += 1
+    s.pending = .Some(s.preview)
+    s.generation
+}
+
+pub fn ProgramSwitch.reply(mut s: ProgramSwitch,ticket: u64,ok: bool) -> bool {
+    let .Some(source) = s.pending else { return false }
+    if ticket != s.generation { return false }
+    s.pending = .None
+    if ok { s.live = source }
+    true
+}
+
+pub struct MixerStrip {
+    gain: f32 = 50.0
+    muted: bool = false
+    level: [f32;2] = [0.0,0.0]
+    peaks: [f32;2] = [0.0,0.0]
+    revision: u64 = 0
+    value: str = "50 percent"
+}
+
+pub fn MixerStrip.sample(mut s: MixerStrip,left: f32,right: f32) -> bool {
+    let pair = [left,right]
+    for n in pair { if !std.f32.is_finite(n) || n < 0.0 || n > 1.0 { return false } }
+    for i in 0..2u64 { s.level[i] = pair[i]; s.peaks[i] = std.num.max<f32>(pair[i],s.peaks[i]) }
+    true
+}
+
+pub fn MixerStrip.set(mut s: MixerStrip,revision: u64,gain: f32,external: bool) {
+    if revision != s.revision || !std.f32.is_finite(gain) || gain < 0.0 || gain > 100.0 { return }
+    if external { s.revision += 1 }
+    s.gain = gain
+    s.value = "${gain.to_u64()} percent"
+}
+
+/// Replacing the revision retires any pointer capture from the old slider.
+pub fn MixerStrip.draw<Msg>(s: MixerStrip,mut v: ui.View<Msg>,key: str,label: str,p: Palette,send: |f32| -> Msg) {
+    let root = v.open_row(key,ui.Box { gap: 10.0,align: .Center })
+    let rev = s.revision
+    let slot = v.open_col_ix(rev,ui.Box {})
+    slider(mut v,"fader",label,s.gain,s.value,SliderSpec { max: 100.0,step: 1.0,vertical: true,length: 164.0 },p,send)
+    v.end(move slot)
+    for i in 0..2u64 {
+        let name = if i == 0 { "Left" } else { "Right" }
+        level(mut v,name,if s.muted { 0.0 } else { s.level[i] },LevelSpec { vertical: true,length: slider_travel(164.0),
+            thickness: 9.0,hold: .Some(s.peaks[i]) },p,name,if s.muted { "Muted" } else { "Peak hold" })
+    }
+    v.end(move root)
+}

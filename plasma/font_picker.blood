@@ -1,0 +1,166 @@
+namespace plasma
+
+/// A family key survives a change of host face slot or availability.
+@derive(Copy)
+pub enum FontStatus { Ready(u8), Loading, Missing }
+
+pub struct FontFamily {
+    id: u64
+    name: str
+    status: FontStatus
+}
+
+pub enum FontPickEvent { Search(str), Pick(u64), Next(bool), Boundary(bool), Reset }
+
+/// Filtered catalog with a bounded five-row preview. Only an explicit pick
+/// changes the selection. Registration and face lifetime belong to the window.
+pub struct FontPicker {
+    priv entries: Vec<FontFamily> = []
+    priv matches: Vec<u64> = []
+    priv chosen: Option<u64> = .None
+    priv filter: str = ""
+    priv first: u64 = 0
+    priv fallback: u8
+    priv unavailable: str
+    priv waiting: str
+}
+
+pub fn FontPicker.new(fallback: u8,fallback_name: str) -> FontPicker {
+    FontPicker { fallback,unavailable: "Missing · ${fallback_name}",waiting: "Loading · ${fallback_name}" }
+}
+
+pub fn FontPicker.add(mut f: FontPicker,move family: FontFamily) -> bool {
+    if family.id == 0 || family.name.trim().len == 0 { return false }
+    for other in f.entries { if other.id == family.id { return false } }
+    if f.filter.len == 0 || std.text.contains(std.text.lower(family.name),std.text.lower(f.filter.trim())) {
+        f.matches.push(f.entries.len())
+    }
+    f.entries.push(move family)
+    true
+}
+
+pub fn FontPicker.resolve(mut f: FontPicker,id: u64,status: FontStatus) -> bool {
+    for i in 0..f.entries.len() {
+        if f.entries[i].id == id { f.entries[i].status = status; return true }
+    }
+    false
+}
+
+pub fn FontPicker.count(f: FontPicker) -> u64 { f.matches.len() }
+pub fn FontPicker.visible(f: FontPicker,slot: u64) -> Option<u64> {
+    if slot >= 5 || f.first+slot >= f.count() { return .None }
+    .Some(f.entries[f.matches[f.first+slot]].id)
+}
+pub fn FontPicker.current(f: FontPicker) -> Option<u64> {
+    let i = f.chosen?
+    .Some(f.entries[i].id)
+}
+pub fn FontPicker.face(f: FontPicker) -> u8 {
+    if f.chosen is .Some(i) && f.entries[i].status is .Ready(slot) { return slot }
+    f.fallback
+}
+pub fn FontPicker.name(f: FontPicker) -> view str from { f } {
+    if f.chosen is .Some(i) { return f.entries[i].name }
+    "Choose a family"
+}
+pub fn FontPicker.description(f: FontPicker,status: FontStatus) -> view str from { f } {
+    match status { .Loading => f.waiting, .Missing => f.unavailable, .Ready(_) => "Available" }
+}
+pub fn FontPicker.detail(f: FontPicker) -> view str from { f } {
+    if f.chosen is .Some(i) { return f.description(f.entries[i].status) }
+    ""
+}
+
+fn FontPicker.show(mut f: FontPicker,pos: u64) {
+    if pos < f.first { f.first = pos }
+    else if pos >= f.first+5 { f.first = pos-4 }
+}
+
+/// Apply a saved preference without moving the keyboard out of another control.
+pub fn FontPicker.select(mut f: FontPicker,id: u64) -> bool {
+    for i in 0..f.entries.len() {
+        if f.entries[i].id == id {
+            f.chosen = .Some(i)
+            for j in 0..f.count() { if f.matches[j] == i { f.show(j); break } }
+            return true
+        }
+    }
+    false
+}
+
+/// Returns the accepted family ID, including a request for a pending face.
+pub fn FontPicker.handle<Msg>(mut f: FontPicker,move event: FontPickEvent,root: ui.Id,mut cmds: ui.Cmds<Msg>) -> Option<u64> {
+    let pos = 0u64
+    match move event {
+        .Search(text) => {
+            f.filter = move text
+            let q = std.text.lower(f.filter.trim())
+            f.matches.clear()
+            f.first = 0
+            for i in 0..f.entries.len() {
+                if q.len == 0 || std.text.contains(std.text.lower(f.entries[i].name),q) {
+                    if f.chosen == .Some(i) { f.show(f.count()) }
+                    f.matches.push(i)
+                }
+            }
+            return .None
+        }
+        .Reset => {
+            cmds.focus(root.child("search"))
+            return f.handle(.Search(""),root,mut cmds)
+        }
+        .Pick(id) => {
+            pos = for i in 0..f.count() { if f.entries[f.matches[i]].id == id { break i } } else { return .None }
+        }
+        .Boundary(last) => if last { pos = f.count().saturating_sub(1) }
+        .Next(forward) => {
+            let prev = for i in 0..f.count() { if f.chosen == .Some(f.matches[i]) { break i } } else { f.count() }
+            if prev == f.count() { pos = if forward { 0 } else { f.count().saturating_sub(1) } }
+            else { pos = if forward { std.num.min<u64>(prev+1,f.count()-1) } else { prev.saturating_sub(1) } }
+        }
+    }
+    if pos >= f.count() { return .None }
+    f.show(pos)
+    f.chosen = .Some(f.matches[pos])
+    let id = f.entries[f.matches[pos]].id
+    cmds.focus(root.index(id).child("family"))
+    .Some(id)
+}
+
+pub fn FontPicker.render<Msg>(f: FontPicker,mut v: ui.View<Msg>,key: str,p: Palette,send: |move FontPickEvent| -> Msg) {
+    let root = v.open_col(key,ui.Box { w: .Fill,gap: 6.0 })
+    defer v.end(move root)
+    let style = field_style(mut v,p)
+    v.field("search","Find a family",f.filter,ui.FieldSpec { w: .Fill,h: .Fixed(p.metrics().control),style },{ move text => send(.Search(move text)) })
+    v.on_key(.Escape,ui.Mods {},send(.Reset))
+    if f.count() == 0 { typography(mut v,"none","No matching families",.Caption,p); return }
+    v.on_key(.Down,ui.Mods {},send(.Boundary(false)))
+    v.on_key(.Enter,ui.Mods {},send(.Boundary(false)))
+    for pos in f.first..std.num.min<u64>(f.first+5,f.count()) {
+        let family = f.entries[f.matches[pos]]
+        let picked = f.chosen == .Some(f.matches[pos])
+        let face = if family.status is .Ready(slot) { slot } else { f.fallback }
+        let row = v.open_row_ix(family.id,ui.Box { w: .Fill,gap: 8.0,align: .Center })
+        let button = v.style(ui.Style { font: ui.Font.sized(16.0,face),color: .Some(ink(p.text)),
+            bg: .Some(ink(if picked { p.hover } else { p.control })),hover_bg: .Some(ink(p.hover)),
+            border: .Some(ink(if picked { p.accent } else { p.outline })),border_w: p.tokens.interaction.stroke,
+            radius: p.tokens.corners.control,focus_for: v.scope_id().child("family"),pad: ui.Insets.xy(10.0,5.0) })
+        v.button_box("family",family.name,.Fill,.Fixed(35.0),button,send(.Pick(family.id)))
+        let note = f.description(family.status)
+        v.describe(if picked { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE },note)
+        v.on_key(.Up,ui.Mods {},send(.Pick(f.entries[f.matches[pos.saturating_sub(1)]].id)))
+        v.on_key(.Down,ui.Mods {},send(.Pick(f.entries[f.matches[std.num.min<u64>(pos+1,f.count()-1)]].id)))
+        v.on_key(.Home,ui.Mods {},send(.Boundary(false)))
+        v.on_key(.End,ui.Mods {},send(.Boundary(true)))
+        v.on_key(.Escape,ui.Mods {},send(.Reset))
+        let detail = type_style(mut v,p.tokens.type_scale.caption,ui.FACE_REGULAR,if family.status is .Missing { p.warning } else { p.muted })
+        v.text_box("status",note,.Fixed(130.0),.Hug,detail)
+        v.end(move row)
+    }
+    if f.count() > 5 {
+        let nav = v.open_row("pages",ui.Box { w: .Fill,gap: 6.0 })
+        Chip { label: "Previous" }.render(mut v,"prev",p,send(.Next(false)))
+        Chip { label: "Next" }.render(mut v,"next",p,send(.Next(true)))
+        v.end(move nav)
+    }
+}

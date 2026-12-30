@@ -80,3 +80,25 @@ test "textarea controlled rows clamp both ends and retain text across density ch
         if compact { assert heights[2] < regular } else { regular = heights[2] }
     }
 }
+
+test "completion replaces one UTF-8 token and rejects stale positions preedit and split glyphs" {
+    let .Some(notes) = plasma.Textarea.new(ui.key("doc"),"") else { assert false; return }
+    let s = TextareaFixture { notes: move notes,size: plasma.TextareaRows {} }
+    let w = ui.Scene.new<u64>(320.0,240.0)
+    let sh = ui.FakeShell {}
+    let id = ui.key("form").child("notes")
+    let _ = w.step_with(s,mut sh,ui.OutlineText {},draw_textarea)
+    w.input_with(mut s,.Focus(id),draw_textarea,textarea_on)
+    let _ = w.step_with(s,mut sh,ui.OutlineText {},draw_textarea)
+    assert s.notes.input(mut w,id,.Commit { text: "Zoë @jo" })
+    let .Some(c) = s.notes.completion() else { assert false; return }
+    assert c.query == "jo" && c.start == 5 && !c.command
+    assert !s.notes.replace_range(mut w,id,c.position,3,4,"")
+    assert s.notes.replace_range(mut w,id,c.position,c.start,c.position.caret,"@joe ")
+    assert !s.notes.replace_range(mut w,id,c.position,0,1,"x")
+    assert s.notes.value() == "Zoë @joe "
+    assert s.notes.input(mut w,id,.Commit { text: "/he" })
+    assert s.notes.completion() is .Some(q) && q.command && q.query == "he"
+    assert s.notes.input(mut w,id,.Preedit { text: "文",cursor_start: 0,cursor_end: 0 })
+    assert s.notes.completion() is .None && s.notes.position() is .None
+}

@@ -1,0 +1,92 @@
+namespace plasma
+
+@derive(Copy)
+pub struct DocumentMatch { key: u64, row: u64 }
+
+/// One entry per matching row in document order. Group nearby markers at
+/// draw time, but retain individual matches for previous/next navigation.
+pub struct DocumentMap {
+    priv rows: u64 = 0
+    priv hits: Vec<DocumentMatch> = []
+    priv at: u64 = 0
+}
+
+/// O(rows), only on query or model changes. Reuse stable keys across reorder.
+pub fn DocumentMap.collect(mut m: DocumentMap,rows: u64,match_at: |u64| -> Option<u64>) {
+    let old = m.current()
+    m.rows = rows
+    m.hits.clear()
+    m.at = 0
+    for i in 0..rows {
+        let .Some(key) = match_at(i) else { continue }
+        if old is .Some(hit) && hit.key == key { m.at = m.hits.len() }
+        m.hits.push(DocumentMatch { key,row: i })
+    }
+}
+
+pub fn DocumentMap.len(m: DocumentMap) -> u64 { m.hits.len() }
+pub fn DocumentMap.position(m: DocumentMap) -> u64 { if m.len() == 0 { 0 } else { m.at+1 } }
+pub fn DocumentMap.current(m: DocumentMap) -> Option<DocumentMatch> {
+    if m.at >= m.len() { .None } else { .Some(m.hits[m.at]) }
+}
+
+pub fn DocumentMap.step(mut m: DocumentMap,forward: bool) {
+    if m.len() == 0 { return }
+    m.at = if forward { (m.at+1)%m.len() } else if m.at == 0 { m.len()-1 } else { m.at-1 }
+}
+
+/// Reject old callbacks after an edit. Search by stable key, never by bin.
+pub fn DocumentMap.preview(mut m: DocumentMap,key: u64) -> bool {
+    for i in 0..m.len() {
+        if m.hits[i].key == key { m.at = i; return true }
+    }
+    false
+}
+
+fn DocumentMap.lower(m: DocumentMap,row: u64) -> u64 {
+    let lo = 0u64
+    let hi = m.len()
+    while lo < hi {
+        let mid = lo+(hi-lo)/2
+        if m.hits[mid].row < row { lo = mid+1 } else { hi = mid }
+    }
+    lo
+}
+
+/// Mount at most 32 marks. A mark previews the first hit in its bin.
+/// Selecting an active crowded mark cycles the hits in that bin.
+pub fn DocumentMap.render<Msg: std.Storable>(m: DocumentMap,mut v: ui.View<Msg>,key: str,
+    height: f32,p: Palette,send: |u64| -> Msg) {
+    if height < 24.0 || !std.f32.is_finite(height) || m.len() == 0 { return }
+    let bins = std.num.min<u64>(m.rows,std.num.min<f32>(32.0,height/24.0).to_u64())
+    let size = height/bins.to_f32()
+    let col = v.open_col(key,ui.Box { w: .Fixed(28.0),h: .Fixed(height),gap: 0.0 })
+    let lo = 0u64
+    for i in 0..bins {
+        let end = (m.rows/bins)*(i+1)+(m.rows%bins)*(i+1)/bins
+        let hi = m.lower(end)
+        let slot = v.open_stack_ix(i,ui.Box { w: .Fill,h: .Fixed(size) })
+        if hi > lo {
+            let active = m.at >= lo && m.at < hi
+            let pick = if active && m.at+1 < hi { m.at+1 } else { lo }
+            let hit = m.hits[pick]
+            let label = "Match ${pick+1} of ${m.len()}"
+            let style = v.style(ui.Style { bg: .Some(ui.Color.clear()),hover_bg: .Some(ink(p.hover)),radius: 5.0,
+                focus_for: v.scope_id().child("mark"),color: .Some(ui.Color.clear()),font: ui.Font.sized(0.0,ui.FACE_REGULAR),
+                pad: ui.Insets.zero() })
+            v.button_box("mark",label,.Fill,.Fill,style,send(hit.key))
+            if active { v.describe(ui.SELECTABLE | ui.SELECTED,"") }
+            let face = v.open_row("face",ui.Box { w: .Fill,h: .Fill,align: .Center,justify: .Center })
+            v.decorative()
+            let tint = if active { p.accent } else { p.muted }
+            v.rect("tick",ui.Box { w: .Fixed(if active { 18.0 } else { 10.0 }),h: .Fixed(if hi-lo > 1 { 4.0 } else { 2.0 }),
+                style: v.style(ui.Style { bg: .Some(ink(tint)),radius: 2.0 }) })
+            v.end(move face)
+        }
+        v.end(move slot)
+        lo = hi
+    }
+    v.end(move col)
+}
+
+pub fn DocumentMap.new() -> DocumentMap { DocumentMap {} }

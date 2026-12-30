@@ -23,11 +23,11 @@ pub struct Placed {
     shrunk: bool
 }
 
-priv fn valid_position(n: f32) -> bool { n >= -ui.MAX_LAYOUT_F32 && n <= ui.MAX_LAYOUT_F32 }
+fn valid_position(n: f32) -> bool { n >= -ui.MAX_LAYOUT_F32 && n <= ui.MAX_LAYOUT_F32 }
 
-priv fn positive_length(n: f32) -> bool { n > 0.0 && n <= ui.MAX_LAYOUT_F32 }
+fn positive_length(n: f32) -> bool { n > 0.0 && n <= ui.MAX_LAYOUT_F32 }
 
-priv fn valid_box(r: ui.Rect) -> bool {
+fn valid_box(r: ui.Rect) -> bool {
     valid_position(r.x) && valid_position(r.y) && positive_length(r.w) && positive_length(r.h) &&
         r.right() > r.x && r.bottom() > r.y
 }

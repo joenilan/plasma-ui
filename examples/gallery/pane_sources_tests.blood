@@ -1,0 +1,76 @@
+namespace gallery.tests
+
+test "panes device identity survives hotplug and reconnects exactly once" {
+    let link = plasma.Connection.new(91,8,.Connected)
+    assert link.disconnect() && !link.disconnect() && link.status() is .Unavailable
+    let .Some(ticket) = link.retry() else { assert false; return }
+    assert ticket.id == 91 && link.status() is .Retrying && link.retry() is .None
+    assert link.finish(ticket,true) && !link.finish(ticket,true) && link.ready()
+    let a = gallery.PaneWorkspace {}
+    a.board.visible = true
+    a.sources.visible = true
+    let w = ui.Scene.new<gallery.PaneStudioEvent>(540.0,400.0)
+    defer w.close()
+    render_pane(a,mut w)
+    let row = gallery.source_row(11)
+    panes_key(mut a,mut w,.Focus(row))
+    panes_key(mut a,mut w,.Key { key: .F { n: 6 } })
+    assert a.sources.selected == 11 && !a.sources.links[0].ready() && w.focused() == row
+    panes_key(mut a,mut w,.Key { key: .F { n: 6 } })
+    panes_key(mut a,mut w,.Activate(gallery.source_root().index(11).child("finish")))
+    assert a.sources.speak && a.sources.selected == 11 && w.focused() == row
+}
+
+test "panes device pad shares the command and ignores repeats after disconnect" {
+    let a = gallery.PaneWorkspace {}
+    a.sources.visible = true
+    let token = a.sources.links[0].token()
+    let cmds = ui.Cmds.new<gallery.PaneStudioEvent>()
+    cmds = gallery.pane_update(mut a,.Sources(.Monitor(11)),move cmds)
+    assert a.sources.muted[0]
+    cmds = gallery.pane_update(mut a,.Sources(.Pad(token,1,true)),move cmds)
+    assert !a.sources.muted[0]
+    cmds = gallery.pane_update(mut a,.Sources(.Pad(token,2,true)),move cmds)
+    assert !a.sources.muted[0]
+    cmds = gallery.pane_update(mut a,.Sources(.Pad(token,3,false)),move cmds)
+    cmds = gallery.pane_update(mut a,.Sources(.Pad(token,2,true)),move cmds)
+    assert !a.sources.muted[0] && a.sources.links[0].disconnect()
+    cmds = gallery.pane_update(mut a,.Sources(.Pad(token,4,true)),move cmds)
+    assert !a.sources.muted[0]
+    let .Some(ticket) = a.sources.links[0].retry() else { assert false; return }
+    assert a.sources.links[0].finish(ticket,true)
+    let _ = gallery.pane_update(mut a,.Sources(.Pad(token,5,true)),move cmds)
+    assert !a.sources.muted[0]
+}
+
+test "panes source account rejects a reply from the previous identity" {
+    let s = gallery.PaneSources { visible: true }
+    let cmds = ui.Cmds.new<gallery.PaneStudioEvent>()
+    assert s.links[1].status() is .SignedOut && s.links[2].status() is .Unavailable
+    s.update(.Select(27),mut cmds)
+    s.update(.Change(27),mut cmds)
+    assert s.links[1].status() is .Configured
+    s.update(.Change(27),mut cmds)
+    assert s.links[1].status() is .Retrying
+    s.update(.Identity(27),mut cmds)
+    s.update(.Complete(27),mut cmds)
+    assert s.notice == "Old reply ignored" && !s.speak && s.links[1].status() is .Configured
+}
+
+test "panes source favorites stay separate from recent and filter by name" {
+    let s = gallery.PaneSources { visible: true }
+    let cmds = ui.Cmds.new<gallery.PaneStudioEvent>()
+    s.update(.Filter(1),mut cmds)
+    assert s.key_at(0) == 0 && s.key_at(2) == 84
+    s.update(.Filter(2),mut cmds)
+    assert s.key_at(0) == 11 && s.key_at(1) == 0
+    s.update(.Filter(0),mut cmds)
+    s.update(.Query("MoNi"),mut cmds)
+    assert s.key_at(0) == 0 && s.key_at(2) == 84
+    s.update(.Select(84),mut cmds)
+    s.update(.Query(""),mut cmds)
+    s.update(.Filter(2),mut cmds)
+    assert s.key_at(0) == 84 && s.key_at(1) == 11
+    s.update(.Star(84),mut cmds)
+    assert s.key_at(0) == 84 && !s.favorite[2]
+}

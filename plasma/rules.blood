@@ -1,0 +1,85 @@
+namespace plasma
+
+/// Capture is provisional until an unoccupied control is accepted. Device input
+/// and persistence are supplied by the application.
+@derive(Copy)
+pub struct BindingCapture {
+    saved: u64 = 1
+    occupied: u64 = 2
+    learning: bool = false
+    collision: bool = false
+}
+pub fn BindingCapture.begin(mut s: BindingCapture) { s.learning = true; s.collision = false }
+pub fn BindingCapture.cancel(mut s: BindingCapture) { s.learning = false; s.collision = false }
+pub fn BindingCapture.receive(mut s: BindingCapture,control: u64) -> bool {
+    if !s.learning || control == 0 { return false }
+    if control == s.occupied { s.collision = true; return false }
+    s.saved = control
+    s.learning = false
+    s.collision = false
+    true
+}
+
+@derive(Copy, Eq)
+pub enum RuleOperator { Above, Between }
+@derive(Copy)
+pub struct Rule {
+    id: u64
+    op: RuleOperator = .Above
+    low: i64 = 0
+    high: i64 = 0
+}
+pub fn Rule.valid(r: Rule) -> bool { !(r.op is .Between) || r.low < r.high }
+/// IDs travel with the rule, so validation and focus survive reordering.
+@derive(Copy)
+pub struct RuleSet { rows: [Rule;2] = [Rule { id: 101,low: 10,high: 20 },Rule { id: 202,low: 30,high: 40 }] }
+pub fn RuleSet.index(s: RuleSet,id: u64) -> u64 {
+    for i in 0..2u64 { if s.rows[i].id == id { return i } }
+    2
+}
+pub fn RuleSet.operator(mut s: RuleSet,id: u64,op: RuleOperator) {
+    let i = s.index(id)
+    if i < 2 { s.rows[i].op = op }
+}
+pub fn RuleSet.bounds(mut s: RuleSet,id: u64,low: i64,high: i64) {
+    let i = s.index(id)
+    if i < 2 { s.rows[i].low = low; s.rows[i].high = high }
+}
+pub fn RuleSet.move_by(mut s: RuleSet,id: u64,up: bool) -> bool {
+    let i = s.index(id)
+    if i >= 2 || (up && i == 0) || (!up && i == 1) { return false }
+    let j = if up { i-1 } else { i+1 }
+    let row = s.rows[i]
+    s.rows[i] = s.rows[j]
+    s.rows[j] = row
+    true
+}
+pub fn RuleSet.valid_id(s: RuleSet,id: u64) -> bool {
+    let i = s.index(id)
+    i < 2 && s.rows[i].valid()
+}
+
+/// Two-value example bank; processing and persistence remain application-owned.
+@derive(Copy)
+pub struct ParameterBank {
+    preset: u64 = 0
+    values: [i64;2] = [50,50]
+}
+pub fn ParameterBank.default_at(s: ParameterBank,i: u64) -> i64 {
+    if i >= 2 { return 0 }
+    if s.preset == 0 { 50 } else if i == 0 { 75 } else { 25 }
+}
+pub fn ParameterBank.choose(mut s: ParameterBank,preset: u64) {
+    if preset >= 2 { return }
+    s.preset = preset
+    s.restore()
+}
+pub fn ParameterBank.set(mut s: ParameterBank,i: u64,value: i64) {
+    if i < 2 && value >= 0 && value <= 100 { s.values[i] = value }
+}
+pub fn ParameterBank.overridden(s: ParameterBank,i: u64) -> bool {
+    i < 2 && s.values[i] != s.default_at(i)
+}
+pub fn ParameterBank.restore(mut s: ParameterBank) {
+    for i in 0..2u64 { s.values[i] = s.default_at(i) }
+}

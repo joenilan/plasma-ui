@@ -1,0 +1,40 @@
+namespace gallery
+
+pub fn gain_root() -> ui.Id { ui.key("desktop").child("main").child("pane").child("studio").child("gain") }
+pub fn label_editor() -> ui.Id { desk_port().child("flow").child("labels").child("draft") }
+
+fn DeskDemo.commit_gain(mut a: DeskDemo,amount: i64,merge: bool = false) {
+    a.scrub.cancel()
+    if amount != a.gain {
+        let change = plasma.NumberChange { before: a.gain,after: amount }
+        if merge {
+            a.gain_log.merge(gain_root().child("knob"),a.clock,change,"Gain",{ mut old,move next =>
+                old.after = next.after
+                old.before != old.after
+            })
+        } else { a.gain_log.record(change,"Gain") }
+    }
+    a.gain = amount
+    a.amount = "${amount}"
+}
+
+fn DeskDemo.replay_gain(mut a: DeskDemo,request: plasma.HistoryRequest,mut cmds: ui.Cmds<DeskEvent>) {
+    a.scrub.cancel()
+    let n = a.gain
+    if request.action is .Undo { let _ = a.gain_log.undo({ edit => n = edit.before }) }
+    else { let _ = a.gain_log.redo({ edit => n = edit.after }) }
+    a.gain = n
+    a.amount = "${n}"
+    a.gain_log.settle(request,gain_root().child("changes"),mut cmds)
+}
+
+pub fn DeskDemo.advance_hold(mut a: DeskDemo,mut scene: ui.Scene<DeskEvent>,now: u64) -> bool {
+    if !a.clear_labels.holding() { return false }
+    if a.selected != 7 || a.tokens.len() == 0 { a.clear_labels.cancel() }
+    else if a.clear_labels.tick(now) {
+        a.tokens.clear()
+        let _ = scene.eph.focus_to(label_editor())
+    }
+    scene.invalidate()
+    a.clear_labels.holding()
+}

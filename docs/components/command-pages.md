@@ -2,6 +2,8 @@
 
 `CommandPages` is a command search whose results can arrive later and open further pages. Open **Slider & Toggle → More → Command Pages**, or read the [demo](../../examples/gallery/command_pages.blood). For a fixed list with groups and shortcuts, use the [command palette](../api.md#command-palette).
 
+The [quick-open example](../desktop-example.md#quick-open) uses a single palette across files, views and commands. The [native host](../../examples/desktop/panes.blood) passes events to the dismiss handler first and uses the search deadline to limit how long it sleeps.
+
 ## In an application
 
 ```blood

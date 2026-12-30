@@ -14,6 +14,6 @@ Send events to `handle` and call `block.area.settle` with `root.child("scroll").
 
 ## Limits
 
-`code_tokens` is a small lexer for examples. It does not handle raw strings or nested comments. Use your own spans for a real language. Text cannot be selected by pointer. Only lines near the view are mounted, so a screen reader reaches other lines after scrolling. Each redraw makes two allocations for the scroll area's message scope.
+`code_tokens` is a small lexer for examples. It does not handle raw strings or nested comments. Use your own spans for a real language. Text cannot be selected by pointer. Only lines near the view are mounted, so a screen reader reaches other lines after scrolling. Scroll actions go directly to the parent's message type. Generic renderers need `Msg: std.Storable`.
 
 [Tests](../examples/gallery/code_demo_tests.blood) cover malformed spans, original bytes and 100,000 lines. See the [window, speech and cost checks](workspace-checks.md).

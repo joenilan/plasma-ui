@@ -164,3 +164,45 @@ test "overflow dismissal survives expansion and pointer selection maps back to t
     bars_step(mut a,mut w)
     assert a.demo.strip.menu.current() is .None && w.focused() == guide
 }
+
+test "toolbar chords follow overflow without moving focus or activating disabled items" {
+    for rtl in [false,true] {
+        let a = bars_app(rtl)
+        let w = ui.Scene.new<gallery.BarsEvent>(440.0,500.0)
+        defer w.close()
+        let tool = a.demo.tools.id(3)
+        let more = a.demo.tools.id(6)
+        let chord = plasma.Shortcut { key: .Char { ch: 108 },mods: ui.Mods { cmd: true,shift: true } }
+        a.demo.extent = 440.0
+        bars_step(mut a,mut w)
+        bars_input(mut a,mut w,.Focus(tool))
+        bars_input(mut a,mut w,.Key { key: chord.key,mods: chord.mods })
+        assert a.demo.tools.items[3].kind is .Check(false) && w.focused() == tool
+        a.demo.extent = 44.0
+        w.invalidate()
+        bars_step(mut a,mut w)
+        assert w.rect_of(tool) is .None && w.focused() == more
+        bars_input(mut a,mut w,.Key { key: chord.key,mods: chord.mods })
+        assert a.demo.tools.items[3].kind is .Check(true) && w.focused() == more
+        bars_key(mut a,mut w,.Down)
+        let entries = a.demo.tools.entries(a.demo.strip)
+        assert entries.len == 6 && entries[1].disabled && entries[3].hint == "Ctrl+Shift+L" && entries[4].label == "Mute"
+        bars_input(mut a,mut w,.Key { key: chord.key,mods: chord.mods })
+        assert a.demo.tools.items[3].kind is .Check(true)
+        bars_key(mut a,mut w,.Escape)
+        a.demo.extent = 440.0
+        w.invalidate()
+        bars_step(mut a,mut w)
+        assert w.focused() == tool
+        a.demo.tools.items[3].disabled = true
+        assert a.demo.tools.shortcut_pick(3,chord) is .None
+        w.invalidate()
+        bars_step(mut a,mut w)
+        bars_input(mut a,mut w,.Key { key: chord.key,mods: chord.mods })
+        assert a.demo.tools.items[3].kind is .Check(true)
+        a.demo.tools.faces[4].shortcut = .Some(chord)
+        assert a.demo.tools.shortcut_pick(4,chord) is .Some(_)
+        a.demo.tools.items[3].disabled = false
+        assert a.demo.tools.shortcut_pick(4,chord) is .None
+    }
+}

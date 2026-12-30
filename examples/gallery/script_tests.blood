@@ -1,0 +1,108 @@
+namespace gallery.tests
+
+test "panes archive caps work and opens the final line read only" {
+    let text = "Head\n"
+    for _ in 0..17000u64 { text.push("A recording with multiple tracks\r\n") }
+    text.push("Final 🎧")
+    let size = text.len
+    assert size > plasma.EDITOR_BYTES
+    let d = plasma.PagedEditor.open(move text,7)
+    assert d.large() && d.start == 0 && d.end <= 16384 && d.views[0].read_only()
+    assert d.views[0].line_count() <= 7 && !d.views[0].insert("replace")
+    d.jump(true)
+    assert d.end == size && size-d.start <= 16384 && d.views[0].line() == 7
+    assert d.views[0].value().ends_with("Final 🎧") && !d.views[0].can_undo()
+    d.jump(false)
+    assert d.views[0].value().starts_with("Head\n") && d.views[0].line() == 1
+    let one = ""
+    for _ in 0..5000u64 { one.push("🎧") }
+    one.push("Z")
+    let last = plasma.source_page(one,true,1)
+    assert last.truncated && last.text.len <= 16384 && last.text.ends_with("🎧Z")
+    let end = plasma.source_page("a\r\nb\r\n",true,1)
+    assert end.text.len == 0 && end.start == end.end
+    assert plasma.source_page("a\r\nb",false,1).text == "a"
+}
+
+test "panes shaped code maps tabs graphemes and reversed glyph positions" {
+    let .Some(e) = move plasma.Editor.new("a\t🎧é אבz") else { assert false; return }
+    let .Some(line) = move e.code_line(1) else { assert false; return }
+    assert line.text == "a   🎧é אבz" && line.stops.len() == 9 && line.stops[2] == 4
+    let x: Vec<f32> = [0.0,8.0,32.0,50.0,58.0,66.0,76.0,87.0,95.0,
+        0.0,8.0,32.0,50.0,58.0,87.0,76.0,87.0,95.0,
+        8.0,32.0,50.0,58.0,66.0,76.0,66.0,95.0,95.0]
+    assert e.prepare_line(move line,move x)
+    let offsets = [0u64,1,2,6,9,10,12,14,15]
+    for off in offsets {
+        let .Some(caret) = e.code_caret(1,off) else { assert false; return }
+        assert e.code_hit(1,caret) == .Some(off)
+    }
+    assert e.code_hit(1,24.0) == .Some(2) && e.code_caret(1,7) is .None
+    e.handle(.Point { slot: 0,x: 76.0,column: 10,extend: false,drag: false })
+    assert e.selection().caret == 12
+    let .Some(old) = move e.code_line(1) else { assert false; return }
+    assert e.insert("x") && e.code_hit(1,76.0) is .None
+    let empty: Vec<f32> = []
+    assert !e.prepare_line(move old,move empty)
+}
+
+test "panes multiple carets merge overlaps and replace rectangles atomically" {
+    let .Some(e) = move plasma.Editor.new("alpha\nbeta\ngamma") else { assert false; return }
+    let ranges = plasma.EditRanges.new(e)
+    assert ranges.add(e,6,6) && ranges.add(e,0,0) && ranges.add(e,0,0) && ranges.count() == 2
+    assert ranges.replace(mut e,"+") && e.value() == "+alpha\n+beta\ngamma"
+    e.command(.Undo)
+    assert e.value() == "alpha\nbeta\ngamma" && !e.can_undo()
+    let both = plasma.EditRanges.new(e)
+    assert both.add(e,4,2) && both.add(e,0,3) && both.count() == 1
+    assert both.replace(mut e,"Z") && e.value() == "Za\nbeta\ngamma"
+    let rect = plasma.EditRanges.new(e)
+    assert rect.rectangle(e,1,3,1,3) && rect.count() == 3
+    assert rect.replace(mut e,"x") && e.value() == "Zx\nbxa\ngxma"
+    e.command(.Undo)
+    assert e.value() == "Za\nbeta\ngamma"
+    assert !rect.replace(mut e,"stale")
+}
+
+test "panes history labels track checkout and discard the abandoned branch" {
+    let .Some(e) = move plasma.Editor.new("take") else { assert false; return }
+    for i in 1..4u64 {
+        assert e.insert("a")
+        e.tag_edit(i)
+    }
+    assert e.history_count() == 3 && e.history_position() == 3
+    assert e.checkout(1) && e.value() == "atake" && e.history_tag(2) == .Some(3)
+    assert e.insert("b")
+    e.tag_edit(7)
+    assert e.value() == "abtake" && e.history_tag(1) == .Some(7)
+    assert e.history_count() == 2 && !e.can_redo() && !e.checkout(3)
+    assert e.checkout(0) && e.value() == "take" && e.checkout(2) && e.value() == "abtake"
+}
+
+test "panes nested folds survive edits above the outline and open on search" {
+    let .Some(e) = move plasma.Editor.new("take\ncue\n  fade\n    left\n    right\nfinish") else { assert false; return }
+    assert e.go_to(3)
+    e.command(.Fold)
+    assert e.go_to(2)
+    e.command(.Fold)
+    assert e.visible_count() == 3 && e.folded(2) && e.folded(3)
+    assert e.go_to(1) && e.insert("start\n")
+    assert e.folded(3) && e.folded(4) && e.visible_count() == 4
+    assert e.find("left",false) && e.line() == 5 && e.selected() == "left"
+    assert !e.folded(3) && !e.folded(4) && e.visible_count() == 7
+}
+
+test "panes diagnostic navigation rejects stale signatures and wraps by severity" {
+    let .Some(e) = move plasma.Editor.new("one\ntwo\nthree") else { assert false; return }
+    let d = plasma.Findings.new()
+    let rev = e.revision()
+    let items: Vec<plasma.CodeFinding> = [
+        plasma.CodeFinding { line: 1,message: "Missing channel",severity: .Error,signature: "set(channel)" },
+        plasma.CodeFinding { line: 3,message: "Muted",severity: .Warning,signature: "listen(gain)" }]
+    assert d.resolve(e,rev,move items) && d.reveal(mut e,0) && d.signature(e) == "set(channel)"
+    assert d.severity(e) is .Some(.Error) && d.reveal(mut e,-1) && e.line() == 3
+    assert d.severity(e) is .Some(.Warning) && d.reveal(mut e,1) && e.line() == 1
+    assert e.insert("A") && !d.reveal(mut e,1) && d.signature(e).len == 0
+    let late: Vec<plasma.CodeFinding> = [plasma.CodeFinding { line: 1,message: "Late",severity: .Info }]
+    assert !d.resolve(e,rev,move late) && d.count(e) == 0
+}

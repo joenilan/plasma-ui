@@ -4,6 +4,7 @@ namespace plasma
 /// the window number from Scene.open_in (Scene.new uses 1).
 pub struct Textarea {
     priv committed: str
+    priv cursor_box: Option<ui.Rect> = .None
     priv document: ui.SharedDocument
     priv pane: ui.authority.Owner
     // Unfinished input-method text. The document shows it, value() does not.
@@ -65,6 +66,7 @@ priv fn Textarea.move_to<Msg>(mut state: Textarea, mut scene: ui.Scene<Msg>, fie
     rev: u64, anchor: u64, caret: u64, scroll: f32) {
     let pos = ui.doc.Selection { anchor,caret }
     if !state.document.position(state.pane,rev,pos,scroll) { return }
+    state.cursor_box = .None
     // The scene has one caret. Leave it with the field that has focus.
     if scene.focused() != field { return }
     if anchor == caret { let _ = scene.eph.caret_to(field,caret.to_u32()) }
@@ -332,6 +334,7 @@ priv fn Textarea.cancel<Msg>(mut state: Textarea, mut scene: ui.Scene<Msg>, fiel
 pub fn Textarea.settle<Msg>(mut state: Textarea, mut scene: ui.Scene<Msg>, field: ui.Id, ui_scale: f32, p: Palette,
     line: |ui.Font, Vec<u8>, u32, u32| -> ui.engine.GlyphMetrics) -> bool {
     if scene.focused() != field {
+        state.cursor_box = .None
         if state.cancel(mut scene,field) {
             scene.slab.shown.cancel_ime = true
             return true
@@ -396,6 +399,7 @@ pub fn Textarea.settle<Msg>(mut state: Textarea, mut scene: ui.Scene<Msg>, field
     let y = y0+top
     if state.compose is .None || lo == hi { area_mark(mut state.marks,node,x,y,1.5,h,ink(p.text)) }
     let below = std.num.max<f32>(0.0,std.num.min<f32>(y,at.h-h))
+    state.cursor_box = .Some(ui.Rect.new(at.x+x,at.y+below,1.5,h))
     let cursor = ui.ImeCursor.at(ui.Rect.new(at.x+x,at.y+below,1.5,h),0u32,0u32)
     // Blood clears the marks on a full step and keeps them otherwise.
     let kept = 0u64
@@ -585,4 +589,87 @@ priv fn area_snap(bytes: [u8], at: u64) -> u64 {
     let from = at
     while from > 0 && at-from < 64 && bytes[from] != 10u8 && bytes[from] != 32u8 { from -= 1 }
     ui.snap_utf8_cluster(bytes,from,bytes.len,at)
+}
+
+/// Positions are UTF-8 byte offsets. A rectangle is available only after
+/// settle for this focused field, in window coordinates.
+@derive(Copy)
+pub struct DraftPosition {
+    priv owner: ui.authority.Owner
+    revision: u64
+    anchor: u64
+    caret: u64
+    rect: Option<ui.Rect>
+}
+
+pub fn Textarea.position(state: Textarea) -> Option<DraftPosition> {
+    if state.composing() { return .None }
+    let session = state.document.session(state.pane)?
+    .Some(DraftPosition { owner: state.pane,revision: session.rev,anchor: session.selection.anchor,caret: session.selection.caret,rect: state.cursor_box })
+}
+
+/// One checked splice. Reject stale completions after typing, moving the
+/// caret, switching fields or starting an IME composition.
+pub fn Textarea.replace_range<Msg>(mut state: Textarea,mut scene: ui.Scene<Msg>,field: ui.Id,
+    pos: DraftPosition,from: u64,to: u64,text: str) -> bool {
+    if !state.accepts(scene,field) || state.composing() || from > to || to > state.committed.len { return false }
+    let .Some(session) = state.document.session(state.pane) else { return false }
+    if state.pane != pos.owner || session.rev != pos.revision || session.selection.caret != pos.caret || session.selection.anchor != pos.anchor { return false }
+    if ui.doc.boundary(state.committed,from,.Before) != from || ui.doc.boundary(state.committed,to,.After) != to { return false }
+    state.splice(mut scene,field,session,ui.doc.Selection { anchor: from,caret: to },text)
+    if state.document.session(state.pane) is .Some(after) { return session.rev != after.rev }
+    false
+}
+
+pub struct Completion {
+    position: DraftPosition
+    start: u64
+    command: bool
+    query: str
+}
+
+/// Find a whitespace-delimited @mention or /command at the insertion point.
+/// Ignore mid-address @, selected text, long tokens and unfinished input.
+pub fn Textarea.completion(state: Textarea) -> Option<Completion> {
+    let pos = state.position()?
+    if pos.anchor != pos.caret || pos.caret == 0 { return .None }
+    let start = pos.caret
+    while start > 0 && state.committed.byte(start-1) > 32 {
+        start -= 1
+        if pos.caret-start > 128 { return .None }
+    }
+    if start == pos.caret { return .None }
+    let marker = state.committed.byte(start)
+    if marker != 64 && marker != 47 { return .None }
+    .Some(Completion { position: pos,start,command: marker == 47,query: state.committed[start+1..pos.caret].clone() })
+}
+
+/// A deferred paste owns a single sanitized clipboard read. Applications can
+/// inspect the text before offering a file reference, cancellation or insertion.
+pub struct DraftPaste {
+    text: str
+    priv at: DraftPosition
+}
+
+pub fn Textarea.inspect_paste<Msg>(state: Textarea,scene: ui.Scene<Msg>,field: ui.Id,input: ui.Input,
+    read: () -> Option<str>) -> Option<DraftPaste> {
+    let .Key { key,mods } = input else { return .None }
+    if !(ui.edit_key(key,mods) is .Paste) || !state.accepts(scene,field) { return .None }
+    let pos = state.position()?
+    let raw = read()?
+    .Some(DraftPaste { text: pasted_lines(raw),at: pos })
+}
+
+/// Recheck focus, owner, revision and selection before consuming an offer.
+pub fn DraftPaste.current<Msg>(paste: DraftPaste,state: Textarea,scene: ui.Scene<Msg>,field: ui.Id) -> bool {
+    if !state.accepts(scene,field) { return false }
+    let .Some(pos) = state.position() else { return false }
+    pos.owner == paste.at.owner && pos.revision == paste.at.revision &&
+        pos.anchor == paste.at.anchor && pos.caret == paste.at.caret
+}
+
+pub fn Textarea.insert_paste<Msg>(mut state: Textarea,mut scene: ui.Scene<Msg>,field: ui.Id,move paste: DraftPaste) -> bool {
+    if paste.text.len == 0 { return false }
+    let pos = paste.at
+    state.replace_range(mut scene,field,pos,std.num.min<u64>(pos.anchor,pos.caret),std.num.max<u64>(pos.anchor,pos.caret),paste.text)
 }

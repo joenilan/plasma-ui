@@ -1,0 +1,235 @@
+namespace gallery
+
+const PROJECT_NAMES: [str;3] = ["Session","Cues","Notes"]
+const PROJECT_TEXT: [str;3] = ["mic left\nlevel 01\nlevel 02\nlevel 03\nlevel 04\nlevel 05\nlevel 06\nlevel 07\nlevel 08\nlevel 09\nlevel 10\nlevel 11\nlevel 12\nlevel 13\nlevel 14\nlevel 15\nlevel 16\nlevel 17\nlevel 18\nlevel 19\nlevel 20\nmic right\nend","mic center\nfade","check mic"]
+
+pub enum ProjectEvent {
+    Browse, Refresh, Stage(u64), Inspect(u64), Show, Close, Query(str), Replace(str), Preview, Select(u64), Toggle, Apply, Diff(plasma.DiffEvent),
+    Note(str), Decide(plasma.HunkChoice), Change, Compare, Keep, Reload, Draft(str), Save
+}
+
+pub struct PaneProject {
+    browsing: bool = false
+    browser: ChangeBrowser = ChangeBrowser {}
+    visible: bool = false
+    query: str = "mic"
+    replacement: str = "bus"
+    files: [str;3] = PROJECT_TEXT
+    revisions: [u64;3] = [1;3]
+    checked: [bool;3] = [true;3]
+    reviews: Vec<plasma.DiffReview> = []
+    selected: u64 = 0
+    status: str = ""
+    conflict: bool = false
+    disk: str = "Recording notes"
+    draft: str = "Recording notes · take two"
+    version: u64 = 1
+    base: u64 = 1
+    compared: u64 = 0
+    changes: Vec<plasma.DiffReview> = []
+}
+
+fn project_id() -> ui.Id { ui.key("studio").child("project") }
+
+fn project_replace(text: str,query: str,replacement: str) -> str {
+    if query.len == 0 { return text.clone() }
+    let result = ""
+    let i = 0u64
+    let from = 0u64
+    while i+query.len <= text.len {
+        if text.is_char_boundary(i) && text.is_char_boundary(i+query.len) && text[i..i+query.len] == query {
+            result.push(text[from..i])
+            result.push(replacement)
+            i += query.len
+            from = i
+        } else { i += 1 }
+    }
+    result.push(text[from..text.len])
+    move result
+}
+
+fn PaneProject.preview(mut a: PaneProject) {
+    a.reviews.clear()
+    let count = 0u64
+    for i in 0..3u64 {
+        let diff = plasma.Diff.new(a.files[i],project_replace(a.files[i],a.query,a.replacement))
+        a.checked[i] = diff.hunks.len() > 0
+        if a.checked[i] { count += 1 }
+        a.reviews.push(plasma.DiffReview.new(i+1,a.revisions[i],move diff,.Incoming))
+    }
+    a.status = "Matching files · ${count}"
+}
+
+fn PaneProject.apply(mut a: PaneProject) {
+    let skipped = 0u64
+    let changed = 0u64
+    for i in 0..a.reviews.len() {
+        if !a.checked[i] { continue }
+        let .Some(text) = move a.reviews[i].result(i+1,a.revisions[i]) else { skipped += 1; continue }
+        if text != a.files[i] {
+            a.files[i] = move text
+            a.revisions[i] += 1
+            changed += 1
+        }
+    }
+    a.reviews.clear()
+    a.status = "Updated ${changed} · Skipped ${skipped}"
+}
+
+fn PaneProject.compare(mut a: PaneProject) {
+    a.compared = a.version
+    a.changes.clear()
+    a.changes.push(plasma.DiffReview.new(4,a.version,plasma.Diff.new(a.draft,a.disk)))
+    a.status = "Compare draft and disk"
+}
+
+pub fn PaneProject.update(mut a: PaneProject,move action: ProjectEvent,mut cmds: ui.Cmds<PaneStudioEvent>) {
+    let i = a.selected
+    let reload = action is .Reload
+    match move action {
+        .Browse => {
+            a.browsing = !a.browsing
+            if a.browsing && a.browser.paths.len() == 0 { a.browser.load(false) }
+            a.status = if a.browsing { "Select individual paths to include" } else { "Project files" }
+        }
+        .Refresh => { a.browser.load(true); a.status = "Refreshed · new paths excluded" }
+        .Inspect(index) => if index < a.browser.paths.len() { a.browser.current = index }
+        .Stage(index) => if index < a.browser.paths.len() {
+            a.browser.paths[index].selected = !a.browser.paths[index].selected
+            a.status = if a.browser.paths[index].selected { "Path included" } else { "Path excluded" }
+        }
+        .Show => {
+            a.visible = true
+            if a.reviews.len() == 0 { a.preview() }
+            cmds.focus(project_id().child("search").child("query"))
+        }
+        .Close => {
+            a.visible = false
+            a.browsing = false
+            a.conflict = false
+            cmds.focus(script_root().child("bar").child("project"))
+        }
+        .Select(index) => if index < 3 { a.selected = index }
+        .Toggle => a.checked[i] = !a.checked[i]
+        .Query(text) => { a.query = move text; a.reviews.clear(); a.status = "Preview required" }
+        .Replace(text) => { a.replacement = move text; a.reviews.clear(); a.status = "Preview required" }
+        .Preview => a.preview()
+        .Apply => a.apply()
+        .Note(text) => if i < a.reviews.len() { a.reviews[i].comment(move text) }
+        .Decide(choice) => if i < a.reviews.len() { a.reviews[i].choose(choice) }
+        .Diff(event) => {
+            if a.browsing && a.browser.current < a.browser.paths.len() { a.browser.paths[a.browser.current].diff.handle(event) }
+            else if a.conflict && a.changes.len() > 0 { a.changes[0].diff.handle(event) }
+            else if i < a.reviews.len() { a.reviews[i].diff.handle(event) }
+        }
+        .Change => {
+            if a.conflict {
+                a.version += 1
+                a.disk = "External take ${a.version}"
+                a.status = "Changed on disk · compare before saving"
+            } else {
+                a.revisions[i] += 1
+                a.files[i].push("\nexternal edit")
+                a.status = "File changed on disk"
+            }
+        }
+        .Compare => {
+            a.conflict = !a.conflict
+            if a.conflict { a.compare() }
+            else { a.status = "Project files" }
+        }
+        .Draft(text) => { a.draft = move text; a.changes.clear(); a.compared = 0; a.status = "Unsaved draft" }
+        .Reload | .Keep => {
+            if a.compared != a.version { a.compare(); a.status = "Compare again · disk changed"; return }
+            if reload { a.draft = a.disk.clone(); a.status = "Reloaded from disk" }
+            else { a.status = "Draft kept · save when ready" }
+            a.base = a.version
+            a.changes.clear()
+        }
+        .Save => {
+            if a.base != a.version { a.compare(); a.status = "Save blocked · disk changed"; return }
+            a.disk = a.draft.clone()
+            a.version += 1
+            a.base = a.version
+            a.changes.clear()
+            a.status = "Draft saved"
+        }
+    }
+}
+
+pub fn PaneProject.settle(mut a: PaneProject,mut scene: ui.Scene<PaneStudioEvent>,p: plasma.Palette) -> bool {
+    let root = project_id().child("changes")
+    let .Some(rect) = scene.rect_of(root) else { return false }
+    if a.browsing && a.browser.current < a.browser.paths.len() { return a.browser.paths[a.browser.current].diff.settle(mut scene,root,rect.w,p) }
+    if a.conflict && a.changes.len() > 0 { return a.changes[0].diff.settle(mut scene,root,rect.w,p) }
+    if !a.conflict && a.selected < a.reviews.len() { return a.reviews[a.selected].diff.settle(mut scene,root,rect.w,p) }
+    false
+}
+
+fn pane_project(a: PaneProject,mut v: ui.View<PaneStudioEvent>,p: plasma.Palette) {
+    let root = v.open_col("project",ui.Box { w: .Fill,h: .Fill,pad: ui.Insets.all(16.0),gap: 10.0,
+        style: v.style(ui.Style { bg: .Some(plasma.ink(p.background)) }) })
+    let i = a.selected
+    let field = ui.FieldSpec { w: .Fill,h: .Fixed(32.0),style: plasma.field_style(mut v,p) }
+    let top = v.open_row("head",ui.Box { w: .Fill,gap: 8.0,align: .Center })
+    plasma.status_dot(mut v,"title",if a.conflict { "Draft recovery" } else { "Project changes" },p.accent,p)
+    v.spacer("space",.Fill,.Fixed(1.0))
+    if !a.conflict { pane_chip(mut v,"browse",if a.browsing { "Find" } else { "Paths" },p,.Project(.Browse)) }
+    if a.browsing { pane_chip(mut v,"refresh","Refresh",p,.Project(.Refresh)) }
+    else {
+        pane_chip(mut v,"change","Disk edit",p,.Project(.Change))
+        pane_chip(mut v,"mode",if a.conflict { "Project" } else { "Recovery" },p,.Project(.Compare))
+    }
+    pane_chip(mut v,"close","Back",p,.Project(.Close))
+    v.end(move top)
+    if a.browsing {
+        let w = v.width()-32.0
+        let h = std.num.max<f32>(60.0,v.height()-222.0)
+        change_paths(a.browser,mut v,p,w,h)
+        plasma.status_dot(mut v,"status",a.status,p.success,p)
+        v.end(move root)
+        return
+    }
+    let bar = v.open_row("search",ui.Box { w: .Fill,gap: 8.0,align: .Center })
+    if a.conflict {
+        v.field("draft","Local draft",a.draft,field,{ move text => .Project(.Draft(move text)) })
+        pane_chip(mut v,"save","Save",p,.Project(.Save))
+        pane_chip(mut v,"keep","Keep draft",p,.Project(.Keep),a.changes.len() == 0)
+        pane_chip(mut v,"reload","Reload",p,.Project(.Reload),a.changes.len() == 0)
+    } else {
+        v.field("query","Find in project",a.query,field,{ move text => .Project(.Query(move text)) })
+        v.field("replacement","Replace with",a.replacement,field,{ move text => .Project(.Replace(move text)) })
+        pane_chip(mut v,"preview","Preview",p,.Project(.Preview))
+        pane_chip(mut v,"apply","Apply",p,.Project(.Apply),a.reviews.len() == 0)
+    }
+    v.end(move bar)
+    let width = v.width()-32.0
+    let height = std.num.max<f32>(60.0,v.height()-250.0)
+    if !a.conflict {
+        let list = v.open_row("files",ui.Box { w: .Fill,gap: 8.0,align: .Center })
+        for j in 0..3u64 {
+            let slot = v.open_col_ix(j,ui.Box { w: .Hug })
+            plasma.Chip { label: PROJECT_NAMES[j].clone(),selected: j == i,height: 28.0 }.render(mut v,"file",p,.Project(.Select(j)))
+            v.end(move slot)
+        }
+        if a.reviews.len() > 0 {
+            pane_chip(mut v,"file",if a.checked[i] { "Exclude file" } else { "Include file" },p,.Project(.Toggle),a.reviews[i].diff.hunks.len() == 0)
+        }
+        v.end(move list)
+        if a.reviews.len() > 0 {
+            let r = a.reviews[i]
+            r.diff.render(mut v,"changes",width,height,p,|e| .Project(.Diff(e)))
+            if r.diff.hunks.len() > 0 {
+                let comment = v.open_row_ix(i*100+r.diff.current,ui.Box { w: .Fill,gap: 8.0,align: .Center })
+                plasma.Chip { label: "Original",selected: r.choice() is .Original,height: 28.0 }.render(mut v,"old",p,.Project(.Decide(.Original)))
+                plasma.Chip { label: "Incoming",selected: r.choice() is .Incoming,height: 28.0 }.render(mut v,"new",p,.Project(.Decide(.Incoming)))
+                v.field("comment","Hunk comment",r.note(),field,{ move text => .Project(.Note(move text)) })
+                v.end(move comment)
+            }
+        }
+    } else if a.changes.len() > 0 {
+        a.changes[0].diff.render(mut v,"changes",width,height,p,|e| .Project(.Diff(e)))
+    }
+    plasma.status_dot(mut v,"status",a.status,if a.conflict && a.base != a.version { p.warning } else { p.success },p)
+    v.end(move root)
+}

@@ -1,0 +1,218 @@
+namespace gallery
+
+/// All sources are generated in this window. The app never opens pasted
+/// paths. File names and the failure on the first Nightfall attempt are fixtures.
+const PRINTS: [str;12] = ["Afterglow","Blue hour","Sierra","Morning","Orbit","Nightfall",
+    "Ridgeline","Estuary","Ember","Sea glass","Solstice","Dusk"]
+
+pub fn desk_dock() -> ui.Id { ui.key("desktop").child("main").child("pane").child("dock") }
+pub fn desk_picker() -> ui.Id { desk_dock().child("library").child("picker") }
+
+fn print_catalog() -> plasma.MediaPicker {
+    let m = plasma.MediaPicker.new()
+    m.choose_label = "Attach"
+    m.search_label = "Find artwork"
+    for i in 0..12u64 {
+        let _ = m.add(plasma.MediaChoice { id: i+1,title: PRINTS[i].clone(),favorite: i == 1 || i == 8,
+            keywords: if i%2 == 0 { "mountains sky" } else { "lake sky" } })
+    }
+    move m
+}
+
+pub struct DeskAssets {
+    picker: plasma.MediaPicker = print_catalog()
+    open: bool = false
+    attempted: [bool;12] = [false;12]
+    images: [plasma.ImageSource;12] = [plasma.ImageSource {};12]
+    due: u64 = 0
+}
+
+pub fn DeskAssets.close(mut shelf: DeskAssets,mut window: ui.Window) needs { ui.WindowHost } {
+    for src in shelf.images { if src.valid() { window.release_image(src.id) } }
+    shelf.attempted = [false;12]
+    shelf.images = [plasma.ImageSource {};12]
+}
+
+// Procedural album sleeves. The palette for each illustration is separate
+// from the surrounding controls, focus indicators and status colors.
+fn print_image(mut window: ui.Window,key: u64) -> plasma.ImageSource needs { ui.WindowHost } {
+    let colors = [0xf8896cu64,0x7fc3efu64,0xf0bb73u64,0xf9c4b0u64,0xc49afdu64,0x8492ddu64,
+        0xb0e9d7u64,0xe0ccc0u64,0xea604fu64,0x60c7bfu64,0xf3a446u64,0xd786b0u64]
+    let tint = colors[key-1]
+    let bytes = Vec.with_capacity<u8>(288*144*4)
+    for y in 0..144u64 {
+        for x in 0..288u64 {
+            let dx = distance(x,55+key*71%172)
+            let dy = distance(y,34+key*17%39)
+            let level = 97+y*2
+            if dx*dx+dy*dy < 380+key*21 { level = 405 }
+            else if y < 56 && (x*77+y*253+x*y*23+key)%653 == 0 { level = 355 }
+            let back = 65+ridge(x+key*22,113+key*4)/2+ridge(x+key,41)/3
+            if y > back { level = 135 }
+            if y > 85+ridge(x+key*53,175)/3+ridge(x+6,37)/4 { level = 70 }
+            if key%2 == 0 && y > 100 { level = if dx < 12+(y*31)%19 && y%5 < 2 { 278 } else { 156-(y-100)*2 } }
+            if y > 109+ridge(x+key*40,214)/2 { level = 35 }
+            for unit in [65536u64,256u64,1u64] {
+                let channel = tint/unit%256
+                let tone = if level > 360 { 244u64 } else { channel*level/256 }
+                bytes.push(std.num.min<u64>(255,tone+(if unit == 1 { 20u64 } else { 5u64 })).to_u8())
+            }
+            bytes.push(255u8)
+        }
+    }
+    plasma.ImageSource { id: window.upload_image(bytes.view_of(),288,144),width: 288.0,height: 144.0 }
+}
+
+fn DeskAssets.wait(mut shelf: DeskAssets,mut window: ui.Window,now: u64) -> u64 needs { ui.WindowHost } {
+    if !shelf.open { shelf.due = 0; return 2000 }
+    let missing = for i in 0..6u64 {
+        if shelf.picker.visible(i) is .Some(id) && !shelf.attempted[id-1] { break true }
+    } else { false }
+    if !missing { shelf.due = 0; return 2000 }
+    if shelf.due == 0 { shelf.due = now+550000000 }
+    if now < shelf.due { return (shelf.due-now+999999)/1000000 }
+    for i in 0..6u64 {
+        if shelf.picker.visible(i) is .Some(id) && !shelf.attempted[id-1] {
+            shelf.attempted[id-1] = true
+            shelf.images[id-1] = print_image(mut window,id)
+        }
+    }
+    shelf.due = 0
+    0
+}
+
+fn DeskDemo.browse(mut a: DeskDemo,move e: plasma.MediaPickEvent,mut cmds: ui.Cmds<DeskEvent>) {
+    if !a.shelf.open { return }
+    if !(e is .Close) {
+        let .Some(id) = a.shelf.picker.handle(move e,desk_picker(),mut cmds) else { return }
+        let name = PRINTS[id-1]
+        a.attach("${name}.png",if id == 6 { "offline" } else { "Artwork" })
+    }
+    a.shelf.open = false
+    cmds.focus(desk_field())
+}
+
+pub fn DeskDemo.attach(mut a: DeskDemo,name: str,detail: str) {
+    let key = std.text.lower(name)
+    if !(std.text.ends_with(key,".png") || std.text.ends_with(key,".jpg") || std.text.ends_with(key,".jpeg") || std.text.ends_with(key,".webp")) {
+        a.notice = "Choose PNG, JPEG or WebP"
+        return
+    }
+    if a.threads[a.selected].files.len() >= 8 { a.notice = "Up to 8 images per draft"; return }
+    let _ = a.threads[a.selected].files.add(name,detail)
+    a.notice = ""
+}
+
+pub fn DeskThread.tick_files(mut thread: DeskThread,now: u64) -> u64 {
+    if thread.due > now { return (thread.due-now+999999)/1000000 }
+    let changed = false
+    thread.due = 0
+    for i in 0..thread.files.len() {
+        let .Some(.Uploading(progress)) = thread.files.state(i) else { continue }
+        let .Some(t) = thread.files.ticket(i) else { continue }
+        if progress is .None {
+            let _ = thread.files.update(t,.Uploading(.Some(0.5)))
+            thread.due = now+650000000
+        } else {
+            let .Some(file) = thread.files.item(i) else { continue }
+            let _ = thread.files.update(t,if file.detail == "offline" && t.attempt == 1 { .Failed } else { .Ready })
+        }
+        changed = true
+    }
+    if changed { 0 } else { 2000 }
+}
+
+fn DeskThread.batch(mut thread: DeskThread,event: plasma.BatchEvent,mut cmds: ui.Cmds<DeskEvent>) {
+    let root = desk_dock().child("files")
+    let target = 0u64
+    match event {
+        .Retry(t) => {
+            if thread.files.retry(t) is .None { return }
+            target = t.id
+        }
+        .Remove(t) => {
+            let i = for i in 0..thread.files.len() { if thread.files.ticket(i) == .Some(t) { break i } } else { return }
+            if !thread.files.remove(t) { return }
+            if thread.files.len() > 0 && thread.files.ticket(std.num.min<u64>(i,thread.files.len()-1)) is .Some(next) { target = next.id }
+        }
+        .Earlier(t) | .Later(t) => {
+            if !thread.files.shift(t,event is .Later(_)) { return }
+            target = t.id
+        }
+    }
+    cmds.focus(if target == 0 { desk_field() } else { root.index(target).child("remove") })
+}
+
+@derive(Copy)
+pub enum PasteChoice { Insert, Attach, Cancel }
+
+/// Offer only a single absolute path. Never open, resolve or stat a path.
+pub fn reference_name(text: str) -> Option<str> {
+    if text.len > 4096 || !std.text.starts_with(text,"/") && !std.text.starts_with(text,"file:///") { return .None }
+    let start = 0u64
+    for i in 0..text.len {
+        let c = text.byte(i)
+        if c < 32 || c == 127 { return .None }
+        if c == 47 { start = i+1 }
+    }
+    if start >= text.len { return .None }
+    let name = text[start..text.len]
+    if name == "." || name == ".." || name.trim().len == 0 { return .None }
+    .Some(name.clone())
+}
+
+pub fn DeskDemo.paste(mut a: DeskDemo,mut scene: ui.Scene<DeskEvent>,move offer: plasma.DraftPaste) {
+    if reference_name(offer.text) is .Some(name) {
+        a.offer_focus = true
+        a.offer_name = name.clone()
+        a.pasting = .Some(move offer)
+        a.decision = .None
+        a.menu = 0
+        a.shelf.open = false
+        a.notice = ""
+        scene.invalidate()
+    } else { let _ = a.threads[a.selected].draft.insert_paste(mut scene,desk_field(),move offer) }
+}
+
+/// Restore focus before consuming the original revision and caret snapshot.
+pub fn DeskDemo.finish_paste(mut a: DeskDemo,mut scene: ui.Scene<DeskEvent>) -> bool {
+    if a.offer_focus {
+        a.offer_focus = false
+        if a.decision is .None && a.pasting is .Some {
+            let _ = scene.eph.focus_to(desk_dock().child("offer").child("cancel"))
+            scene.invalidate()
+            return true
+        }
+    }
+    let .Some(decision) = a.decision else { return false }
+    a.offer_name = ""
+    a.decision = .None
+    let .Some(offer) = move std.mem.replace(mut a.pasting,.None) else { return false }
+    if !(decision is .Cancel) {
+        if !offer.current(a.threads[a.selected].draft,scene,desk_field()) { a.notice = "Draft changed · paste canceled" }
+        else if decision is .Attach {
+            if reference_name(offer.text) is .Some(name) { a.attach(name,"Reference") }
+        } else { let _ = a.threads[a.selected].draft.insert_paste(mut scene,desk_field(),move offer) }
+    }
+    scene.invalidate()
+    true
+}
+
+fn desk_files(a: DeskDemo,mut v: ui.View<DeskEvent>,width: f32,p: plasma.Palette,s: plasma.DesktopSurfaces) {
+    if a.shelf.open {
+        let panel = v.open_col("library",ui.Box { w: .Fill,pad: ui.Insets.all(12.0),style: v.style(s.popup.style()) })
+        a.shelf.picker.render(mut v,"picker",width-24.0,p,{ key =>
+            let src = a.shelf.images[key-1]
+            plasma.Image { source: src,fit: .Cover,state: if src.valid() { .Ready } else if a.shelf.attempted[key-1] { .Failed } else { .Loading } }
+        },{ move e => .Browse(move e) })
+        v.end(move panel)
+    } else if a.pasting is .Some {
+        let row = v.open_row("offer",ui.Box { w: .Fill,gap: 6.0,pad: ui.Insets.all(8.0),align: .Center,style: v.style(s.popup.style()) })
+        let text = plasma.type_style(mut v,13.0,ui.FACE_MEDIUM,p.text)
+        v.text_box("name",a.offer_name,.Fill,.Fixed(18.0),text)
+        desk_chip(mut v,"attach","Attach reference",p,.Paste(.Attach))
+        desk_chip(mut v,"text","Paste text",p,.Paste(.Insert))
+        desk_chip(mut v,"cancel","Cancel",p,.Paste(.Cancel))
+        v.end(move row)
+    } else { a.threads[a.selected].files.render(mut v,"files",p,|e| .Files(e)) }
+}

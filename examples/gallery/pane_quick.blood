@@ -1,0 +1,110 @@
+namespace gallery
+
+/// All results refer to the six in-memory documents. A search ticket belongs
+/// to the current page and query, never to a tab position.
+pub struct PaneQuick {
+    pages: plasma.CommandPages = plasma.CommandPages.new(ui.key("studio"),"quick",110_000_000)
+    root: plasma.RootView = plasma.RootView.new(ui.key("studio"))
+    origin: ui.Id = ui.Id.none()
+    now: u64 = 0
+}
+
+pub fn pane_open_button() -> ui.Id { pane_root().child("bar").child("open") }
+
+pub fn PaneQuick.live(q: PaneQuick) -> bool { q.pages.is_open(q.root) }
+
+pub fn PaneWorkspace.can_open(a: PaneWorkspace) -> bool {
+    !a.tools && !a.script.visible && !a.compact && !a.board.visible && !a.companion && a.tabs.floating() is .None && !a.tabs.listing() && a.tabs.confirming() == 0
+}
+
+fn pane_match(label: str,term: str) -> bool {
+    term.len == 0 || std.text.contains(std.text.lower(label),term)
+}
+
+fn pane_results(a: PaneWorkspace,page: u64,text: str) -> Vec<plasma.CommandResult> {
+    let rows: Vec<plasma.CommandResult> = []
+    let term = std.text.lower(text.trim())
+    if page == 1 {
+        let scopes = ["Files","Views","Commands"]
+        for i in 0..3u64 {
+            let label = scopes[i]
+            if pane_match(label,term) {
+                rows.push(plasma.CommandResult { id: i+2,label: label.clone(),
+                    child: .Some(plasma.CommandPage { id: i+2,title: label.clone(),prompt: "Filter this list" }) })
+            }
+        }
+        if term.len == 0 { return move rows }
+    }
+    if page == 1 || page == 2 {
+        for i in 0..6u64 {
+            let name = PANE_TITLES[i]
+            let file = "${name}.md"
+            if pane_match(file,term) { rows.push(plasma.CommandResult { id: 11+i,label: move file }) }
+        }
+    }
+    let id = a.tabs.active()
+    if page == 1 || page == 3 {
+        let views = ["Editor only","Editor and waveform","All tabs"]
+        for i in 0..3u64 {
+            if pane_match(views[i],term) {
+                rows.push(plasma.CommandResult { id: 21+i,label: views[i].clone(),disabled: i < 2 && id == 0 })
+            }
+        }
+    }
+    if page == 1 || page == 4 {
+        let commands = ["Save note",if a.tabs.pinned(id) { "Unpin tab" } else { "Pin tab" },"Change theme"]
+        for i in 0..3u64 {
+            if pane_match(commands[i],term) {
+                rows.push(plasma.CommandResult { id: 31+i,label: commands[i].clone(),
+                    disabled: (i < 2 && id == 0) || (i == 0 && !a.tabs.dirty(id)) })
+            }
+        }
+    }
+    move rows
+}
+
+pub fn PaneWorkspace.advance_quick(mut a: PaneWorkspace,now: u64) -> bool {
+    a.quick.now = now
+    if move a.quick.pages.advance(now) is .Search(ticket,page,text) {
+        let rows = pane_results(a,page,text)
+        return a.quick.pages.resolve(ticket,move rows)
+    }
+    false
+}
+
+pub fn PaneQuick.wait_ms(q: PaneQuick,limit: u64) -> u64 {
+    if q.pages.wakeup() is .At { deadline_ns } {
+        return std.num.min<u64>(limit,(deadline_ns.saturating_sub(q.now)+999999)/1000000)
+    }
+    limit
+}
+
+fn PaneWorkspace.open_quick(mut a: PaneWorkspace,mut cmds: ui.Cmds<PaneStudioEvent>,from_key: bool) {
+    if !a.can_open() || a.quick.live() { return }
+    if !from_key || a.quick.origin.is_none() { a.quick.origin = pane_open_button() }
+    let opener = a.quick.origin
+    let _ = a.quick.pages.open(mut a.quick.root,mut cmds,plasma.CommandPage { id: 1,title: "Quick open",
+        prompt: "Search files, views and commands" },opener,[plasma.FocusTarget { id: opener }],a.quick.now)
+    let now = a.quick.now
+    let _ = a.advance_quick(now)
+}
+
+fn PaneWorkspace.choose_quick(mut a: PaneWorkspace,mut cmds: ui.Cmds<PaneStudioEvent>,move e: plasma.CommandPageEvent) {
+    let order = [plasma.FocusTarget { id: a.quick.origin }]
+    let now = a.quick.now
+    let result = a.quick.pages.handle(mut a.quick.root,mut cmds,move e,order,now)
+    if result is .Run(_,key) {
+        let id = a.tabs.active()
+        if key >= 11 && key <= 16 {
+            let _ = a.tabs.handle(.Select(key-10),pane_tabs(),mut cmds)
+            cmds.focus(pane_field(a.tabs.active()))
+        } else if key == 21 || key == 22 {
+            a.waveform = key == 22
+            cmds.focus(pane_field(id))
+        } else if key == 23 { let _ = a.tabs.handle(.List,pane_tabs(),mut cmds) }
+        else if key == 31 && id != 0 { a.save_note(id,mut cmds) }
+        else if key == 32 && id != 0 { let _ = a.tabs.handle(.Pin(id),pane_tabs(),mut cmds) }
+        else if key == 33 { a.cycle_theme() }
+    }
+    let _ = a.advance_quick(now)
+}

@@ -14,6 +14,7 @@ struct RichFace {
     italic: bool = false
     strike: bool = false
     code: bool = false
+    object: u64 = 0
     link: u64 = 0 // one based, zero means inert
 }
 
@@ -24,6 +25,10 @@ struct RichBlock {
     kind: RichKind = .Body
     depth: u64 = 0
     columns: u64 = 1
+    column: u64 = 0
+    top: f32 = 0.0
+    left: f32 = 0.0
+    row_height: f32 = 0.0
     rtl: bool = false
     link_names: Vec<str> = Vec.new<str>()
     spans: Vec<RichSpan> = Vec.new<RichSpan>()
@@ -40,10 +45,14 @@ pub struct TextView {
     // Register an italic font in the host and supply its FACE_USER slot.
     italic_face: u8 = ui.FACE_MEDIUM
     priv source: str = ""
+    priv block_limit: u64 = 256
+    priv sealed_bytes: u64 = 0
+    priv sealed_blocks: u64 = 0
     priv format: TextViewFormat = .Markdown
     priv blocks: Vec<RichBlock> = Vec.new<RichBlock>()
     priv targets: Vec<RichTarget> = Vec.new<RichTarget>()
     priv active: u64 = 0
+    priv remote: Option<RichEnd> = .None
     priv fitted_face: u8 = ui.FACE_MEDIUM
 }
 
@@ -91,6 +100,7 @@ priv fn TextView.target(mut d: TextView, url: str) -> u64 {
 }
 
 struct RichBuilder {
+    objects: Vec<InlineSlot> = []
     block: RichBlock = RichBlock {}
     text: str = ""
     face: RichFace = RichFace {}
@@ -107,10 +117,11 @@ priv fn RichBuilder.add(mut b: RichBuilder, part: str) {
 
 priv fn TextView.flush(mut d: TextView, mut b: RichBuilder, resume: u64 = 0) {
     if b.text.len == 0 && !(b.block.kind is .Rule | .Cell) { b.block = RichBlock {}; return }
-    if d.len() >= 256 { d.truncated = true; return }
+    if d.len() >= d.block_limit { d.truncated = true; return }
     b.block.rtl = rich_rtl(b.text)
     let kind: TextKind = match b.block.kind { .Heading => .Heading, .Code => .Code, _ => .Body }
     b.block.selection.set([TextRun { text: b.text.clone(),kind }])
+    b.block.selection.objects = std.mem.replace(mut b.objects,Vec.new<InlineSlot>())
     b.block.resume = resume
     b.block.links = d.targets.len()
     d.blocks.push(std.mem.replace(mut b.block,RichBlock {}))
@@ -123,7 +134,7 @@ priv fn rich_find(s: str, at: u64, c: u8) -> u64 {
     i
 }
 
-priv fn TextView.inline_md(mut d: TextView, mut b: RichBuilder, s: str) {
+priv fn TextView.inline_md(mut d: TextView, mut b: RichBuilder, s: str, base: u64) {
     let start = 0u64
     let i = 0u64
     while i < s.len {
@@ -137,10 +148,19 @@ priv fn TextView.inline_md(mut d: TextView, mut b: RichBuilder, s: str) {
                 let end = rich_find(s,z+2,41)
                 if end < s.len {
                     b.add(s[start..i])
-                    if image { b.add("[Image: ") }
+                    let first = b.text.len
+                    if image {
+                        b.face.object = b.objects.len()+1
+                        b.add("[Image: ")
+                    }
                     else if z > a { b.face.link = d.target(s[z+2..end].clone()) }
                     b.add(s[a..z])
-                    if image { b.add("]") }
+                    if image {
+                        b.add("]")
+                        let range = InlineRange { start: base+i,end: base+end+1,first,last: b.text.len }
+                        b.objects.push(InlineSlot { range })
+                        b.face.object = 0
+                    }
                     b.face.link = 0
                     i = end+1
                     start = i
@@ -176,10 +196,12 @@ priv fn TextView.inline_md(mut d: TextView, mut b: RichBuilder, s: str) {
 priv fn TextView.finish_row(mut d: TextView, first: u64) {
     for i in first..d.len() {
         d.blocks[i].columns = d.len()-first
+        d.blocks[i].column = i-first
     }
 }
 
-priv fn TextView.md_line(mut d: TextView, raw: str, resume: u64) {
+priv fn TextView.md_line(mut d: TextView, raw: str, resume: u64, offset: u64) {
+    let base = offset+raw.len-raw.trim_start_view().len()
     let s = raw.trim()
     if s.len == 0 { return }
     let b = RichBuilder {}
@@ -199,7 +221,8 @@ priv fn TextView.md_line(mut d: TextView, raw: str, resume: u64) {
             let end = rich_find(s,at,124)
             b.block.kind = .Cell
             b.face = RichFace { bold: first == 0 || !(d.blocks[first-1].kind is .Cell) }
-            d.inline_md(mut b,s[at..end].trim())
+            let part = s[at..end]
+            d.inline_md(mut b,part.trim(),base+end-part.trim_start_view().len())
             d.flush(mut b)
             if d.truncated { break }
             at = end+1
@@ -226,11 +249,16 @@ priv fn TextView.md_line(mut d: TextView, raw: str, resume: u64) {
             else if !std.text.starts_with(s[at..s.len],"[x] ") && !std.text.starts_with(s[at..s.len],"[ ] ") { b.add("- ") }
         }
     }
-    if at < s.len { d.inline_md(mut b,s[at..s.len].trim()) }
+    if at < s.len {
+        let part = s[at..s.len]
+        d.inline_md(mut b,part.trim(),base+s.len-part.trim_start_view().len())
+    }
     d.flush(mut b,resume)
 }
 
 priv fn TextView.markdown(mut d: TextView, s: str, offset: u64) {
+    d.sealed_bytes = offset
+    d.sealed_blocks = d.len()
     let i = offset
     let fence = ""
     let b = RichBuilder {}
@@ -249,7 +277,11 @@ priv fn TextView.markdown(mut d: TextView, s: str, offset: u64) {
             fence = line[0..3].clone()
             b.block.kind = .Code
             b.face.code = true
-        } else { d.md_line(line,resume) }
+        } else { d.md_line(line,resume,end-line.len) }
+        if fence.len == 0 && resume > 0 && !d.truncated {
+            d.sealed_bytes = resume
+            d.sealed_blocks = d.len()
+        }
     }
     if fence.len > 0 { d.flush(mut b) }
 }
@@ -430,7 +462,7 @@ pub fn TextView.replace(mut d: TextView, source: str, format: TextViewFormat) {
     while limit > 0 && !source.is_char_boundary(limit) { limit -= 1 }
     let s = source[0..limit].clone()
     let common = 0u64
-    if format == d.format {
+    if format == d.format && d.block_limit == 256 {
         while common < s.len && common < d.source.len && s.byte(common) == d.source.byte(common) { common += 1 }
         if common == s.len && common == d.source.len && source.len == limit && !d.truncated { return }
     }
@@ -442,12 +474,38 @@ pub fn TextView.replace(mut d: TextView, source: str, format: TextViewFormat) {
             offset = d.blocks[i].resume
         }
     }
+    d.clear_selection()
     d.blocks.truncate(keep)
     d.targets.truncate(if keep > 0 { d.blocks[keep-1].links } else { 0u64 })
     if d.active >= keep { d.active = 0 }
+    d.block_limit = 256
     d.format = format
     d.truncated = false
     match format { .Markdown => d.markdown(s,offset), .Html => d.html(s) }
     d.source = move s
     if limit < source.len { d.truncated = true }
+}
+
+/// Append a Markdown chunk, preserving parsed blocks and layout through the
+/// last complete line outside a fence. Returns the byte offset where parsing
+/// resumed. None rejects HTML, a shortened document or a chunk that would
+/// exceed the stream byte budget. Check truncated after an accepted chunk
+/// for structural limits. Replace resets the ordinary document budgets.
+pub fn TextView.append_markdown(mut d: TextView,chunk: str) -> Option<u64> {
+    if d.format != .Markdown || d.truncated || chunk.len > 262144-d.source.len { return .None }
+    let start = d.sealed_bytes
+    if chunk.len == 0 { return .Some(start) }
+    let keep = d.sealed_blocks
+    if d.active >= keep || (d.remote is .Some(end) && end.block >= keep) {
+        d.clear_selection()
+        d.active = 0
+    }
+    d.blocks.truncate(keep)
+    d.targets.truncate(if keep > 0 { d.blocks[keep-1].links } else { 0u64 })
+    d.block_limit = 4096
+    let source = std.mem.replace(mut d.source,"")
+    source.push(chunk)
+    d.markdown(source,start)
+    d.source = move source
+    .Some(start)
 }

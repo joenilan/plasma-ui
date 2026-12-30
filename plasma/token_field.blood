@@ -1,0 +1,132 @@
+namespace plasma
+
+/// Tokens have independent identities even when values are equal. Keep one
+/// field per owner. The application supplies validation on explicit submit.
+pub struct FieldToken {
+    id: u64
+    value: str
+    error: str
+    priv name: str = ""
+}
+
+pub enum TokenEvent { Edit(str), Submit, Remove(u64), Focus(u64) }
+
+pub struct TokenField {
+    priv items: Vec<FieldToken> = []
+    priv serial: u64 = 0
+    draft: str = ""
+    notice: str = ""
+    disabled: bool = false
+}
+
+pub fn TokenField.new() -> TokenField { TokenField {} }
+
+pub fn TokenField.len(f: TokenField) -> u64 { f.items.len() }
+pub fn TokenField.item(f: TokenField,i: u64) -> Option<FieldToken> {
+    if i >= f.len() { return .None }
+    .Some(f.items[i].clone())
+}
+
+pub fn token_target(root: ui.Id,key: u64) -> ui.Id {
+    if key == 0 { root.child("draft") } else { root.index(key).child("remove") }
+}
+
+fn TokenField.names(mut f: TokenField) {
+    let n = f.len()
+    for i in 0..n {
+        let item = f.items[i]
+        let reason = if item.error.len > 0 { ", ${item.error}" } else { "" }
+        f.items[i].name = "Remove ${item.value}, ${i+1} of ${n}${reason}"
+    }
+}
+
+/// Commas and line breaks delimit plain values, without CSV quoting.
+/// Reject a batch over the limit as a whole and leave it in the field.
+pub fn TokenField.handle<Msg>(mut f: TokenField,move event: TokenEvent,root: ui.Id,mut cmds: ui.Cmds<Msg>,
+    validate: |str| -> str) {
+    if f.disabled { return }
+    match move event {
+        .Edit(text) => { f.draft = move text; f.notice = "" }
+        .Submit => {
+            if f.draft.len > 16384 { f.notice = "Use at most 16 KiB per entry"; return }
+            let batch = Vec.new<str>()
+            let text = std.text.replace(std.text.replace(f.draft,"\r",","),"\n",",")
+            for part in std.text.split(text,",") {
+                if part.trim().len == 0 { continue }
+                if batch.len()+f.len() >= 64 { f.notice = "Up to 64 values"; return }
+                batch.push(part.trim().clone())
+            }
+            for value in batch {
+                f.serial += 1
+                f.items.push(FieldToken { id: f.serial,value: value.clone(),error: validate(value) })
+            }
+            f.names()
+            f.notice = ""
+            f.draft = ""
+            cmds.focus(token_target(root,0))
+        }
+        .Focus(key) => {
+            if key == 0 { cmds.focus(token_target(root,0)); return }
+            for item in f.items { if item.id == key { cmds.focus(token_target(root,key)); return } }
+        }
+        .Remove(key) => {
+            let n = f.len()
+            let at = for i in 0..n { if f.items[i].id == key { break i } } else { return }
+            for j in at+1..n { f.items[j-1] = f.items[j].clone() }
+            f.items.truncate(n-1)
+            f.names()
+            f.notice = ""
+            cmds.focus(token_target(root,if at < n-1 { f.items[at].id } else { 0u64 }))
+        }
+    }
+}
+
+pub fn TokenField.render<Msg>(f: TokenField,mut v: ui.View<Msg>,key: str,label: str,p: Palette,send: |move TokenEvent| -> Msg) {
+    let root = v.open_col(key,ui.Box { w: .Fill,gap: 5.0 })
+    defer v.end(move root)
+    let error = type_style(mut v,p.tokens.type_scale.caption,ui.FACE_MEDIUM,p.error)
+    let body = type_style(mut v,p.tokens.type_scale.body,ui.FACE_MEDIUM,if f.disabled { p.disabled_ink() } else { p.text })
+    let tile = v.style(ui.Style { bg: .Some(ink(p.control)),radius: p.tokens.corners.control,pad: ui.Insets.xy(8.0,2.0) })
+    let n = f.len()
+    for i in 0..n {
+        let item = f.items[i]
+        let row = v.open_row_ix(item.id,ui.Box { w: .Fill,gap: 8.0,align: .Center,style: tile })
+        let words = v.open_col("words",ui.Box { w: .Fill })
+        v.text_box("value",item.value,.Fill,.Hug,body)
+        if item.error.len > 0 { v.text_box("error",item.error,.Fill,.Hug,error) }
+        v.end(move words)
+        Chip { label: "×",disabled: f.disabled,width: 28.0 }.render(mut v,"remove",p,send(.Remove(item.id)))
+        node_label(mut v,item.name)
+        if !f.disabled {
+            let prev = if i == 0 { 0u64 } else { f.items[i-1].id }
+            let next = if i+1 == n { 0u64 } else { f.items[i+1].id }
+            v.on_key(.Left,ui.Mods {},send(.Focus(if v.rtl() { next } else { prev })))
+            v.on_key(.Right,ui.Mods {},send(.Focus(if v.rtl() { prev } else { next })))
+            v.on_key(.Up,ui.Mods {},send(.Focus(prev)))
+            v.on_key(.Down,ui.Mods {},send(.Focus(next)))
+            v.on_key(.Delete,ui.Mods {},send(.Remove(item.id)))
+            v.on_key(.Backspace,ui.Mods {},send(.Remove(item.id)))
+        }
+        v.end(move row)
+    }
+    let style = field_style(mut v,p)
+    v.field("draft",label,f.draft,ui.FieldSpec { style,h: .Fixed(p.metrics().control) },{ move t => send(.Edit(move t)) })
+    if f.disabled { v.describe(ui.DISABLED,"") }
+    else {
+        v.on_key(.Enter,ui.Mods {},send(.Submit))
+        if n > 0 && f.draft.len == 0 {
+            let last = f.items[n-1].id
+            v.on_key(.Backspace,ui.Mods {},send(.Focus(last)))
+            v.on_key(.Up,ui.Mods {},send(.Focus(last)))
+            v.on_key(if v.rtl() { .Right } else { .Left },ui.Mods {},send(.Focus(last)))
+        }
+    }
+    if f.notice.len > 0 { v.text_box("notice",f.notice,.Fill,.Hug,error) }
+}
+
+/// Clear committed tokens while keeping the draft and lifetime ID sequence.
+pub fn TokenField.clear(mut f: TokenField) {
+    if f.disabled { return }
+    f.items.clear()
+    f.notice = ""
+}

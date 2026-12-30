@@ -1,0 +1,37 @@
+namespace gallery.tests
+
+test "panes artwork MEDIA-01 pointer zoom preserves world and resize keeps center" {
+    let cam = plasma.ArtCamera {}
+    let view = ui.Size { w: 480.0,h: 240.0 }
+    cam.frame(view,ui.Rect.new(0.0,0.0,16.0,9.0))
+    let pt = cam.world(view,72.0,55.0)
+    cam.zoom(view,ui.canvas.Pt.new(72.0,55.0),1.8)
+    let hit = cam.screen(view,pt.x,pt.y)
+    assert std.f32.abs(hit.x-72.0) < 0.001 && std.f32.abs(hit.y-55.0) < 0.001
+    cam.pan(10.0,20.0)
+    let center = cam.world(ui.Size { w: 900.0,h: 450.0 },450.0,225.0)
+    assert center.x == cam.x && center.y == cam.y
+}
+
+test "panes artwork MEDIA-02 copy and paste requests never clear existing pixels" {
+    let s = gallery.PaneArtwork {}
+    let c = ui.Cmds.new<gallery.PaneStudioEvent>()
+    s.update(.Show,mut c)
+    s.update(.Copy,mut c)
+    assert s.request == 1 && s.pixels[3] == 255u8
+    s.request = 0
+    s.update(.Paste,mut c)
+    assert s.request == 2 && s.width == 16 && s.height == 9 && s.pixels[3] == 255u8
+}
+
+test "panes artwork MEDIA-14 unavailable comparison retains percentage" {
+    let s = gallery.PaneArtwork { visible: true }
+    let c = ui.Cmds.new<gallery.PaneStudioEvent>()
+    s.update(.Divide(38.0),mut c)
+    s.update(.Missing,mut c)
+    s.update(.Divide(90.0),mut c)
+    assert s.percent == "38 percent"
+    s.update(.Missing,mut c)
+    s.update(.Divide(110.0),mut c)
+    assert s.percent == "100 percent"
+}

@@ -1,0 +1,258 @@
+namespace gallery.tests
+
+test "files duplicate names keep independent tickets across retries reorder and cancellation" {
+    let q = plasma.AttachmentBatch.new(ui.key("thread"))
+    let other = plasma.AttachmentBatch.new(ui.key("other"))
+    let .Some(left) = q.add("mix.png","A") else { assert false; return }
+    let .Some(right) = q.add("mix.png","B") else { assert false; return }
+    let .Some(alien) = other.add("mix.png","A") else { assert false; return }
+    assert left.id != right.id && !q.update(alien,.Ready) && !q.remove(alien)
+    assert q.update(left,.Ready) && q.update(right,.Uploading(.Some(0.6)))
+    assert !q.update(right,.Uploading(.Some(0.2))) && !q.update(right,.Uploading(.None))
+    assert !q.update(right,.Uploading(.Some(1.2))) && !q.update(left,.Failed)
+    assert q.shift(right,false) && !q.shift(right,false)
+    assert q.update(right,.Failed) && !q.ready()
+    let .Some(next) = q.retry(right) else { assert false; return }
+    assert next.id == right.id && next.attempt == 2 && q.ticket(0) == .Some(next)
+    assert !q.remove(right) && !q.update(right,.Ready) && q.retry(next) is .None
+    assert q.remove(next) && !q.update(next,.Ready) && q.ready()
+    assert q.item(0) is .Some(file) && file.detail == "A" && file.state is .Ready
+    q.clear()
+    assert q.add("mix.png","C") is .Some(third) && third.id > next.id
+    assert !q.update(left,.Failed) && q.len() == 1
+}
+
+test "files deferred paste reads once and refuses changed selection or composition" {
+    let .Some((s,w,sh)) = move ime_open("Keep") else { assert false; return }
+    let id = ime_notes()
+    let reads = 0u64
+    let .Some(first) = move s.notes.inspect_paste(w,id,clip_key(118),{ => reads += 1; .Some("file:///tmp/Café.png") }) else { assert false; return }
+    assert reads == 1 && s.notes.value() == "Keep" && first.current(s.notes,w,id)
+    assert gallery.reference_name(first.text) == .Some("Café.png")
+    assert s.notes.input(mut w,id,clip_key(97))
+    assert !s.notes.insert_paste(mut w,id,move first) && s.notes.selected() == "Keep"
+    let .Some(next) = move s.notes.inspect_paste(w,id,clip_key(118),{ => reads += 1; .Some("One\r\nTwo") }) else { assert false; return }
+    assert next.text == "One\nTwo" && s.notes.insert_paste(mut w,id,move next)
+    ime_step(mut s,mut w,mut sh)
+    assert s.notes.value() == "One\nTwo" && reads == 2
+    assert s.notes.input(mut w,id,.Preedit { text: "文",cursor_start: 0,cursor_end: 0 })
+    assert s.notes.inspect_paste(w,id,clip_key(118),{ => reads += 1; .Some("unexpected") }) is .None
+    assert reads == 2
+    for text in ["folder/image.png","/tmp/","file://remote/path","/one\n/two","/tmp/.."] {
+        assert gallery.reference_name(text) is .None
+    }
+}
+
+test "files picker retains keyed focus while loading and moves between pages with arrows" {
+    let a = gallery.DeskDemo.new()
+    let w = ui.Scene.new<gallery.DeskEvent>(570.0,470.0)
+    a.shelf.open = true
+    desktop_step(a,mut w)
+    let root = gallery.desk_picker()
+    let first = plasma.media_tile(root,0,1)
+    let next = plasma.media_tile(root,1,2)
+    desktop_input(mut a,mut w,.Focus(first))
+    desktop_input(mut a,mut w,.Key { key: .Right })
+    assert a.shelf.picker.current() == .Some(2) && w.focused() == next
+    let .Some(before) = w.rect_of(next) else { assert false; return }
+    a.shelf.images[1] = plasma.ImageSource { id: ui.ImageId { raw: 1 },width: 288.0,height: 144.0 }
+    w.invalidate()
+    desktop_step(a,mut w)
+    assert w.focused() == next && w.rect_of(next) is .Some(after) && after.x == before.x && after.y == before.y
+    assert before.w >= 24.0 && before.h >= 24.0
+    assert w.rect_of(root.child("body").child("side").child("actions").child("use")) is .Some(b) && b.right() <= 570.0 && b.bottom() <= 470.0
+    desktop_input(mut a,mut w,.Key { key: .Down })
+    desktop_input(mut a,mut w,.Key { key: .Down })
+    assert w.focused() == plasma.media_tile(root,1,8) && a.shelf.picker.page() == 1
+    assert w.rect_of(first) is .None
+    desktop_input(mut a,mut w,.Key { key: .Enter })
+    assert !a.shelf.open && w.focused() == gallery.desk_field()
+    assert a.threads[0].files.item(0) is .Some(f) && f.name == "Estuary.png"
+}
+
+test "files picker filters favorites and rejects stale actions and duplicate IDs" {
+    let a = gallery.DeskDemo.new()
+    let m = plasma.MediaPicker.new()
+    assert !m.add(plasma.MediaChoice { id: 0,title: "Blank" })
+    assert m.add(plasma.MediaChoice { id: 3,title: "One" })
+    assert !m.add(plasma.MediaChoice { id: 3,title: "Two" })
+    workbench_send(mut a,.Compose(.Attach))
+    workbench_send(mut a,.Browse(.Page(true)))
+    assert a.shelf.picker.current() == .Some(7)
+    workbench_send(mut a,.Browse(.Star(7)))
+    workbench_send(mut a,.Browse(.Favorites))
+    assert a.shelf.picker.count() == 3 && a.shelf.picker.current() == .Some(7)
+    workbench_send(mut a,.Browse(.Search("  EMBer ")))
+    assert a.shelf.picker.count() == 1 && a.shelf.picker.current() == .Some(9)
+    workbench_send(mut a,.Browse(.Choose(7)))
+    assert a.shelf.open && a.threads[0].files.len() == 0
+    workbench_send(mut a,.Browse(.Star(9)))
+    assert a.shelf.picker.current() is .None
+    workbench_send(mut a,.Browse(.Search("")))
+    assert a.shelf.picker.count() == 2
+    workbench_send(mut a,.Browse(.Close))
+    assert !a.shelf.open
+}
+
+test "files validated transfers reject unsupported names and retry one failed image without resetting its neighbor" {
+    let a = gallery.DeskDemo.new()
+    a.attach("note.pdf","Reference")
+    assert a.notice != "" && a.threads[0].files.len() == 0
+    for id in [1u64,6u64] {
+        workbench_send(mut a,.Compose(.Attach))
+        workbench_send(mut a,.Browse(.Preview(id)))
+        workbench_send(mut a,.Browse(.Choose(id)))
+    }
+    let .Some(first) = a.threads[0].files.ticket(0) else { assert false; return }
+    let .Some(second) = a.threads[0].files.ticket(1) else { assert false; return }
+    assert a.threads[0].tick_files(0) == 0 && a.threads[0].tick_files(1000000) == 649
+    assert a.threads[0].files.state(0) is .Some(.Uploading(.Some(p))) && p == 0.5
+    assert a.threads[0].tick_files(650000000) == 0 && a.threads[0].files.state(0) is .Some(.Ready)
+    assert a.threads[0].files.state(1) is .Some(.Failed)
+    workbench_send(mut a,.Compose(.Submit))
+    assert a.threads[0].messages.len() == 0 && a.threads[0].files.len() == 2
+    workbench_send(mut a,.Files(.Retry(second)))
+    assert a.threads[0].tick_files(700000000) == 0 && a.threads[0].files.ticket(0) == .Some(first)
+    assert a.threads[0].files.state(0) is .Some(.Ready) && !a.threads[0].files.ready()
+    assert a.threads[0].tick_files(1350000000) == 0 && a.threads[0].files.ready()
+    workbench_send(mut a,.Files(.Remove(second)))
+    workbench_send(mut a,.Compose(.Submit))
+    assert a.threads[0].messages[0] == "Afterglow.png · #1\nNightfall.png · #2"
+    assert a.threads[0].files.len() == 0
+}
+
+test "files hold confirmation cancels short or outside presses and fires once" {
+    let a = gallery.DeskDemo.new()
+    a.selected = 7
+    workbench_send(mut a,.Tokens(.Edit("one,two")))
+    workbench_send(mut a,.Tokens(.Submit))
+    let w = ui.Scene.new<gallery.DeskEvent>(620.0,570.0)
+    desktop_step(a,mut w)
+    let id = gallery.desk_port().child("flow").child("clear").child("action")
+    let .Some(r) = w.rect_of(id) else { assert false; return }
+    let x = r.x+8.0
+    let y = r.y+8.0
+    for attempt in 0..4u64 {
+        desktop_input(mut a,mut w,.Move { x,y })
+        desktop_input(mut a,mut w,.Down { x,y })
+        assert a.advance_hold(mut w,100) && a.clear_labels.holding()
+        assert a.advance_hold(mut w,450000100) && a.clear_labels.progress() == 0.5
+        if attempt == 0 { desktop_input(mut a,mut w,.Up { x,y }) }
+        if attempt == 1 { desktop_input(mut a,mut w,.Move { x: r.right()+12.0,y }) }
+        if attempt == 2 { desktop_input(mut a,mut w,.Cancel) }
+        assert !a.advance_hold(mut w,900000100)
+        desktop_input(mut a,mut w,.Up { x,y })
+        assert a.tokens.len() == (if attempt == 3 { 0u64 } else { 2u64 })
+        assert !a.clear_labels.confirming() && !a.clear_labels.tick(2000000000)
+    }
+}
+
+test "files confirmation accepts two deliberate keyboard actions and cancels on escape or blur" {
+    let a = gallery.DeskDemo.new()
+    a.selected = 7
+    workbench_send(mut a,.Tokens(.Edit("one")))
+    workbench_send(mut a,.Tokens(.Submit))
+    let w = ui.Scene.new<gallery.DeskEvent>(620.0,570.0)
+    desktop_step(a,mut w)
+    let id = gallery.desk_port().child("flow").child("clear").child("action")
+    feed_press(mut a,mut w,id)
+    assert a.tokens.len() == 1 && a.clear_labels.confirming() && std.text.contains(w.a11y.speak(id),"Confirm clear")
+    desktop_input(mut a,mut w,.Key { key: .Escape })
+    assert !a.clear_labels.confirming()
+    feed_press(mut a,mut w,id)
+    desktop_input(mut a,mut w,.Focus(gallery.label_editor()))
+    assert !a.clear_labels.confirming() && a.tokens.len() == 1
+    feed_press(mut a,mut w,id)
+    desktop_input(mut a,mut w,.Key { key: .Enter })
+    assert a.tokens.len() == 0 && w.focused() == gallery.label_editor()
+    assert !a.clear_labels.handle(.Confirm)
+}
+
+test "files scrub previews gain, cancels on escape, records once and retains exact edits through redo" {
+    let a = gallery.DeskDemo.new()
+    a.selected = 3
+    let w = ui.Scene.new<gallery.DeskEvent>(1360.0,880.0)
+    desktop_step(a,mut w)
+    let id = gallery.gain_root().child("value")
+    let .Some(r) = w.rect_of(id) else { assert false; return }
+    let x = r.x+5.0
+    let y = r.y+11.0
+    desktop_input(mut a,mut w,.Move { x,y })
+    desktop_input(mut a,mut w,.Down { x,y })
+    desktop_input(mut a,mut w,.Move { x: x+40.0,y })
+    assert a.gain == 65 && a.scrub.value(a.gain) == 75
+    desktop_input(mut a,mut w,.Key { key: .Escape })
+    desktop_input(mut a,mut w,.Up { x: x+40.0,y })
+    assert a.scrub.value(a.gain) == 65 && !a.gain_log.can_undo()
+    desktop_input(mut a,mut w,.Move { x: x+22.0,y })
+    desktop_input(mut a,mut w,.Down { x: x+22.0,y })
+    for i in 1..5u64 { desktop_input(mut a,mut w,.Move { x: x+22.0+i.to_f32()*4.0,y }) }
+    desktop_input(mut a,mut w,.Up { x: x+42.0,y })
+    assert a.gain == 70 && a.gain_log.undo_count() == 1
+    workbench_send(mut a,.Scrub(.Start(0.0)))
+    workbench_send(mut a,.Scrub(.Move(40.0,true)))
+    workbench_send(mut a,.Scrub(.Finish(40.0,true)))
+    assert a.gain == 71 && a.gain_log.undo_count() == 2
+    workbench_send(mut a,.GainDraft("27"))
+    workbench_send(mut a,.Apply)
+    assert a.gain == 27
+    workbench_send(mut a,.GainHistory(plasma.HistoryRequest { action: .Undo }))
+    assert a.gain == 71 && a.amount == "71"
+    workbench_send(mut a,.GainHistory(plasma.HistoryRequest { action: .Redo }))
+    assert a.gain == 27
+}
+
+test "files property inspector distinguishes mixed empty and uniform rows and refuses stale selection" {
+    let g = plasma.DataGrid.new([plasma.DataGridColumn { id: 1,title: "Name" },
+        plasma.DataGridColumn { id: 2,title: "Gain" },plasma.DataGridColumn { id: 3,title: "Note" }],3)
+    assert g.replace([plasma.DataGridRow { id: 1,cells: ["One","10",""] },
+        plasma.DataGridRow { id: 2,cells: ["Two","20",""] },plasma.DataGridRow { id: 3,cells: ["Three","30",""] }])
+    assert g.property(1) is .None
+    g.handle(.Toggle)
+    g.row = 1
+    g.handle(.Toggle)
+    let .Some(field) = move g.property(1) else { assert false; return }
+    assert g.property(2) is .Some(empty) && empty.state() == .Empty
+    assert field.state() == .Mixed && field.value() == "" && field.count() == 2 && !field.dirty()
+    assert g.apply_property(field,|_i,_j,_t| true) == "No change"
+    field.edit("45")
+    assert g.apply_property(field,|i,_j,_t| i == 1) == "Invalid value"
+    assert g.rectangle(0,1,2,1) == .Some("10\n20")
+    g.handle(.Toggle)
+    g.row = 2
+    g.handle(.Toggle)
+    assert g.apply_property(field,|_i,_j,_t| true) == "Selection changed"
+    g.handle(.Toggle)
+    g.row = 1
+    g.handle(.Toggle)
+    assert g.apply_property(field,|_i,_j,_t| true) == ""
+    assert g.property(1) is .Some(uniform) && uniform.state() == .Uniform && uniform.value() == "45"
+    assert g.rectangle(0,0,3,3) == .Some("One\t45\t\nTwo\t45\t\nThree\t30\t")
+    assert g.apply_property(field,|_i,_j,_t| true) == "Cell changed"
+}
+
+test "files selected channel gains follow stable row IDs and restore keyboard focus" {
+    let a = gallery.DeskDemo.new()
+    a.selected = 4
+    workbench_send(mut a,.Grid(.Toggle))
+    workbench_send(mut a,.Grid(.Move(.Down,false)))
+    workbench_send(mut a,.Grid(.Toggle))
+    let w = ui.Scene.new<gallery.DeskEvent>(570.0,470.0)
+    desktop_step(a,mut w)
+    let root = gallery.levels_root()
+    let inspect = root.child("tools").child("inspect")
+    feed_press(mut a,mut w,inspect)
+    let editor = root.child("property").child("line").child("value")
+    assert w.focused() == editor && std.text.contains(w.a11y.speak(editor),"Mixed values")
+    assert w.rect_of(root.child("property").child("line").child("cancel")) is .Some(r) && r.right() <= 570.0
+    workbench_send(mut a,.Reverse)
+    workbench_send(mut a,.Property(.Edit("111")))
+    workbench_send(mut a,.Property(.Apply))
+    assert a.notice == "Invalid value" && a.property is .Some
+    workbench_send(mut a,.Property(.Edit("41")))
+    w.invalidate()
+    desktop_step(a,mut w)
+    desktop_input(mut a,mut w,.Key { key: .Enter })
+    assert a.property is .None && w.focused() == inspect
+    assert a.grid.rectangle(0,0,4,3) == .Some("Desktop\t26\tLive\nVoice chat\t88\tRecord\nMusic\t41\tPreview\nMicrophone\t41\tMonitor")
+}

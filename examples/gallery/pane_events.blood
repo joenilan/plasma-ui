@@ -1,0 +1,123 @@
+namespace gallery
+
+const EVENT_NAMES: [str;5] = ["","09:00   Session opened","09:05   Failure · microphone","10:10   Mix ready","10:00   Failure · monitor"]
+const CHAPTERS: [str;3] = ["Setup","Mix","Export"]
+const PASSAGES: [str;12] = ["Setup","Check the input device.","Record a short test.","Play it back.",
+    "Mix","Check each channel.","Adjust levels.","Listen in mono.",
+    "Export","Set the filename.","Choose a format.","Save the recording."]
+
+fn studio_events() -> plasma.EventTimeline {
+    let t = plasma.EventTimeline.new()
+    let _ = t.insert(plasma.TimelineEvent { id: 1,timestamp: 0,group: 0 })
+    let _ = t.insert(plasma.TimelineEvent { id: 2,timestamp: 5,group: 0,failure: true })
+    let _ = t.insert(plasma.TimelineEvent { id: 3,timestamp: 70,group: 1 })
+    t.current = 3
+    t.toggle(1)
+    move t
+}
+
+pub struct PaneEvents {
+    visible: bool = false
+    log: plasma.EventTimeline = studio_events()
+    goals: [plasma.Milestone;3] = [plasma.Milestone { id: 1,threshold: 5,reward: 1 },
+        plasma.Milestone { id: 2,threshold: 10,reward: 2,completed: true },plasma.Milestone { id: 3,threshold: 20,reward: 3 }]
+    draft: str = "10"
+    result: str = "10 sessions · Silver earned"
+    anchor: plasma.ReadingAnchor = plasma.ReadingAnchor {}
+    lengths: [u64;3] = [2,4,4]
+}
+
+pub enum EventsEvent { Show,Back,Group(u64),Insert,Previous,Select(u64),Edit(str),Save,Jump(u64),Scroll(bool),Expand }
+
+pub fn PaneEvents.update(mut s: PaneEvents,move e: EventsEvent,mut cmds: ui.Cmds<PaneStudioEvent>) {
+    if !s.visible && !(e is .Show) { return }
+    let root = ui.key("studio").child("events")
+    let target = false
+    match move e {
+        .Show => { s.visible = true; cmds.focus(root.child("bar").child("insert")) }
+        .Back => s.visible = false
+        .Group(i) => s.log.toggle(i)
+        .Insert => {
+            let _ = s.log.insert(plasma.TimelineEvent { id: 4,timestamp: 60,group: 1,failure: true })
+            cmds.focus(root.child("bar").child("previous"))
+        }
+        .Previous => target = s.log.previous()
+        .Select(id) => s.log.current = id
+        .Edit(text) => s.draft = move text
+        .Save => {
+            s.result = "Choose a whole number between 5 and 20"
+            let spec = plasma.NumberSpec {}
+            if spec.parse(s.draft) is .Valid(n) && plasma.milestone_threshold(mut s.goals,1,n.to_u64()) {
+                s.result = "${n} sessions · Silver earned"
+            }
+        }
+        .Jump(i) => if i < 3 { s.anchor.jump(i) }
+        .Scroll(down) => s.anchor.step(s.lengths,down)
+        .Expand => {
+            s.lengths[0] = 6-s.lengths[0]
+            if s.anchor.section == 0 && s.anchor.offset >= s.lengths[0] { s.anchor.offset = s.lengths[0]-1 }
+        }
+    }
+    if target { cmds.focus(root.child("timeline").index(s.log.current).child("event")) }
+}
+
+fn pane_events(s: PaneEvents,mut v: ui.View<PaneStudioEvent>,p: plasma.Palette) {
+    let root = v.open_col("events",ui.Box { w: .Fill,h: .Fill,pad: ui.Insets.all(16.0),gap: 10.0,
+        style: v.style(ui.Style { bg: .Some(plasma.ink(p.background)) }) })
+    v.key(.Escape,ui.Mods {},.Events(.Back))
+    let bar = v.open_row("bar",ui.Box { w: .Fill,gap: 8.0,align: .Center })
+    plasma.status_dot(mut v,"title","SESSION LOG",p.accent,p)
+    pane_chip(mut v,"insert","Insert event",p,.Events(.Insert),s.log.count() == 4)
+    pane_chip(mut v,"previous","Previous failure",p,.Events(.Previous))
+    v.spacer("space",.Fill,.Fixed(1.0))
+    pane_chip(mut v,"back","Back",p,.Events(.Back))
+    v.end(move bar)
+    let log = v.open_col("timeline",ui.Box { w: .Fill,gap: 6.0 })
+    for j in 0..2u64 {
+        let opened = s.log.open(j)
+        let name = if j == 0 { "09:00 group" } else { "10:00 group" }
+        pane_chip(mut v,name,name,p,.Events(.Group(j)))
+        v.describe(if opened { ui.EXPANDED } else { 0u8 },if opened { "Expanded" } else { "Collapsed" })
+        if !opened { continue }
+        for i in 0..s.log.count() {
+            let .Some(event) = s.log.at(i) else { continue }
+            if event.group != j { continue }
+            let row = v.open_row_ix(event.id,ui.Box { gap: 8.0,pad: ui.Insets.xy(16.0,0.0) })
+            plasma.Chip { selected: event.id == s.log.current,label: EVENT_NAMES[event.id].clone(),
+                color: .Some(if event.failure { p.warning } else { p.text }) }.render(mut v,"event",p,.Events(.Select(event.id)))
+            v.end(move row)
+        }
+    }
+    v.end(move log)
+    let goals = v.open_row("goals",ui.Box { w: .Fill,gap: 10.0,align: .Center })
+    plasma.status_dot(mut v,"label","5 Bronze   /   Silver   /   20 Gold",p.success,p)
+    let style = plasma.field_style(mut v,p)
+    v.field("silver","Silver sessions",s.draft,ui.FieldSpec { w: .Fixed(70.0),h: .Fixed(32.0),style },{ move text => .Events(.Edit(move text)) })
+    pane_chip(mut v,"save","Save goal",p,.Events(.Save))
+    plasma.typography(mut v,"notice",s.result,.Caption,p)
+    v.end(move goals)
+    plasma.rule(mut v,"rule",p)
+    let links = v.open_row("outline",ui.Box { w: .Fill,gap: 8.0 })
+    for i in 0..3u64 {
+        plasma.Chip { label: CHAPTERS[i].clone(),selected: s.anchor.section == i,filled: true,height: 28.0 }.render(mut v,CHAPTERS[i],p,.Events(.Jump(i)))
+        v.on_key(.Down,ui.Mods {},.Events(.Scroll(true)))
+        v.on_key(.Up,ui.Mods {},.Events(.Scroll(false)))
+    }
+    pane_chip(mut v,"expand",if s.lengths[0] == 2 { "Expand setup" } else { "Collapse setup" },p,.Events(.Expand))
+    v.end(move links)
+    let lines = v.open_col("reading",ui.Box { w: .Fill,h: .Fixed(96.0),pad: ui.Insets.all(8.0),gap: 5.0,
+        style: v.style(ui.Style { bg: .Some(plasma.ink(p.surface)),radius: p.tokens.corners.control }) })
+    let a = s.anchor
+    for key in ["one","two","three"] {
+        let text = PASSAGES[a.section*4+a.offset]
+        plasma.typography(mut v,key,text,if a.offset == 0 { .Body } else { .Caption },p)
+        v.on_input { move e =>
+            if plasma.drag_input(move e,false) is .Some(input) && input.kind is .Wheel(delta) { return .Send(.Events(.Scroll(delta > 0.0))) }
+            .Pass
+        }
+        if a.section == 2 && a.offset == 3 { break }
+        a.step(s.lengths,true)
+    }
+    v.end(move lines)
+    v.end(move root)
+}

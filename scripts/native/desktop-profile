@@ -1,0 +1,201 @@
+#!/usr/bin/env bash
+# Run under the shared Blood lock. Headless release, no device or user data.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+source scripts/blood-env
+export BLOOD_CC="$PWD/scripts/wgpu-cc"
+stage=$(mktemp -d)
+trap 'rm -r -- "$stage"' EXIT
+plasma_stage_gallery "$(plasma_sdk)" "$stage"
+plasma_drop_launcher "$stage"
+rm "$stage/gallery/"*_tests.blood
+cat >"$stage/gallery/bench.blood" <<'BLOOD'
+namespace gallery
+
+fn desktop_redraw(a: DeskDemo,mut scene: ui.Scene<DeskEvent>) {
+    scene.invalidate()
+    let sh = ui.FakeShell {}
+    let _ = scene.step_with(a,mut sh,ui.OutlineText {},desk_draw)
+}
+
+fn pane_redraw(a: PaneWorkspace,mut scene: ui.Scene<PaneStudioEvent>) {
+    scene.invalidate()
+    let sh = ui.FakeShell {}
+    let _ = scene.step_with(a,mut sh,ui.OutlineText {},pane_view)
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let a = DeskDemo.new()
+        let scene = ui.Scene.new<DeskEvent>(1360.0,880.0)
+        for page in 0..19u64 {
+            a.selected = if page == 8 { 6 } else if page >= 5 { 1 } else { page }
+            if page == 5 {
+                a.artwork.cover = plasma.ImageSource { id: ui.ImageId { raw: 1 },width: 480.0,height: 216.0 }
+                a.archive(.Preview(1001))
+                a.archive(.Loaded(1001))
+                a.archive(.Toggle(1002))
+            }
+            if page == 6 {
+                a.archive(.History(500000.0))
+                a.archive(.Toggle(11000))
+            }
+            if page == 7 { a.find_history("artwork") }
+            if page == 8 {
+                a.review.expanded = true
+                a.review.open = .Some(41)
+                a.review.layout.open = true
+            }
+            if page == 9 {
+                a.selected = 0
+                a.shelf.open = true
+                for j in 0..6u64 {
+                    a.shelf.images[j] = plasma.ImageSource { id: ui.ImageId { raw: 1 },width: 288.0,height: 144.0 }
+                }
+            }
+            if page == 10 {
+                a.selected = 0
+                a.shelf.open = false
+                a.attach("An extended reference title.png","Reference")
+                a.attach("An extended reference title.png","offline")
+                let _ = a.threads[0].tick_files(1)
+                let _ = a.threads[0].tick_files(800000000)
+            }
+            if page == 11 {
+                a.selected = 4
+                a.grid.handle(.All)
+                a.property = a.grid.property(1)
+            }
+            if page == 12 {
+                a.selected = 7
+                let _ = desk_on(mut a,.Tokens(.Edit("first,second")),ui.Cmds.new<DeskEvent>())
+                let _ = desk_on(mut a,.Tokens(.Submit),ui.Cmds.new<DeskEvent>())
+                let _ = a.clear_labels.handle(.Press)
+                let _ = a.clear_labels.tick(1)
+                let _ = a.clear_labels.tick(450000001)
+            }
+            if page >= 13 { a.selected = 8; a.style_tab = if page == 14 { .Color } else if page == 15 { .Presets } else { .Family } }
+            if page >= 16 { a.selected = 9; a.setup.step = page-16 }
+            for _ in 0..40u64 { desktop_redraw(a,mut scene) }
+            let before = std.perf.heap_allocs()
+            let start = std.perf.now_ns()
+            for _ in 0..1000u64 { desktop_redraw(a,mut scene) }
+            let elapsed = (std.perf.now_ns()-start)/1000
+            let allocs = std.perf.heap_allocs()-before
+            std.sys.Stdio.eprintln("page=${page} ns_per_redraw=${elapsed} allocations_per_1000=${allocs}")
+            if allocs != 0 { return 1 }
+        }
+        for page in 19..52u64 {
+            let docs = PaneWorkspace {}
+            let window = ui.Scene.new<PaneStudioEvent>(if page == 21 { 580.0 } else { 930.0 },if page == 21 { 410.0 } else { 480.0 })
+            if page == 20 {
+                let cmds = ui.Cmds.new<PaneStudioEvent>()
+                let _ = docs.tabs.handle(.List,pane_tabs(),mut cmds)
+            }
+            if page == 21 {
+                if docs.tabs.undock(2) is .None { return 2 }
+                docs.companion = true
+            }
+            if page == 28 { docs.compact = true }
+            if page == 29 { docs.board.visible = true; docs.sources.visible = true }
+            if page >= 30 && page < 40 {
+                let _ = pane_update(mut docs,.Script(.Show),ui.Cmds.new<PaneStudioEvent>())
+                if page == 31 { let _ = pane_update(mut docs,.Script(.Switch),ui.Cmds.new<PaneStudioEvent>()) }
+                if page >= 32 && page <= 34 { let _ = pane_update(mut docs,.Project(.Show),ui.Cmds.new<PaneStudioEvent>()) }
+                if page == 33 { let _ = pane_update(mut docs,.Project(.Compare),ui.Cmds.new<PaneStudioEvent>()) }
+                if page == 34 { let _ = pane_update(mut docs,.Project(.Browse),ui.Cmds.new<PaneStudioEvent>()) }
+                if page >= 35 {
+                    let _ = pane_update(mut docs,.Console(.Show),ui.Cmds.new<PaneStudioEvent>())
+                    let _ = pane_update(mut docs,.Console(.Mode(page-35)),ui.Cmds.new<PaneStudioEvent>())
+                    if page == 37 { let _ = pane_update(mut docs,.Console(.Caption),ui.Cmds.new<PaneStudioEvent>()) }
+                }
+            }
+            if page >= 23 && page < 28 {
+                let _ = pane_update(mut docs,.Board(.Show(false,898.0)),ui.Cmds.new<PaneStudioEvent>())
+                if page == 24 { let _ = pane_update(mut docs,.Board(.Guide(898.0)),ui.Cmds.new<PaneStudioEvent>()) }
+                if page == 25 { let _ = pane_update(mut docs,.Board(.Fan(.Toggle)),ui.Cmds.new<PaneStudioEvent>()) }
+                if page >= 26 {
+                    docs.inbox.visible = true
+                    if page == 27 { docs.inbox.menu = 1 }
+                }
+            }
+            if page == 40 {
+                let _ = pane_update(mut docs,.Tools,ui.Cmds.new<PaneStudioEvent>())
+                let _ = pane_update(mut docs,.Tracks(.Show),ui.Cmds.new<PaneStudioEvent>())
+                if !docs.tracks.visible { return 3 }
+            }
+            if page == 41 {
+                let _ = pane_update(mut docs,.Tools,ui.Cmds.new<PaneStudioEvent>())
+                let _ = pane_update(mut docs,.Schedule(.Show),ui.Cmds.new<PaneStudioEvent>())
+                if !docs.schedule.visible { return 3 }
+            }
+            if page == 42 {
+                let _ = pane_update(mut docs,.Tools,ui.Cmds.new<PaneStudioEvent>())
+                let _ = pane_update(mut docs,.Insights(.Show),ui.Cmds.new<PaneStudioEvent>())
+                if !docs.insights.visible { return 3 }
+            }
+            if page == 43 {
+                let _ = pane_update(mut docs,.Tools,ui.Cmds.new<PaneStudioEvent>())
+                let _ = pane_update(mut docs,.Rules(.Show),ui.Cmds.new<PaneStudioEvent>())
+                if !docs.rules.visible { return 3 }
+            }
+            if page == 44 {
+                let _ = pane_update(mut docs,.Tools,ui.Cmds.new<PaneStudioEvent>())
+                let _ = pane_update(mut docs,.Events(.Show),ui.Cmds.new<PaneStudioEvent>())
+                if !docs.events.visible { return 3 }
+            }
+            if page == 45 {
+                let _ = pane_update(mut docs,.Tools,ui.Cmds.new<PaneStudioEvent>())
+                let _ = pane_update(mut docs,.Operations(.Show),ui.Cmds.new<PaneStudioEvent>())
+                if !docs.operations.visible { return 3 }
+            }
+            if page == 46 {
+                let _ = pane_update(mut docs,.Tools,ui.Cmds.new<PaneStudioEvent>())
+                let _ = pane_update(mut docs,.Settings(.Show),ui.Cmds.new<PaneStudioEvent>())
+                if !docs.settings.visible { return 3 }
+            }
+            if page == 47 {
+                let _ = pane_update(mut docs,.Tools,ui.Cmds.new<PaneStudioEvent>())
+                let _ = pane_update(mut docs,.Broadcast(.Show),ui.Cmds.new<PaneStudioEvent>())
+                if !docs.broadcast.visible { return 3 }
+            }
+            if page == 48 {
+                let _ = pane_update(mut docs,.Tools,ui.Cmds.new<PaneStudioEvent>())
+                let _ = pane_update(mut docs,.Transport(.Show),ui.Cmds.new<PaneStudioEvent>())
+                if !docs.transport.visible { return 3 }
+            }
+            if page == 49 {
+                let _ = pane_update(mut docs,.Tools,ui.Cmds.new<PaneStudioEvent>())
+                let _ = pane_update(mut docs,.Artwork(.Show),ui.Cmds.new<PaneStudioEvent>())
+                if !docs.artwork.visible { return 3 }
+            }
+            if page == 50 {
+                let _ = pane_update(mut docs,.Tools,ui.Cmds.new<PaneStudioEvent>())
+                let _ = pane_update(mut docs,.Design(.Show),ui.Cmds.new<PaneStudioEvent>())
+                if !docs.design.visible { return 3 }
+            }
+            if page == 51 {
+                let _ = pane_update(mut docs,.Tools,ui.Cmds.new<PaneStudioEvent>())
+                let _ = pane_update(mut docs,.Patch(.Show),ui.Cmds.new<PaneStudioEvent>())
+                if !docs.patch.visible { return 3 }
+            }
+            if page == 22 {
+                let _ = pane_update(mut docs,.Open(false),ui.Cmds.new<PaneStudioEvent>())
+                if !docs.quick.live() { return 3 }
+            }
+            for _ in 0..40u64 { pane_redraw(docs,mut window) }
+            let before = std.perf.heap_allocs()
+            let start = std.perf.now_ns()
+            for _ in 0..1000u64 { pane_redraw(docs,mut window) }
+            let elapsed = (std.perf.now_ns()-start)/1000
+            let allocs = std.perf.heap_allocs()-before
+            std.sys.Stdio.eprintln("page=${page} ns_per_redraw=${elapsed} allocations_per_1000=${allocs}")
+            if allocs != 0 { return 1 }
+        }
+        0
+    }
+}
+BLOOD
+cd "$stage"
+blood --db "$PWD/.blood" build gallery.main --release -o "$stage/desktop-probe"
+for i in 1 2 3; do "$stage/desktop-probe"; done

@@ -44,7 +44,7 @@ test "warm redraws use no Blood heap outside a mapped scope" {
             let _ = w.step_with(s,mut sh,ui.OutlineText {},gallery.draw)
         }
         let used = std.perf.heap_allocs()-before
-        assert used == if page == .Scroll { 300 } else if page == .Code { 200 } else { 0 }
+        assert used == if page == .Scroll { 300 } else { 0 }
     }
 }
 

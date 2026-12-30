@@ -58,6 +58,12 @@ pub fn update(mut e: plasma.Editor, ev: plasma.EditorEvent) {
 
 ## Limits
 
-Use a monospace font. Each character takes one cell, so wide characters do not line up. There is one caret, one diagnostic and 128 colored spans per line. Input methods are covered by scene tests and were not tried with a real one here.
+[PagedEditor.open](../../plasma/editor_page.blood) takes ownership of a UTF-8 buffer. Above 524,288 bytes it keeps that buffer and indexes only the first or last page. Use `jump(true)` to show the tail. `source_page` limits each page to 16 KiB and 100 lines. Check `truncated` for clipped lines. Displayed line numbers are page-relative. Applications supply file access.
+
+Use a monospace font for the default grid. For complex text request a [CodeLine](../../plasma/editor_shape.blood) with `code_line` and pass its unchanged stops and text to the native field metrics provider. Supply the resulting positions to `prepare_line`. Use `code_hit` and `code_caret` to map between bytes and pixels. Keep maps with their originating document and refresh after edits or font changes. Handle `EditorEvent.Point` through the editor. The [sample](../../examples/gallery/pane_script.blood) prepares the first line. Prepared runs use one foreground color. Ordinary lines, horizontal scrolling and preedit use grid placement. The grid has 128 colored spans per line. A physical input method remains unverified.
+
+There is one live typing caret. Build up to 128 ranges using [EditRanges](../../plasma/editor_ranges.blood), `add` or `rectangle`. Preview them with `preview_ranges` and commit the same text at each with `replace`. Overlaps merge. Use `tag_edit` to attach an application command ID, `history_tag` for labels and `checkout` to move through the retained undo history.
+
+Use one [Findings](../../plasma/editor_diagnostics.blood) per document. Supply the requested revision to `resolve` and use `reveal` to unfold a location and update the active diagnostic. Show `signature` beside the editor. Use `folded` to query the outline.
 
 [Tests](../../examples/gallery/editor_tests.blood) · [Window, speech and cost checks](../desktop-checks.md)

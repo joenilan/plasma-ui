@@ -1,0 +1,188 @@
+namespace gallery
+
+const BOARD_NAMES: [str;3] = ["All documents","Script","Production"]
+const BOARD_TITLES: [str;7] = ["Outline","Notes","Chapters","Transcript","Clips","Credits","Mixdown"]
+const BOARD_DETAILS: [str;7] = ["Episode structure","Recording notes","Chapter markers","Transcript edits","Clip shortlist","Guest names","Unavailable offline"]
+const BOARD_ORDER: [u64;7] = [1,2,7,3,4,5,6]
+const BOARD_TOUR: [u64;5] = [1,7,2,4,6]
+
+const BOARD_ACTIONS: [str;5] = ["Change theme","All documents","Inbox","Sources","Back to editor"]
+const BOARD_MARK: [plasma.VectorLine;5] = [
+    plasma.VectorLine { x: 2.0,y: 3.0,to_x: 2.0,to_y: 8.0 },
+    plasma.VectorLine { x: 2.0,y: 11.0,to_x: 2.0,to_y: 13.0 },
+    plasma.VectorLine { x: 8.0,y: 3.0,to_x: 8.0,to_y: 13.0 },
+    plasma.VectorLine { x: 14.0,y: 3.0,to_x: 14.0,to_y: 5.0 },
+    plasma.VectorLine { x: 14.0,y: 8.0,to_x: 14.0,to_y: 13.0 }]
+
+pub struct PaneBoard {
+    actions: plasma.ActionFan = plasma.ActionFan {}
+    visible: bool = false
+    page: u64 = 0
+    focus: plasma.SpatialFocus = plasma.SpatialFocus.new()
+    guide: plasma.Tour = plasma.Tour.new()
+    origin: ui.Id = ui.Id.none()
+}
+
+@derive(Copy)
+pub enum BoardEvent {
+    Fan(plasma.FanEvent), Show(bool,f32), Back, Pick(u64), Step(ui.KeyIn,u64,plasma.SpatialSource), Page(u64), Guide(f32)
+}
+
+pub fn board_root() -> ui.Id { ui.key("studio").child("board") }
+pub fn board_card(key: u64) -> ui.Id { board_root().child("cards").index(key).child("pick") }
+pub fn board_pages() -> ui.Id { board_root().child("bar").child("pages") }
+fn board_button() -> ui.Id { plasma.button_id(pane_root().child("bar").child("board")) }
+
+fn board_tiles(page: u64,width: f32) -> [plasma.SpatialTile;7] {
+    let layout = plasma.Masonry.new(width,204.0,10.0,4)
+    let tiles = [plasma.SpatialTile { key: 0,rect: ui.Rect.zero() };7]
+    let heights = [78.0f32,62.0,64.0,74.0,78.0,66.0,62.0]
+    for i in 0..7u64 {
+        let key = BOARD_ORDER[i]
+        let script = key == 1 || key == 3 || key == 4
+        if (page == 1 && !script) || (page == 2 && (script || key == 7)) { continue }
+        let height = heights[key-1]+(if layout.columns() > 2 { 24.0 } else { -5.0 })
+        if layout.push(height) is .Some(rect) { tiles[i] = plasma.SpatialTile { key,rect,disabled: key == 7 } }
+    }
+    tiles
+}
+
+fn PaneWorkspace.board_update(mut a: PaneWorkspace,mut cmds: ui.Cmds<PaneStudioEvent>,e: BoardEvent) {
+    if e is .Show(from_key,width) {
+        if !a.can_open() { return }
+        a.board.visible = true
+        a.board.origin = if from_key && !a.quick.origin.is_none() { a.quick.origin } else { board_button() }
+        let key = a.board.focus.restore(board_tiles(a.board.page,width))
+        cmds.focus(board_card(key))
+        return
+    }
+    if !a.board.visible { return }
+    if a.board.actions.open && !(e is .Fan || e is .Back) { return }
+    if a.board.guide.target != 0 && !(e is .Guide || e is .Back) { return }
+    match e {
+        .Fan(action) => {
+            if a.board.actions.handle(action,ui.key("studio").child("actions"),BOARD_ACTIONS.len,mut cmds) is .Some(i) {
+                if i == 0 { a.cycle_theme() }
+                if i == 1 { a.board.page = 0 }
+                if i == 2 {
+                    a.inbox.visible = true
+                    if !a.inbox.visited {
+                        a.inbox.visited = true
+                        let _ = a.inbox.toast.push(1,2_000_000_000,a.quick.now)
+                    }
+                    let key = a.inbox.at(a.inbox.first)
+                    cmds.focus(if key != 0 { inbox_item(key) } else { inbox_root().child("bar").child("back") })
+                }
+                if i == 3 {
+                    a.sources.visible = true
+                    cmds.focus(source_root().child("filters").child("search"))
+                }
+                if i == 4 { a.board.visible = false; cmds.focus(a.board.origin) }
+            }
+        }
+        .Show(_,_) => {}
+        .Back => {
+            if a.board.actions.open {
+                let _ = a.board.actions.handle(.Close,ui.key("studio").child("actions"),BOARD_ACTIONS.len,mut cmds)
+                return
+            }
+            if a.board.guide.target != 0 { a.board.guide.end(mut cmds); return }
+            a.board.visible = false
+            cmds.focus(a.board.origin)
+        }
+        .Pick(key) => {
+            if key == 0 || key > 6 { return }
+            a.board.focus.current = key
+            a.board.visible = false
+            let _ = a.tabs.handle(.Select(key),pane_tabs(),mut cmds)
+            cmds.focus(pane_field(key))
+        }
+        .Step(key,to,source) => if a.board.focus.step(key,to,source,a.quick.now) { cmds.focus(board_card(to)) }
+        .Page(page) => if page < 3 {
+            a.board.page = page
+            cmds.focus(plasma.page_dot(board_pages(),page))
+        }
+        .Guide(width) => {
+            let tiles = board_tiles(a.board.page,width)
+            let start = board_root().child("bar").child("tour")
+            let live = if a.board.guide.target == 0 { a.board.guide.begin(start,BOARD_TOUR,tiles) }
+                else { a.board.guide.advance(BOARD_TOUR,tiles) }
+            if live { cmds.focus(board_root().child("cards").child("tip").child("body").child("next")) }
+            else { a.board.guide.end(mut cmds) }
+        }
+    }
+}
+
+fn board_hint(key: u64) -> str {
+    match key {
+        1 => "Start with the episode structure."
+        2 => "Keep notes here during recording."
+        4 => "Review the transcript after editing."
+        _ => "Check names before publishing."
+    }
+}
+
+fn pane_board(a: PaneWorkspace,mut v: ui.View<PaneStudioEvent>,p: plasma.Palette) {
+    let root = v.open_col("board",ui.Box { w: .Fill,h: .Fill,gap: 12.0,pad: ui.Insets.all(16.0),
+        style: v.style(ui.Style { bg: .Some(plasma.ink(p.background)) }) })
+    let b = a.board
+    let tour = b.guide.target != 0
+    let width = v.width()-32.0
+    let height = v.height()-74.0
+    let tiles = board_tiles(b.page,width)
+    let bar = v.open_row("bar",ui.Box { w: .Fill,h: .Fixed(30.0),gap: 10.0,align: .Center })
+    plasma.status_dot(mut v,"page",BOARD_NAMES[b.page],p.accent,p)
+    v.spacer("space",.Fill,.Fixed(1.0))
+    if !tour {
+        plasma.page_dots(mut v,"pages",["All documents, page 1 of 3","Script, page 2 of 3","Production, page 3 of 3"],b.page,p,|i| .Board(.Page(i)))
+        pane_chip(mut v,"tour","Tour",p,.Board(.Guide(width)))
+    }
+    pane_chip(mut v,"exit",if tour { "End tour" } else { "Back" },p,.Board(.Back))
+    v.end(move bar)
+    let cards = v.open_stack("cards",ui.Box { w: .Fill,h: .Fill })
+    let surfaces = plasma.DesktopSurfaces.from_palette(p,a.theme.mode)
+    for tile in tiles {
+        let key = tile.key
+        if key == 0 { continue }
+        let current = a.tabs.active() == key
+        let item = plasma.open_tile(mut v,key,tile.rect)
+        let base = if current { surfaces.selected.style() } else { surfaces.pane.style() }
+        let highlight = b.guide.target == key
+        let hit = v.style(ui.Style { color: .Some(ui.Color.clear()),font: ui.Font.sized(0.0,ui.FACE_REGULAR),
+            pad: ui.Insets.zero(),pressed_border: .Some(plasma.ink(p.focus)),hover_bg: if tour || tile.disabled { base.bg } else { .Some(plasma.ink(p.hover)) },
+            border_w: if highlight { 2.0 } else { p.tokens.interaction.stroke },
+            border: .Some(plasma.ink(if highlight { p.accent } else { p.outline })),..base })
+        v.button_box("pick",BOARD_TITLES[key-1],.Fill,.Fill,hit,.Board(.Pick(key)))
+        v.describe(if tile.disabled || tour { ui.DISABLED } else if current { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE },BOARD_DETAILS[key-1])
+        if !tile.disabled && !tour {
+            let keys = [ui.KeyIn.Left,.Right,.Up,.Down]
+            for direction in keys {
+                v.on_key(direction,ui.Mods {},.Board(.Step(direction,plasma.spatial_next(tiles,key,direction),.Keyboard)))
+            }
+        }
+        let face = v.open_col("face",ui.Box { w: .Fill,h: .Fill,pad: ui.Insets.xy(14.0,0.0),gap: 5.0,justify: .Center })
+        v.decorative()
+        let tint = if tile.disabled { p.disabled_ink() } else if current { p.accent } else { p.text }
+        let label = plasma.type_style(mut v,15.0,ui.FACE_MEDIUM,tint)
+        v.text("name",BOARD_TITLES[key-1],label)
+        if key <= 6 && a.tabs.dirty(key) { plasma.status_dot(mut v,"dirty","Unsaved",p.warning,p) }
+        else { plasma.typography(mut v,"detail",BOARD_DETAILS[key-1],.Caption,p) }
+        v.end(move face)
+        v.end(move item)
+    }
+    if b.guide.tip(tiles,ui.Rect.new(0.0,0.0,width,height),ui.Size { w: 330.0,h: 56.0 }) is .Some(tip) {
+        let r = tip.rect
+        let at = v.open_col("tip",ui.Box { w: .Fixed(r.right()),h: .Fixed(r.bottom()),pad: ui.Insets { left: r.x,top: r.y } })
+        let body = v.open_row("body",ui.Box { w: .Fill,h: .Fill,align: .Center,pad: ui.Insets.xy(12.0,0.0),
+            style: v.style(ui.Style { bg: .Some(plasma.ink(p.control)),border: .Some(plasma.ink(p.accent)),border_w: 1.0,radius: 9.0 }) })
+        let hint = board_hint(b.guide.target)
+        plasma.typography(mut v,"hint",hint,.Body,p)
+        pane_chip(mut v,"next","Next",p,.Board(.Guide(width)))
+        v.describe(0u8,hint)
+        v.end(move body)
+        v.end(move at)
+    }
+    v.end(move cards)
+    v.end(move root)
+    if !tour { b.actions.render(mut v,"actions","Board actions",BOARD_ACTIONS,p,|e| .Board(.Fan(e))) }
+}

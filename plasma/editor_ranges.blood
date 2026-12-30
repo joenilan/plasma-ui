@@ -1,0 +1,89 @@
+namespace plasma
+
+/// One revision, at most 128 ranges, logical order. Overlapping selections
+/// are a union. Keep adjacent ranges and independent carets distinct.
+pub struct EditRanges {
+    priv revision: u64
+    priv ranges: Vec<ui.doc.Selection> = []
+}
+
+pub fn EditRanges.new(e: Editor) -> EditRanges { EditRanges { revision: e.revision() } }
+pub fn EditRanges.count(r: EditRanges) -> u64 { r.ranges.len() }
+pub fn EditRanges.range(r: EditRanges,i: u64) -> Option<ui.doc.Selection> {
+    if i >= r.count() { .None } else { .Some(r.ranges[i]) }
+}
+
+pub fn EditRanges.add(mut r: EditRanges,e: Editor,start: u64,end: u64) -> bool {
+    if e.revision() != r.revision || e.composing() || start > e.value().len || end > e.value().len { return false }
+    let a = std.num.min<u64>(start,end)
+    let b = std.num.max<u64>(start,end)
+    if ui.doc.boundary(e.value(),a,.Before) != a || ui.doc.boundary(e.value(),b,.Before) != b { return false }
+    let i = 0u64
+    let size = r.count()
+    while i < size {
+        let left = r.ranges[i]
+        if left.caret > a || (left.caret == a && (left.anchor == a || a == b)) { break }
+        i += 1
+    }
+    let j = i
+    while j < size {
+        let next = r.ranges[j]
+        if next.anchor > b || (next.anchor == b && next.caret != b && a != b) { break }
+        a = std.num.min<u64>(a,next.anchor)
+        b = std.num.max<u64>(b,next.caret)
+        j += 1
+    }
+    if j == i {
+        if size >= 128 { return false }
+        r.ranges.push(ui.doc.Selection {})
+        let k = size
+        while k > i { r.ranges[k] = r.ranges[k-1]; k -= 1 }
+    } else {
+        for k in j..size { r.ranges[i+1+k-j] = r.ranges[k] }
+        r.ranges.truncate(size+1+i-j)
+    }
+    r.ranges[i] = ui.doc.Selection { anchor: a,caret: b }
+    true
+}
+
+/// Lines are one-based, columns are zero-based logical columns. Tabs
+/// expand to their next stop. Short lines clamp both ends at the EOL.
+pub fn EditRanges.rectangle(mut r: EditRanges,e: Editor,first: u64,last: u64,left: u64,right: u64) -> bool {
+    if first == 0 || last < first || last > e.line_count() || last-first >= 128 ||
+        e.revision() != r.revision || e.composing() { return false }
+    let next = EditRanges.new(e)
+    for i in first-1..last {
+        if !next.add(e,e.code_offset(i,left),e.code_offset(i,right)) { return false }
+    }
+    r = move next
+    true
+}
+
+/// Plan on the original bytes. Splice the affected span only once so
+/// history, selection, token invalidation and capacity rejection are atomic.
+pub fn EditRanges.replace(mut r: EditRanges, mut e: Editor, text: str) -> bool {
+    if !r.valid_for(e) || e.composing() || e.read_only() || text.len > EDITOR_BYTES { return false }
+    let lo = r.ranges[0].anchor
+    let hi = r.ranges[r.count()-1].caret
+    let out = ""
+    let prev = lo
+    for sel in r.ranges {
+        if sel.caret > e.value().len || out.len+sel.anchor-prev+text.len > EDITOR_BYTES { return false }
+        out.push(e.value()[prev..sel.anchor])
+        out.push(text)
+        prev = sel.caret
+    }
+    let at = lo+out.len
+    if !e.replace_range(lo,hi,out,ui.doc.Selection { anchor: at,caret: at },false) { return false }
+    r = EditRanges.new(e)
+    true
+}
+
+pub fn EditRanges.valid_for(r: EditRanges,e: Editor) -> bool {
+    if r.revision != e.revision() || r.count() == 0 { return false }
+    for sel in r.ranges {
+        if sel.caret > e.value().len || ui.doc.boundary(e.value(),sel.anchor,.Before) != sel.anchor ||
+            ui.doc.boundary(e.value(),sel.caret,.Before) != sel.caret { return false }
+    }
+    true
+}

@@ -13,5 +13,10 @@ test "headless windows have no native title services" {
         assert restore(w) is .Unavailable
         assert system_menu(w,p) is .Unavailable
         assert set_decorated(w,false) is .Unavailable
+        assert !preview_ready(w) && preview_move(w) is .None && !preview_focus(w,true)
+        preview_cover(w)
+        preview_close(w)
+        assert !request_tray(w,0,0) && !tray_attached(w) && take_tray(w) is .None
+        assert !compact_window(w,.Pointer) && !expand_window(w)
     }
 }

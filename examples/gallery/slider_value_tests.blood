@@ -34,6 +34,7 @@ test "absolute slider proposals preserve fractional steps and the gap in RTL" {
 test "spin proposals preserve the separator and stay drafts until committed" {
     let .Some(n) = move plasma.NumberInput.new(gain_spec(true),-15) else { assert false; return }
     let .Some(edit) = move n.value_change(-3.3) else { assert false; return }
+    assert edit.selection.anchor == 0 && edit.selection.caret == n.text().len
     n.change(edit)
     assert n.text() == "-3,5" && n.value() == -15
     assert n.action(.Commit) && n.value() == -35

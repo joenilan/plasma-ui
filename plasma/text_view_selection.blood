@@ -1,0 +1,111 @@
+namespace plasma
+
+// The original control keeps native focus and pointer capture. A remote
+// endpoint is a logical block and a grapheme-aligned byte offset, never a
+// screen coordinate. This also keeps a completed drag stable across reflow.
+@derive(Copy, Eq)
+struct RichEnd { block: u64, at: u64 }
+
+/// Forget both endpoints, including any captured drag on a retained prefix.
+/// Call this on a change of document identity even if its text is identical.
+pub fn TextView.clear_selection(mut d: TextView) {
+    if d.active < d.len() {
+        let i = d.active
+        let _ = d.blocks[i].selection.clear()
+    }
+    d.remote = .None
+}
+
+fn TextView.block_range(d: TextView,i: u64) -> (u64,u64) {
+    if d.remote is .Some(end) {
+        let lo = std.num.min<u64>(d.active,end.block)
+        let hi = std.num.max<u64>(d.active,end.block)
+        if i < lo || i > hi { return (0,0) }
+        let start = d.blocks[d.active].selection
+        let reverse = end.block < d.active
+        let origin = if start.grain == .Letter { start.anchor } else if reverse { start.to } else { start.from }
+        let a = if i != lo { 0u64 } else if reverse { end.at } else { origin }
+        let b = if i != hi { d.blocks[i].selection.text.len } else if reverse { origin } else { end.at }
+        return (a,b)
+    }
+    d.blocks[i].selection.range()
+}
+
+/// Copy in document order, regardless of the direction of the gesture.
+/// Tabs separate cells, newlines separate rows and blocks. Skip visual rules.
+pub fn TextView.selected(d: TextView) -> str {
+    if d.active >= d.len() { return "" }
+    let .Some(end) = d.remote else { return d.blocks[d.active].selection.selected() }
+    let lo = std.num.min<u64>(end.block,d.active)
+    let hi = std.num.max<u64>(end.block,d.active)
+    let result = ""
+    let first = true
+    for i in lo..hi+1 {
+        let b = d.blocks[i]
+        if b.kind is .Rule { continue }
+        if !first { result.push(if b.column == 0 { "\n" } else { "\t" }) }
+        first = false
+        let (a,z) = d.block_range(i)
+        result.push(b.selection.text[a..z])
+    }
+    move result
+}
+
+// x is measured from the start edge of the origin's text. Convert via
+// physical row coordinates, including mixed-direction cells and insets.
+fn TextView.drag_target(d: TextView, x: f32, y: f32) -> Option<RichEnd> {
+    let from = d.blocks[d.active]
+    let fit = from.selection.fitted
+    let .Some(f) = fit else { return .None }
+    let pointer = from.top+y
+    let across = from.left+(if from.rtl { f.width-x } else { x })
+    let best = d.active
+    let distance = std.f32.MAX
+    for i in 0..d.len() {
+        let b = d.blocks[i]
+        if b.selection.lines.len() == 0 { continue }
+        let .Some(box) = b.selection.fitted else { continue }
+        let dy = std.num.max<f32>(0.0,std.num.max<f32>(b.top-pointer,pointer-b.top-b.row_height))
+        let dx = std.num.max<f32>(0.0,std.num.max<f32>(b.left-across,across-b.left-box.width))
+        let cost = dy*dy+dx*dx
+        if cost < distance { distance = cost; best = i }
+        if cost == 0.0 { break }
+    }
+    if best == d.active { return .None }
+    let b = d.blocks[best]
+    let .Some(box) = b.selection.fitted else { return .None }
+    let local = if b.rtl { box.width-(across-b.left) } else { across-b.left }
+    let (caret,cell,_) = b.selection.hit(local,pointer-b.top)
+    let at = caret
+    if from.selection.grain != .Letter && b.selection.text.len > 0 {
+        let (a,z) = b.selection.unit_for(cell,from.selection.grain)
+        at = if best < d.active { a } else { z }
+    }
+    if pointer < 0.0 { at = 0 }
+    if pointer > b.top+b.row_height && best+1 == d.len() { at = b.selection.text.len }
+    .Some(RichEnd { block: best,at })
+}
+
+/// Shift+Up/Down moves the far end across blocks. The local text editor
+/// handles moves inside a wrapped paragraph and ordinary Ctrl+A.
+fn TextView.extend_block(mut d: TextView,down: bool) -> bool {
+    let i = d.active
+    if d.remote is .Some(end) { i = end.block }
+    else {
+        let s = d.blocks[i].selection
+        if s.lines.len() == 0 { return false }
+        let line = s.line_of(s.head,s.upper)
+        if (down && line+1 < s.lines.len()) || (!down && line > 0) { return false }
+    }
+    while (down && i+1 < d.len()) || (!down && i > 0) {
+        i = if down { i+1 } else { i-1 }
+        if d.blocks[i].selection.text.len == 0 { continue }
+        let at = if down { d.blocks[i].selection.text.len } else { 0u64 }
+        if i == d.active {
+            d.remote = .None
+            d.blocks[i].selection.place(at,down)
+        } else { d.remote = .Some(RichEnd { block: i,at }) }
+        return true
+    }
+    d.remote is .Some
+}

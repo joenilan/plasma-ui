@@ -1,5 +1,7 @@
 # Tree and File Tree
 
+Use the working-tree [PathPicker](components/appearance.md#hierarchical-selection) for a single selection with lazy children, retries and a full display path.
+
 A hierarchy with expansion, selection and one Tab stop. The [gallery demo](../examples/gallery/tree.blood) shows devices and project files.
 
 ```blood

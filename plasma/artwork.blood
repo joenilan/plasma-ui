@@ -1,0 +1,67 @@
+namespace plasma
+
+/// Center is stored in source coordinates, independent of the viewport.
+@derive(Copy)
+pub struct ArtCamera {
+    x: f32 = 0.0
+    y: f32 = 0.0
+    scale: f32 = 1.0
+}
+
+pub fn ArtCamera.frame(mut s: ArtCamera,view: ui.Size,rect: ui.Rect) {
+    if !(rect.w > 0.0 && rect.h > 0.0 && view.w > 0.0 && view.h > 0.0) { return }
+    s.x = rect.x+rect.w*0.5
+    s.y = rect.y+rect.h*0.5
+    s.scale = std.num.clamp<f32>(std.num.min<f32>(view.w/rect.w,view.h/rect.h),0.01,128.0)
+}
+
+pub fn ArtCamera.world(s: ArtCamera,view: ui.Size,x: f32,y: f32) -> ui.canvas.Pt {
+    ui.canvas.Pt.new(s.x+(x-view.w*0.5)/s.scale,s.y+(y-view.h*0.5)/s.scale)
+}
+
+pub fn ArtCamera.screen(s: ArtCamera,view: ui.Size,x: f32,y: f32) -> ui.canvas.Pt {
+    ui.canvas.Pt.new((x-s.x)*s.scale+view.w*0.5,(y-s.y)*s.scale+view.h*0.5)
+}
+
+pub fn ArtCamera.zoom(mut s: ArtCamera,view: ui.Size,at: ui.canvas.Pt,factor: f32) {
+    if !(factor > 0.0 && std.f32.is_finite(factor)) { return }
+    let before = s.world(view,at.x,at.y)
+    s.scale = std.num.clamp<f32>(s.scale*factor,0.01,128.0)
+    let after = s.world(view,at.x,at.y)
+    s.x += before.x-after.x
+    s.y += before.y-after.y
+}
+
+pub fn ArtCamera.pan(mut s: ArtCamera,dx: f32,dy: f32) {
+    s.x -= dx/s.scale
+    s.y -= dy/s.scale
+}
+
+/// Both images share a camera, dimensions and pixel grid. Use this bounded
+/// painter for small pixel art. Each canvas takes three rows of up to 16
+/// pixels to keep the split within Blood’s 128 triangles per canvas.
+pub fn ArtCamera.compare(s: ArtCamera,mut c: ui.canvas.Ctx,view: ui.Size,w: u64,h: u64,before: [u8],after: [u8],percent: f32,first: u64) {
+    if w == 0 || h == 0 || w > 16 || h > 64 || first >= h || before.len < 4*w*h { return }
+    let split = if after.len < 4*w*h { view.w } else { view.w*std.num.clamp<f32>(percent,0.0,100.0)/100.0 }
+    for j in first..std.num.min<u64>(h,first+3) {
+        for i in 0..w {
+            let at = s.screen(view,i.to_f32(),j.to_f32())
+            let x = std.num.max<f32>(0.0,at.x)
+            let y = std.num.max<f32>(0.0,at.y)
+            let right = std.num.min<f32>(view.w,at.x+s.scale)
+            let bottom = std.num.min<f32>(view.h,at.y+s.scale)
+            if x >= right || y >= bottom { continue }
+            let n = (j*w+i)*4
+            if split > x { art_pixel(mut c,before,n,x,y,std.num.min<f32>(right,split)-x,bottom-y) }
+            if right > split {
+                let start = std.num.max<f32>(x,split)
+                art_pixel(mut c,after,n,start,y,right-start,bottom-y)
+            }
+        }
+    }
+}
+
+fn art_pixel(mut c: ui.canvas.Ctx,bytes: [u8],n: u64,x: f32,y: f32,w: f32,h: f32) {
+    let rgba = Rgba { r: bytes[n],g: bytes[n+1],b: bytes[n+2],a: bytes[n+3] }
+    picker_block(mut c,x,y,w,h,ui.Color.from_rgb(rgba.packed(),rgba.a.to_f32()/255.0))
+}

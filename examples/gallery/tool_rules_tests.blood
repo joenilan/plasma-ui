@@ -1,0 +1,44 @@
+namespace gallery.tests
+
+test "panes rules DATA-08 capture collision and cancel preserve mapping" {
+    let s = gallery.PaneRules { visible: true }
+    let cmds = ui.Cmds.new<gallery.PaneStudioEvent>()
+    s.update(.Learn,mut cmds)
+    s.update(.Capture(2),mut cmds)
+    assert s.binding.collision && s.binding.learning && s.binding.saved == 1
+    s.update(.CancelCapture,mut cmds)
+    assert !s.binding.learning && s.binding.saved == 1
+    s.update(.Capture(3),mut cmds)
+    assert s.binding.saved == 1
+    s.update(.Learn,mut cmds)
+    s.update(.Capture(3),mut cmds)
+    assert s.binding.saved == 3 && !s.binding.learning
+}
+
+test "panes rules DATA-11 validation follows stable ID after reorder" {
+    let s = gallery.PaneRules { visible: true }
+    let cmds = ui.Cmds.new<gallery.PaneStudioEvent>()
+    s.update(.Operator(101),mut cmds)
+    s.update(.Bounds(101,true),mut cmds)
+    assert !s.rules.valid_id(101) && s.rules.valid_id(202)
+    s.update(.Move(101,false),mut cmds)
+    assert s.rules.rows[1].id == 101 && !s.rules.valid_id(101) && s.rules.valid_id(202)
+    s.update(.Bounds(101,false),mut cmds)
+    assert s.rules.valid_id(101)
+    s.update(.Operator(101),mut cmds)
+    assert s.rules.valid_id(101)
+}
+
+test "panes rules APP-08 preset overrides and grouped restore" {
+    let s = gallery.PaneRules { visible: true }
+    let cmds = ui.Cmds.new<gallery.PaneStudioEvent>()
+    s.update(.Preset(1),mut cmds)
+    assert s.bank.values[0] == 75 && s.bank.values[1] == 25
+    s.update(.Adjust(0),mut cmds)
+    s.update(.Adjust(1),mut cmds)
+    assert s.bank.overridden(0) && s.bank.overridden(1)
+    s.update(.Restore,mut cmds)
+    assert s.bank.values[0] == 75 && s.bank.values[1] == 25 && !s.bank.overridden(0) && !s.bank.overridden(1)
+    s.update(.Preset(0),mut cmds)
+    assert s.bank.values[0] == 50 && s.bank.values[1] == 50
+}

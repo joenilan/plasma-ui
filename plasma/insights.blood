@@ -1,0 +1,157 @@
+namespace plasma
+
+/// Absolute integer ticks. Advancing the available domain leaves this selection intact.
+@derive(Copy)
+pub struct TimeBrush {
+    first: u64
+    last: u64
+    cursor: u64
+}
+
+pub fn TimeBrush.select(mut b: TimeBrush, first: u64, last: u64, available: u64) -> bool {
+    if first >= last || last > available { return false }
+    b.first = first
+    b.last = last
+    b.cursor = std.num.max<u64>(first,std.num.min<u64>(last,b.cursor))
+    true
+}
+
+pub fn TimeBrush.recent(mut b: TimeBrush, available: u64, span: u64) -> bool {
+    b.select(available-std.num.min<u64>(available,span),available,available)
+}
+
+@derive(Copy)
+pub struct TimedCount {
+    time: u64
+    value: u64
+}
+
+/// Only visible samples participate. Break equal distances toward the earlier tick.
+pub fn TimeBrush.nearest(b: TimeBrush, points: [TimedCount]) -> Option<TimedCount> {
+    let best: Option<TimedCount> = .None
+    let distance = std.u64.MAX
+    for point in points {
+        if point.time < b.first || point.time > b.last { continue }
+        let d = if point.time > b.cursor { point.time-b.cursor } else { b.cursor-point.time }
+        if d > distance { continue }
+        if d == distance && best is .Some(old) && old.time <= point.time { continue }
+        distance = d
+        best = .Some(point)
+    }
+    best
+}
+
+/// Format once on update. Missing endpoints cannot imply a change.
+pub fn count_summary(interval: str, before: Option<u64>, current: Option<u64>) -> str {
+    let .Some(n) = current else { return "${interval}   •   Current unavailable   •   Change unavailable" }
+    let .Some(old) = before else { return "${interval}   •   Current ${n}   •   Change unavailable" }
+    if n > old { return "${interval}   •   Current ${n}   •   Up ${n-old}" }
+    if old > n { return "${interval}   •   Current ${n}   •   Down ${old-n}" }
+    "${interval}   •   Current ${n}   •   Unchanged"
+}
+
+priv fn TimeBrush.x(b: TimeBrush, time: u64, scale: PlotLinear) -> f32 {
+    scale.map((time-b.first).to_f32())
+}
+
+/// A shared integer cursor, independent of each ordered series' sampling rate.
+/// Supply a nonempty interval, a cached readout and the same ceiling for comparable plots.
+pub fn TimeBrush.plot<Msg>(b: TimeBrush, mut v: ui.View<Msg>, key: str, name: str, readout: str,
+    points: [TimedCount], ceiling: u64, width: f32, p: Palette, pick: |u64| -> Msg) {
+    if b.first >= b.last || b.cursor < b.first || b.cursor > b.last || width < 32.0 || ceiling == 0 { return }
+    let rtl = v.rtl()
+    let span = b.last-b.first
+    let axis = PlotLinear { high: span.to_f32(),start: if rtl { width-6.0 } else { 6.0 },end: if rtl { 6.0 } else { width-6.0 } }
+    let y = PlotLinear { high: ceiling.to_f32(),start: 62.0,end: 6.0 }
+    let closest = b.nearest(points)
+    let root = v.open_col(key,ui.Box { w: .Fixed(width),gap: 4.0 })
+    typography(mut v,"readout",readout,.Body,p)
+    let ring = v.style(ui.Style { focus_for: v.scope_id().child("plot"),radius: p.tokens.corners.control })
+    v.canvas_static_styled("plot",ui.Size { w: width,h: 68.0 },ring) { mut c =>
+        for line in [6.0f32,34.0f32,62.0f32] {
+            PlotMark.Rule.paint(mut c,ui.canvas.Pt.new(0.0,line),ui.canvas.Pt.new(width,line),ink(p.outline),1.0)
+        }
+        let x = b.x(b.cursor,axis)
+        PlotMark.Rule.paint(mut c,ui.canvas.Pt.new(x,0.0),ui.canvas.Pt.new(x,68.0),ink(p.focus),1.5,true)
+        let previous: Option<ui.canvas.Pt> = .None
+        for point in points {
+            if point.time < b.first || point.time > b.last { continue }
+            let pt = ui.canvas.Pt.new(b.x(point.time,axis),y.map(point.value.to_f32()))
+            if previous is .Some(a) { PlotMark.Line.paint(mut c,a,pt,ink(p.accent),2.0) }
+            let active = closest is .Some(hit) && hit.time == point.time
+            PlotMark.Point(active).paint(mut c,pt,pt,ink(if active { p.focus } else { p.text }),if active { 9.0 } else { 5.0 })
+            previous = .Some(pt)
+        }
+    }
+    v.describe_image(name)
+    v.describe(ui.SELECTABLE | ui.SELECTED,readout)
+    let prev = if b.cursor > b.first { b.cursor-1 } else { b.first }
+    let next = if b.cursor < b.last { b.cursor+1 } else { b.last }
+    v.on_key(.Home,ui.Mods {},pick(b.first))
+    v.on_key(.End,ui.Mods {},pick(b.last))
+    v.on_key(if rtl { .Right } else { .Left },ui.Mods {},pick(prev))
+    v.on_key(if rtl { .Left } else { .Right },ui.Mods {},pick(next))
+    let first = b.first
+    let cursor = b.cursor
+    v.on_input { move e =>
+        if e.kind is .Move || e.kind is .Down { button: .Left,.. } {
+            let offset = if rtl { width-6.0-e.x } else { e.x-6.0 }
+            let fraction = std.num.max<f32>(0.0,std.num.min<f32>(1.0,offset/(width-12.0)))
+            let tick = first+std.num.min<u64>(span,(fraction*span.to_f32()+0.5).to_u64())
+            if tick != cursor { return .Send(pick(tick)) }
+        }
+        .Pass
+    }
+    v.end(move root)
+}
+
+@derive(Copy)
+pub enum HeatLevel { Missing, Normal, High }
+
+pub struct HeatCell {
+    level: HeatLevel
+    label: str
+    detail: str
+}
+
+/// Cache the value, coordinates and threshold cue together.
+pub fn HeatCell.prepare(row: str, column: str, value: Option<u64>, threshold: u64) -> HeatCell {
+    let .Some(n) = value else {
+        return HeatCell { level: .Missing,label: "—",detail: "${row}, ${column}, missing" }
+    }
+    if n >= threshold {
+        return HeatCell { level: .High,label: "${n} !",detail: "${row}, ${column}, ${n}, high" }
+    }
+    HeatCell { level: .Normal,label: "${n}",detail: "${row}, ${column}, ${n}, normal" }
+}
+
+pub fn heat_cell_id(root: ui.Id, row: u64, column: u64) -> ui.Id {
+    root.index(row).index(column).child("value")
+}
+
+/// Tab visits every cell. Arrow proposals let the application restore focus by coordinate.
+pub fn heat_row<Msg>(mut v: ui.View<Msg>, row: u64, rows: u64, name: str, cells: [HeatCell],
+    p: Palette, visit: |u64,u64| -> Msg) {
+    if row >= rows { return }
+    let line = v.open_row_ix(row,ui.Box { w: .Fill,align: .Center,gap: 6.0 })
+    let style = type_style(mut v,p.tokens.type_scale.body,ui.FACE_MEDIUM,p.text)
+    v.text_box("row",name,.Fixed(74.0),.Hug,style)
+    let rtl = v.rtl()
+    for i in 0..cells.len {
+        let slot = v.open_stack_ix(i,ui.Box { w: .Fill,h: .Fixed(p.metrics().control) })
+        let high = cells[i].level is .High
+        let bg = if high { p.warning } else if cells[i].level is .Missing { p.surface } else { p.control }
+        let face = v.style(ui.Style { bg: .Some(ink(bg)),color: .Some(ink(if high { p.warning_text } else { p.text })),
+            radius: p.tokens.corners.control,font: ui.Font.aligned(p.tokens.type_scale.body,ui.FACE_MEDIUM,.Center),
+            focus_for: v.scope_id().child("value"),pressed_border: .Some(ink(p.focus)),
+            border: .Some(ink(p.border)),border_w: p.tokens.interaction.stroke,pad: ui.Insets.xy(2.0,p.tokens.type_scale.button_inset(p.metrics().control)) })
+        v.button_box("value",cells[i].label,.Fill,.Fill,face,visit(row,i))
+        v.describe(0u8,cells[i].detail)
+        if i > 0 { v.on_key(if rtl { .Right } else { .Left },ui.Mods {},visit(row,i-1)) }
+        if i+1 < cells.len { v.on_key(if rtl { .Left } else { .Right },ui.Mods {},visit(row,i+1)) }
+        if row > 0 { v.on_key(.Up,ui.Mods {},visit(row-1,i)) }
+        if row+1 < rows { v.on_key(.Down,ui.Mods {},visit(row+1,i)) }
+        v.end(move slot)
+    }
+    v.end(move line)
+}

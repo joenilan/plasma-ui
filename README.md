@@ -47,6 +47,21 @@ The switch starts off. The picture shows it on. Try Tab and Space, or click Auto
 
 ## Explore the gallery
 
+Run `./run.sh --desktop` on Linux for the [desktop example](docs/desktop-example.md). It uses synthetic data and includes the AT-SPI bridge.
+
+- **Threads** opens the project list at narrow widths. Run `./run.sh --panes` to try [detachable document tabs](docs/desktop-example.md#detached-documents) in two Linux windows. Notes last for the session.
+  - **Ctrl+P** opens [file and command search](docs/desktop-example.md#quick-open). **Ctrl+J** toggles the [compact window](docs/desktop-example.md#compact-window).
+  - **Ctrl+B** opens the [document board](docs/desktop-example.md#document-board). Choose **+** for the [notification inbox](docs/desktop-example.md#notification-inbox) and [source recovery](docs/desktop-example.md#source-connections).
+  - **Ctrl+G** opens [Studio tools](docs/desktop-example.md#studio-tools) for channel editing, scheduling, charts, rules and session review. Try the [control desk and clip timeline](docs/desktop-example.md#playback-and-session-tools) or the [artwork and overlay editors](docs/desktop-example.md#artwork-and-routing).
+  - **Ctrl+E** opens the [script editor](docs/desktop-example.md#script-editor). Choose **Project** to [review changes](docs/desktop-example.md#project-review) or **Console** for the [terminal, logs and captions](docs/desktop-example.md#console). The [embedded preview](docs/desktop-example.md#external-preview) requires X11 and a cooperative guest.
+  - **Console → Alerts** demonstrates [private notifications and contextual shortcuts](docs/desktop-example.md#desktop-alerts). **Send alert** asks your Linux desktop to display a notification.
+- **Conversation** queues drafts, [browses local artwork and retries individual attachments](docs/desktop-example.md#attachments-and-media). Search [10,000 messages](docs/desktop-example.md#interactive-history) and see how keyboard focus recovers after a deletion.
+- **Appearance** previews [font families, a color wheel and nested presets](docs/desktop-example.md#appearance). Click **Lilac** in the rail to [cycle through Plasma’s five accents](docs/desktop-example.md#color-and-layout).
+- **Workspace setup** demonstrates [conditional steps, concealed accounts and permission review](docs/desktop-example.md#workspace-setup). The separate [design review](docs/desktop-example.md#design-review) and [Scratchpad](docs/desktop-example.md#labels) pages demonstrate decisions and multi-value entry.
+- **Studio** includes a routing matrix, [draggable gain, multi-channel editing and a signal monitor](docs/desktop-example.md#studio).
+
+In the main gallery, [Toolbar](docs/toolbar.md#shortcuts-and-overflow) keeps Ctrl+Shift+L bound to Loop when it moves into More. [Text View](docs/components/text-view.md) supports selection across formatted text, tables and code.
+
 <table>
 <tr>
 <td width="50%"><a href="docs/slider.md"><picture>
@@ -86,7 +101,7 @@ The audit includes the gallery’s [staged Linux host](docs/desktop-integration.
 | [Desktop](docs/platform.md) | Window lifecycle, scale changes, menu export, [external file drops](docs/components/item-transfer.md#external-files) and [mixed-direction text](docs/text.md#shared-linux-layout) |
 | [Speech](docs/speech.md) | Dictation and readback controls with an offline demo. The app supplies recognition and audio. |
 
-[Component guide](docs/coverage.md) · [Gallery in light](docs/screenshots/density/after-appearance-light.png) · [Gallery in dark](docs/screenshots/density/after-appearance-dark.png)
+[Component guide](docs/coverage.md) · [Desktop interactions](docs/desktop-backlog.md) · [115 desktop checks with local evidence](docs/desktop-example.md#desktop-checks-with-implementation-evidence) · [Gallery in light](docs/screenshots/density/after-appearance-light.png) · [Gallery in dark](docs/screenshots/density/after-appearance-dark.png)
 
 ## Accessibility
 

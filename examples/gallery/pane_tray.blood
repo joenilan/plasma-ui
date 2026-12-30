@@ -1,0 +1,27 @@
+namespace gallery
+
+pub fn PaneWorkspace.flyout(mut a: PaneWorkspace,mut cmds: ui.Cmds<PaneStudioEvent>) {
+    if a.compact {
+        a.compact = false
+        let key = a.tabs.active()
+        cmds.focus(if key != 0 { pane_field(key) } else { pane_tabs().child("strip").child("all") })
+    } else if a.can_open() && !a.quick.live() {
+        a.compact = true
+        cmds.focus(ui.key("studio").child("compact").child("restore"))
+    }
+}
+
+fn pane_compact(a: PaneWorkspace,mut v: ui.View<PaneStudioEvent>,p: plasma.Palette) {
+    let root = v.open_col("compact",ui.Box { w: .Fill,h: .Fill,pad: ui.Insets.all(16.0),gap: 10.0,
+        style: v.style(ui.Style { bg: .Some(plasma.ink(p.background)) }) })
+    v.key(.Escape,ui.Mods {},.Compact)
+    v.key(.Char { ch: 106 },ui.Mods { cmd: true },.Compact)
+    let id = a.tabs.active()
+    plasma.status_dot(mut v,"state",if a.attached { "PODCAST STUDIO" } else { "PODCAST STUDIO · No system tray" },p.accent,p)
+    plasma.typography(mut v,"title",if id != 0 { PANE_SUBJECTS[id-1] } else { "No document" },.Heading,p)
+    if id != 0 && a.tabs.dirty(id) { plasma.status_dot(mut v,"draft","Unsaved changes in this window",p.warning,p) }
+    else { plasma.status_dot(mut v,"draft","No unsaved changes in this tab",p.success,p) }
+    v.spacer("space",.Fill,.Fill)
+    plasma.Chip { label: "Full window",height: 30.0,selected: true }.render(mut v,"restore",p,.Compact)
+    v.end(move root)
+}

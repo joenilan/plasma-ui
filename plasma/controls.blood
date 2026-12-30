@@ -306,6 +306,23 @@ pub fn tab_nav<Msg>(mut focus: RovingFocus, mut cmds: ui.Cmds<Msg>, group: KeyGr
     .None
 }
 
+// Blood 0.0.26 added MARK_LABEL (12) and View.describe_label. Older hosts
+// ignore this mark. Keep the tab and its content usable on 0.0.25 too.
+/// Name the node just opened or a leaf just rendered. Append optional
+/// position text directly to the frame buffer to avoid a heap string per row.
+pub fn node_label<Msg>(mut v: ui.View<Msg>, label: str, suffix: str = "") {
+    let at = v.decl.bytes.len()
+    let limit = std.u32.MAX.to_u64()
+    if v.node_count() == 0 || label.len == 0 || at > limit || label.len > limit-at || suffix.len > limit-at-label.len { return }
+    let node = v.node_count()-1
+    v.decl.bytes.push_bytes(label)
+    if suffix.len > 0 { v.decl.bytes.push_bytes(suffix) }
+    ui.engine.insert_mark_sorted(mut v.decl,ui.engine.Mark {
+        node: node.to_u32(),extra: 12u8,flags: 0u8,value_at: at.to_u32(),value_len: (label.len+suffix.len).to_u32()
+    })
+    v.memo_edit(node)
+}
+
 /// The page behind a tab, named after it. Pass the labels the strip was given.
 /// `strip` is the ID of the strip, as for `tab_id`. With it the optional Linux
 /// bridge links the panel and its tab.
@@ -313,7 +330,7 @@ pub fn tab_panel<Msg>(mut v: ui.View<Msg>, key: str, labels: [str], index: u64,
     strip: Option<ui.Id> = .None, body: |mut ui.View<Msg>| -> ()) {
     if index >= labels.len() { return }
     v.col(key,ui.Box {}) { mut v =>
-        v.describe_label(labels[index])
+        node_label(mut v,labels[index])
         if strip is .Some(s) {
             let tab = tab_id(s,index)
             mark_grid(mut v,MARK_TAB_PANEL,tab.bits & 0xffffffff,tab.bits >> 32)

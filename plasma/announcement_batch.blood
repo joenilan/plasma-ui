@@ -1,0 +1,44 @@
+namespace plasma
+
+/// One shared status stream for a related group of regions. Feed only
+/// material already safe for assistive output. Errors bypass the timer.
+pub struct AnnouncementBatch {
+    priv status: Announcements = Announcements.new()
+    priv error: Announcements = Announcements.new()
+    priv pending: str = ""
+    priv urgent: str = ""
+    priv deadline: u64 = 0
+}
+
+pub fn AnnouncementBatch.new() -> AnnouncementBatch { AnnouncementBatch {} }
+
+pub fn AnnouncementBatch.push(mut b: AnnouncementBatch, kind: AnnouncementKind, message: str, now: u64) {
+    if message.len == 0 { return }
+    if kind is .Validation {
+        if !(b.error.observe(kind,message) is .Silent) { b.urgent = message.clone() }
+    } else if message != b.pending {
+        b.pending = message.clone()
+        b.deadline = now.saturating_add(350_000_000)
+    }
+}
+
+pub fn AnnouncementBatch.wakeup(b: AnnouncementBatch) -> ui.Wakeup {
+    if b.urgent.len > 0 { .At { deadline_ns: 0 } }
+    else if b.pending.len > 0 { .At { deadline_ns: b.deadline } }
+    else { .Idle }
+}
+
+pub fn AnnouncementBatch.take(mut b: AnnouncementBatch,now: u64) -> (AnnouncementEvent,str) {
+    if b.urgent.len > 0 {
+        let text = b.urgent.clone()
+        b.urgent = ""
+        return (.Assertive,move text)
+    }
+    if b.pending.len == 0 || now < b.deadline { return (.Silent,"") }
+    let event = b.status.observe(.Status,b.pending)
+    let text = b.pending.clone()
+    b.pending = ""
+    if event is .Silent { return (.Silent,"") }
+    b.error.clear()
+    (event,move text)
+}

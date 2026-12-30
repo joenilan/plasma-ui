@@ -133,3 +133,26 @@ priv fn IconPen.draw(p: IconPen, mut c: ui.canvas.Ctx, glyph: Glyph, rtl: bool) 
         }
     }
 }
+
+/// App art in a 16 by 16 view box. Both endpoints are logical coordinates.
+/// Use separate segments for strokes that do not connect.
+@derive(Copy)
+pub struct VectorLine {
+    x: f32
+    y: f32
+    to_x: f32
+    to_y: f32
+}
+
+fn vector_ink<Msg>(mut v: ui.View<Msg>, art: [VectorLine], side: f32, color: u32) {
+    let k = side/16.0
+    let style = ui.canvas.StrokeStyle { width: 1.4*k,ink: ink(color),caps: ui.CAP_ROUND }
+    v.canvas_static("glyph",ui.Size { w: side,h: side }) { mut c =>
+        for line in art {
+            if !(line.x >= 0.0 && line.x <= 16.0 && line.y >= 0.0 && line.y <= 16.0 &&
+                line.to_x >= 0.0 && line.to_x <= 16.0 && line.to_y >= 0.0 && line.to_y <= 16.0) { continue }
+            c.line(ui.canvas.Pt.new(line.x*k,line.y*k),ui.canvas.Pt.new(line.to_x*k,line.to_y*k),style)
+        }
+    }
+    v.decorative()
+}

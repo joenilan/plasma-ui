@@ -1,7 +1,7 @@
 namespace gallery
 
 @derive(Copy)
-pub enum BarsEvent { Tools(plasma.BarEvent), Titles(plasma.BarEvent), Rotate, Reset }
+pub enum BarsEvent { Tools(plasma.BarEvent), Titles(plasma.BarEvent), Chord(u64,plasma.Shortcut), Rotate, Reset }
 
 pub struct BarsDemo {
     tools: plasma.Bar
@@ -26,13 +26,21 @@ pub fn BarsDemo.new(host: ui.Id, parent: ui.Id, rtl: bool = false) -> BarsDemo {
     tools.tool(plasma.MenuEntry { label: "Add track" },plasma.ToolFace { icon: "+" })
     tools.tool(plasma.MenuEntry { label: "Record",disabled: true })
     tools.tool(plasma.MenuEntry { kind: .Rule })
-    tools.tool(plasma.MenuEntry { label: "Loop",kind: .Check(true) })
+    tools.tool(plasma.MenuEntry { label: "Loop",kind: .Check(true),hint: "Ctrl+Shift+L" },
+        plasma.ToolFace { shortcut: .Some(plasma.Shortcut { key: .Char { ch: 108 },mods: ui.Mods { cmd: true,shift: true } }) })
     tools.tool(plasma.MenuEntry { label: "Mute",kind: .Check(false) })
     tools.tool(plasma.MenuEntry { label: "Guide" },plasma.ToolFace { link: true })
     BarsDemo { tools: move tools,titles: move titles }
 }
 
 pub fn BarsDemo.count(d: BarsDemo, p: plasma.Palette) -> u64 { d.tools.visible(d.extent,p) }
+
+fn BarsDemo.picked(mut d: BarsDemo,i: u64) {
+    if d.tools.items[i].kind is .Check(on) { d.tools.items[i].kind = .Check(!on) }
+    d.last = d.tools.items[i].label.clone()
+}
+
+fn BarsDemo.can_bind(d: BarsDemo) -> bool { d.bar.menu.current() is .None && d.strip.menu.current() is .None }
 
 pub fn BarsDemo.handle<Msg>(mut d: BarsDemo, mut root: plasma.RootView, mut cmds: ui.Cmds<Msg>,
     p: plasma.Palette, event: BarsEvent, send: |BarsEvent| -> Msg) {
@@ -47,18 +55,18 @@ pub fn BarsDemo.handle<Msg>(mut d: BarsDemo, mut root: plasma.RootView, mut cmds
             if d.titles.handle(mut d.bar,mut root,mut cmds,d.titles.items.len(),e,{ ev => send(.Titles(ev)) }) is .Some(hit) &&
                 hit.entry is .Some(j) { d.last = d.titles.panels[hit.item][j].label.clone() }
         }
+        .Chord(i,key) => if d.can_bind() && d.tools.shortcut_pick(i,key) is .Some(hit) { d.picked(hit.item) }
         .Tools(e) => {
             let count = d.count(p)
             if d.tools.handle(mut d.strip,mut root,mut cmds,count,e,{ ev => send(.Tools(ev)) }) is .Some(hit) {
-                let i = hit.item
-                if d.tools.items[i].kind is .Check(on) { d.tools.items[i].kind = .Check(!on) }
-                d.last = d.tools.items[i].label.clone()
+                d.picked(hit.item)
             }
         }
     }
 }
 
 pub fn BarsDemo.render<Msg>(d: BarsDemo, mut v: ui.View<Msg>, p: plasma.Palette, send: |BarsEvent| -> Msg) {
+    if d.can_bind() { d.tools.bind_tools(mut v,{ i,key => send(.Chord(i,key)) }) }
     d.titles.render(mut v,d.bar,d.titles.items.len(),p,{ e => send(.Titles(e)) })
     plasma.button(mut v,"rotate",if d.tools.group.axis is .Vertical { "Use horizontal toolbar" } else { "Use vertical toolbar" },.Normal,p,send(.Rotate))
     plasma.group_entry(mut v,d.titles.group,{ nav => send(.Titles(.Nav(nav))) })

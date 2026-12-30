@@ -1,0 +1,25 @@
+namespace plasma.desktop
+
+pub extern service PictureHost {
+    fn exchange(op: u32,w: u32,h: u32,mut rgba: [u8]) -> u32 = "plasma_desktop_picture"
+}
+
+@derive(Copy)
+pub enum PictureAction { Copy, Paste, Pump, Close }
+@derive(Copy)
+pub enum PictureResult { Idle, Offered, Waiting, Unsupported, TooLarge, Received(u32,u32) }
+
+/// Copy tightly packed RGBA8 or request a PNG paste on the window thread.
+/// On paste, w and h specify maximum dimensions. Keep pumping with the
+/// same destination and bounds. Close before leaving the event loop.
+pub fn picture(action: PictureAction,w: u32,h: u32,mut rgba: [u8]) -> PictureResult needs { PictureHost } {
+    let op = match action { .Copy => 1u32,.Paste => 2u32,.Pump => 0u32,.Close => 3u32 }
+    let result = PictureHost.exchange(op,w,h,mut rgba)
+    match result {
+        0 => .Idle
+        1 => .Offered
+        2 => .Waiting
+        4 => .TooLarge
+        _ => if result >= 65536 { .Received(result >> 16u32,result & 65535u32) } else { .Unsupported }
+    }
+}

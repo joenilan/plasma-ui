@@ -1,0 +1,130 @@
+namespace plasma
+
+@derive(Copy, Eq)
+pub enum BoxGrip { Move,Left,Right,Top,Bottom,Rotate,Pan }
+
+@derive(Copy)
+pub struct TransformBox {
+    x: f32 = 0.0
+    y: f32 = 0.0
+    w: f32 = 160.0
+    h: f32 = 80.0
+    angle: f32 = 0.0
+    crop: ui.Rect = ui.Rect { x: 0.0,y: 0.0,w: 1.0,h: 1.0 }
+}
+
+pub fn TransformBox.point(b: TransformBox,x: f32,y: f32) -> ui.canvas.Pt {
+    let co = std.f32.cos(b.angle)
+    let si = std.f32.sin(b.angle)
+    ui.canvas.Pt.new(b.x+x*co-y*si,b.y+y*co+x*si)
+}
+
+/// Hit testing uses a constant screen radius, even at fractional scales.
+pub fn TransformBox.hit(b: TransformBox,world: ui.canvas.Pt,scale: f32) -> BoxGrip {
+    let co = std.f32.cos(b.angle)
+    let si = std.f32.sin(b.angle)
+    let dx = world.x-b.x
+    let dy = world.y-b.y
+    let x = (co*dx+si*dy)*scale
+    let y = (co*dy-si*dx)*scale
+    let w = b.w*scale/2.0
+    let h = b.h*scale/2.0
+    if std.f32.abs(x) <= 10.0 && std.f32.abs(y+h+22.0) <= 10.0 { return .Rotate }
+    if std.f32.abs(y) <= 9.0 && std.f32.abs(std.f32.abs(x)-w) <= 9.0 { return if x < 0.0 { .Left } else { .Right } }
+    if std.f32.abs(x) <= 9.0 && std.f32.abs(std.f32.abs(y)-h) <= 9.0 { return if y < 0.0 { .Top } else { .Bottom } }
+    if std.f32.abs(x) <= w && std.f32.abs(y) <= h { .Move } else { .Pan }
+}
+
+fn box_snap(n: f32) -> f32 { (std.f64.floor(n.to_f64()/8.0+0.5)*8.0).to_f32() }
+
+/// Compute every event from the press snapshot. Cropping changes the
+/// source rectangle too. The opposite edge stays fixed in world space.
+pub fn TransformBox.adjust(b: TransformBox,grip: BoxGrip,start: ui.canvas.Pt,at: ui.canvas.Pt,
+    crop: bool,aspect: bool,snap: bool) -> TransformBox {
+    let result = b
+    let dx = at.x-start.x
+    let dy = at.y-start.y
+    if !std.f32.is_finite(dx) || !std.f32.is_finite(dy) || grip is .Pan { return result }
+    if grip is .Move {
+        result.x = if snap { box_snap(b.x+dx) } else { b.x+dx }
+        result.y = if snap { box_snap(b.y+dy) } else { b.y+dy }
+        return result
+    }
+    if grip is .Rotate {
+        let origin = std.f64.atan2((start.y-b.y).to_f64(),(start.x-b.x).to_f64())
+        let target = std.f64.atan2((at.y-b.y).to_f64(),(at.x-b.x).to_f64())
+        result.angle += (target-origin).to_f32()
+        return result
+    }
+    let horizontal = grip is .Left || grip is .Right
+    let sign = if grip is .Left || grip is .Top { -1.0f32 } else { 1.0f32 }
+    let co = std.f32.cos(b.angle)
+    let si = std.f32.sin(b.angle)
+    let delta = sign*(if horizontal { dx*co+dy*si } else { dy*co-dx*si })
+    let size = if horizontal { b.w } else { b.h }
+    let minimum = if aspect { std.num.max<f32>(24.0,size*24.0/std.num.min<f32>(b.w,b.h)) } else { 24.0f32 }
+    let length = std.num.clamp<f32>(size+delta,minimum,if crop { size } else { 4096.0 })
+    let ratio = length/size
+    if horizontal || aspect { result.w = b.w*ratio }
+    if !horizontal || aspect { result.h = b.h*ratio }
+    let shift = sign*(length-size)*0.5
+    let center = b.point(if horizontal { shift } else { 0.0 },if horizontal { 0.0 } else { shift })
+    result.x = center.x
+    result.y = center.y
+    if crop {
+        result.crop.w *= result.w/b.w
+        result.crop.h *= result.h/b.h
+        if grip is .Left { result.crop.x += b.crop.w-result.crop.w }
+        if grip is .Top { result.crop.y += b.crop.h-result.crop.h }
+        if aspect && horizontal { result.crop.y += (b.crop.h-result.crop.h)*0.5 }
+        if aspect && !horizontal { result.crop.x += (b.crop.w-result.crop.w)*0.5 }
+    }
+    result
+}
+
+pub fn TransformBox.bounds(b: TransformBox) -> ui.Rect {
+    let x = std.f32.abs(std.f32.cos(b.angle))
+    let y = std.f32.abs(std.f32.sin(b.angle))
+    let w = x*b.w+y*b.h
+    let h = y*b.w+x*b.h
+    ui.Rect.new(b.x-w/2.0,b.y-h/2.0,w,h)
+}
+
+fn box_project(b: TransformBox,camera: ArtCamera,size: ui.Size,x: f32,y: f32) -> ui.canvas.Pt {
+    let p = b.point(x,y)
+    camera.screen(size,p.x,p.y)
+}
+
+// The sample is a linear gradient in source space. Sampling the retained
+// rectangle keeps a crop visibly different from scaling the full texture.
+fn source_tint(a: ui.Color,b: ui.Color,x: f32,y: f32) -> ui.Color {
+    let f = (x+y)*0.5
+    ui.Color { r: a.r+(b.r-a.r)*f,g: a.g+(b.g-a.g)*f,b: a.b+(b.b-a.b)*f,a: 1.0 }
+}
+
+pub fn TransformBox.paint(b: TransformBox,mut c: ui.canvas.Ctx,cam: ArtCamera,size: ui.Size,p: Palette) {
+    let x = b.w/2.0
+    let y = b.h/2.0
+    let a = box_project(b,cam,size,-x,-y)
+    let z = box_project(b,cam,size,x,y)
+    let l = box_project(b,cam,size,-x,y)
+    let r = box_project(b,cam,size,x,-y)
+    let tint = ink(p.accent)
+    let mint = ink(p.success)
+    let uv = b.crop
+    let tl = source_tint(tint,mint,uv.x,uv.y)
+    let br = source_tint(tint,mint,uv.right(),uv.bottom())
+    c.tri(a,r,z,tl,source_tint(tint,mint,uv.right(),uv.y),br,0u32)
+    c.tri(a,z,l,tl,br,source_tint(tint,mint,uv.x,uv.bottom()),0u32)
+    let stroke = ui.canvas.StrokeStyle { ink: ink(p.focus),width: 1.0 }
+    c.line(a,r,stroke)
+    c.line(r,z,stroke)
+    c.line(z,l,stroke)
+    c.line(l,a,stroke)
+    let top = box_project(b,cam,size,0.0,-y)
+    let handle = box_project(b,cam,size,0.0,-y-22.0/cam.scale)
+    c.line(top,handle,stroke)
+    for pt in [top,handle,box_project(b,cam,size,0.0,y),box_project(b,cam,size,-x,0.0),box_project(b,cam,size,x,0.0)] {
+        PlotMark.Point(true).paint(mut c,pt,pt,ink(p.text),9.0)
+    }
+}

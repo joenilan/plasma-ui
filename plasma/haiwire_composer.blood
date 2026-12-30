@@ -1,0 +1,197 @@
+namespace plasma
+
+/// Layout port of Haiwire preview.49 6fd28113 native_workspace.rs
+/// (composer_box, chat-composer-input and native-composer-toolbar) and
+/// native_composer_footer.rs. The caller owns provider and routing state.
+@derive(Copy)
+pub enum ComposerAction { Attach, Terminal, Assistant, Access, Model, Effort, Dictate, Submit, Stop, Steer }
+
+pub struct AssistantComposer {
+    width: f32
+    openai: bool = false
+    model: str
+    effort: str
+    permission: str = ""
+    running: bool = false
+    waiting: bool = false
+    focused: bool = false
+    attached: bool = false
+    ctrl_send: bool = false
+    terminal_available: bool = false
+    dictation_available: bool = false
+    context_percent: u64 = 0
+    placeholder: str = "Message"
+}
+
+pub fn composer_palette(p: Palette) -> Palette {
+    let face = p.clone()
+    face.control = p.surface
+    face.field_edge = p.surface
+    face.focus = p.surface
+    face.tokens.type_scale.body = 14.0
+    face
+}
+
+// Haiwire preview.49 mic.svg and arrow-up.svg, drawn at toolbar size.
+// Keep the semantic button independent of glyph availability in system fonts.
+priv fn composer_icon<Msg>(mut v: ui.View<Msg>, microphone: bool, fg: u32) {
+    v.canvas_static("glyph",ui.Size { w: 16.0,h: 16.0 }) { mut c =>
+        let pen = ui.canvas.StrokeStyle { width: 1.45,ink: ink(fg),caps: ui.CAP_ROUND }
+        if microphone {
+            c.arc(ui.canvas.Pt.new(8.0,4.0),2.0,3.14159,6.28319,pen)
+            c.line(ui.canvas.Pt.new(6.0,4.0),ui.canvas.Pt.new(6.0,7.5),pen)
+            c.line(ui.canvas.Pt.new(10.0,4.0),ui.canvas.Pt.new(10.0,7.5),pen)
+            c.arc(ui.canvas.Pt.new(8.0,7.5),2.0,0.0,3.14159,pen)
+            c.arc(ui.canvas.Pt.new(8.0,7.5),4.4,0.0,3.14159,pen)
+            c.line(ui.canvas.Pt.new(8.0,11.9),ui.canvas.Pt.new(8.0,14.0),pen)
+        } else {
+            c.line(ui.canvas.Pt.new(8.0,13.0),ui.canvas.Pt.new(8.0,3.0),pen)
+            c.line(ui.canvas.Pt.new(3.5,7.5),ui.canvas.Pt.new(8.0,3.0),pen)
+            c.line(ui.canvas.Pt.new(8.0,3.0),ui.canvas.Pt.new(12.5,7.5),pen)
+        }
+    }
+}
+
+priv fn footer_action<Msg>(mut v: ui.View<Msg>, key: str, text: str, name: str, fg: u32,
+    bg: u32, hover: u32, width: f32, height: f32, size: f32, radius: f32, move action: Msg) {
+    v.stack(key,ui.Box { w: .Fixed(width), h: .Fixed(height) }) { mut v =>
+        let hit = v.style(ui.Style { bg: .Some(ink(bg)),hover_bg: .Some(ink(hover)),radius,
+            color: .Some(ui.Color.clear()),font: ui.Font.sized(0.0,0u8),pad: ui.Insets.zero() })
+        v.button_box("control",name,.Fill,.Fill,hit,move action)
+        v.row("face",ui.Box { w: .Fill,h: .Fill,align: .Center,justify: .Center }) { mut v =>
+            v.decorative()
+            let font = type_style(mut v,size,ui.FACE_MEDIUM,fg)
+            if key == "dictate" || key == "send" {
+                composer_icon(mut v,key == "dictate",fg)
+                if key == "send" && text != "" {
+                    v.spacer("gap",.Fixed(7.0),.Fixed(1.0))
+                    v.text("label",text,font)
+                }
+            } else if key == "stop" {
+                let square = v.style(ui.Style { bg: .Some(ink(fg)),radius: 2.0 })
+                v.rect("stop",ui.Box { w: .Fixed(10.0),h: .Fixed(10.0),style: square })
+            } else { v.text("label",text,font) }
+        }
+    }
+}
+
+priv fn footer_key<Msg>(mut v: ui.View<Msg>, key: str, text: str, p: Palette) {
+    let frame = v.style(ui.Style { border_w: 1.0, border: .Some(ink(p.outline)), radius: 4.0 })
+    v.row(key,ui.Box { w: .Fixed(if text == "Enter" { 39.0 } else if text == "Ctrl+Enter" { 70.0 } else { 98.0 }),h: .Fixed(18.0),pad: ui.Insets.xy(5.0,0.0),align: .Center,style: frame }) { mut v =>
+        let font = type_style(mut v,11.0,ui.FACE_MEDIUM,p.muted)
+        v.text_box("key",text,.Fill,.Hug,font)
+    }
+}
+
+priv fn composer_meter<Msg>(mut v: ui.View<Msg>, percent: u64, p: Palette) {
+    let amount = std.num.min<u64>(percent,100).to_f32()*0.062831853
+    v.canvas_static("context",ui.Size { w: 17.0,h: 17.0 }) { mut c =>
+        let center = ui.canvas.Pt.new(8.5,8.5)
+        c.arc(center,6.5,0.0,6.2831853,ui.canvas.StrokeStyle { width: 2.0,ink: ink(p.outline) })
+        if amount > 0.0 {
+            c.arc(center,6.5,-1.5707963,amount-1.5707963,ui.canvas.StrokeStyle {
+                width: 2.0,ink: ink(if percent >= 75 { p.warning } else { p.text }),caps: ui.CAP_ROUND })
+        }
+    }
+    v.describe_image("Context used: $percent%")
+}
+
+/// Attach and route stay together. Keep the model and action visible, dropping
+/// hints first and then shortening the model and access labels as space shrinks.
+pub fn AssistantComposer.render<Msg: std.Storable>(spec: AssistantComposer, mut v: ui.View<Msg>,
+    key: str, draft: Textarea, p: Palette, send: |ComposerAction| -> Msg) {
+    let tight = spec.width < 720.0
+    let queue = spec.running && (draft.value().trim().len() > 0 || spec.attached)
+    let gap = if tight { 4.0f32 } else { 8.0f32 }
+    let panel = v.style(ui.Style { bg: .Some(ink(p.surface)),radius: 16.0,border_w: 1.0,
+        border: .Some(ink(if spec.focused { p.field_edge } else { p.outline })) })
+    let card = v.open_col(key,ui.Box { w: .Fill,h: .Hug,style: panel,
+        pad: ui.Insets { top: 7.0,left: 8.0,right: 8.0,bottom: 8.0 } })
+    // Measure the same wrapped document that receives keyboard and IME input.
+    let field = v.decl.len()
+    textarea(mut v,"draft",spec.placeholder,draft,TextareaRows { rows: 2,auto_grow: true },composer_palette(p))
+    if v.decl.len() == field+1 {
+        v.decl.min_h[field] = 48.0
+        v.decl.max_h[field] = 140.0
+    }
+    v.spacer("elastic",.Fill,.Fixed(9.0))
+    let toolbar = v.open_row("toolbar",ui.Box { w: .Fill,h: .Fixed(30.0),gap,align: .Center,pad: ui.Insets.xy(2.0,0.0) })
+    footer_action(mut v,"attach",if spec.attached { "1" } else { "+" },"Attach an image",
+        if spec.attached { p.accent } else { p.muted },p.surface,p.hover,28.0,28.0,19.0,6.0,send(.Attach))
+    let route = v.open_row("route",ui.Box { w: .Fixed(if spec.terminal_available { 106.0 } else if tight { 36.0 } else { 98.0 }),h: .Fixed(26.0),align: .Center,pad: ui.Insets.all(2.0) })
+    if spec.terminal_available {
+        footer_action(mut v,"terminal","Terminal","Terminal",p.muted,p.surface,p.hover,70.0,22.0,12.5,6.0,send(.Terminal))
+    } else if !tight {
+        let font = type_style(mut v,12.5,ui.FACE_MEDIUM,p.muted)
+        v.text_box("terminal","Terminal",.Fixed(62.0),.Hug,font)
+        v.describe(ui.DISABLED,"Terminal unavailable")
+    }
+    footer_action(mut v,"ai","AI","Choose AI model",p.text,p.control,p.hover,32.0,22.0,12.5,6.0,send(.Assistant))
+    v.end(move route)
+    let hints = if queue { 885.0f32 } else { 785.0f32 }
+    if spec.width >= hints {
+        footer_key(mut v,"send-key",if spec.ctrl_send { "Ctrl+Enter" } else { "Enter" },p)
+        let hint = type_style(mut v,12.0,ui.FACE_REGULAR,p.muted)
+        v.text("send-hint",if queue { "queue" } else { "send" },hint)
+        if queue && !spec.waiting {
+            footer_key(mut v,"steer-key","Ctrl+Shift+Enter",p)
+            v.text("steer-hint","steer",hint)
+        }
+    }
+    v.spacer("space",.Fill,.Fixed(1.0))
+    if spec.permission != "" {
+        let warn = spec.permission == "Full access"
+        let compact = tight || spec.width < 820.0 && queue
+        footer_action(mut v,"permission",if compact { "●" } else { "●  ${spec.permission}" },spec.permission,
+            if warn { p.warning } else { p.muted },p.surface,p.hover,if compact { 24.0 } else { 111.0 },
+            26.0,12.5,6.0,send(.Access))
+    }
+    let name = if spec.model == "" { "Choose model" } else { spec.model.clone() }
+    if spec.openai && !tight { openai_mark(mut v,p) }
+    footer_action(mut v,"model",name,name,p.text,p.surface,p.hover,if tight { 106.0 } else { 108.0 },
+        28.0,14.0,7.0,send(.Model))
+    if spec.effort != "" && (!tight || spec.width >= 585.0) {
+        footer_action(mut v,"effort","${spec.effort}  ⌄","Reasoning effort",p.muted,p.surface,p.hover,
+            83.0,26.0,12.5,6.0,send(.Effort))
+    }
+    if !tight || spec.width >= 650.0 { composer_meter(mut v,spec.context_percent,p) }
+    if spec.dictation_available {
+        footer_action(mut v,"dictate","","Dictate",p.muted,p.surface,p.hover,28.0,28.0,14.0,14.0,send(.Dictate))
+    }
+    if spec.running {
+        footer_action(mut v,"stop","","Stop",p.background,p.text,p.accent,30.0,30.0,13.0,15.0,send(.Stop))
+    }
+    if queue || !spec.running {
+        footer_action(mut v,"send",if queue { "Queue" } else { "" },if queue { "Queue" } else { "Send" },
+            p.background,if spec.waiting { p.muted } else { p.text },p.accent,
+            if queue { 88.0 } else { 30.0 },30.0,if queue { 14.0 } else { 19.0 },15.0,send(.Submit))
+    }
+    v.end(move toolbar)
+    v.end(move card)
+}
+
+// Six linked strokes at toolbar scale, based on the preview.49 OpenAI mark.
+pub fn openai_mark<Msg>(mut v: ui.View<Msg>, p: Palette) {
+    v.canvas_static("provider",ui.Size { w: 15.0,h: 15.0 }) { mut c =>
+        let pen = ui.canvas.StrokeStyle { width: 0.95,ink: ink(p.muted),caps: ui.CAP_ROUND }
+        c.arc(ui.canvas.Pt.new(9.720,4.980),3.12,-2.0944,0.4330,pen)
+        c.line(ui.canvas.Pt.new(8.160,2.278),ui.canvas.Pt.new(5.280,3.940),pen)
+        c.line(ui.canvas.Pt.new(5.280,3.940),ui.canvas.Pt.new(5.280,8.780),pen)
+        c.arc(ui.canvas.Pt.new(10.792,8.163),3.12,-1.0472,1.4802,pen)
+        c.line(ui.canvas.Pt.new(12.352,5.461),ui.canvas.Pt.new(9.473,3.797),pen)
+        c.line(ui.canvas.Pt.new(9.473,3.797),ui.canvas.Pt.new(5.281,6.217),pen)
+        c.arc(ui.canvas.Pt.new(8.572,10.683),3.12,-0.0000,2.5274,pen)
+        c.line(ui.canvas.Pt.new(11.692,10.683),ui.canvas.Pt.new(11.693,7.357),pen)
+        c.line(ui.canvas.Pt.new(11.693,7.357),ui.canvas.Pt.new(7.501,4.937),pen)
+        c.arc(ui.canvas.Pt.new(5.280,10.020),3.12,1.0472,3.5746,pen)
+        c.line(ui.canvas.Pt.new(6.840,12.722),ui.canvas.Pt.new(9.720,11.060),pen)
+        c.line(ui.canvas.Pt.new(9.720,11.060),ui.canvas.Pt.new(9.720,6.220),pen)
+        c.arc(ui.canvas.Pt.new(4.208,6.837),3.12,2.0944,4.6218,pen)
+        c.line(ui.canvas.Pt.new(2.648,9.539),ui.canvas.Pt.new(5.527,11.203),pen)
+        c.line(ui.canvas.Pt.new(5.527,11.203),ui.canvas.Pt.new(9.719,8.783),pen)
+        c.arc(ui.canvas.Pt.new(6.428,4.317),3.12,3.1416,5.6690,pen)
+        c.line(ui.canvas.Pt.new(3.308,4.317),ui.canvas.Pt.new(3.307,7.643),pen)
+        c.line(ui.canvas.Pt.new(3.307,7.643),ui.canvas.Pt.new(7.499,10.063),pen)
+    }
+    v.describe_image("OpenAI")
+}

@@ -1,0 +1,281 @@
+/// The host owns native resources. The model never stores a window handle.
+namespace accessible
+
+pub fn main() -> u8 {
+    provide { plasma.desktop.PictureHost, plasma.desktop.AlertHost, plasma.typeset.Host, plasma.desktop.WindowHost, ui.WindowHost, plasma.atspi.Host } { panes() }
+}
+
+struct PaneHost {
+    window: ui.Window
+    scene: ui.Scene<gallery.PaneStudioEvent>
+    bridge: plasma.atspi.Bridge
+    life: plasma.WindowLife = plasma.WindowLife.new()
+    focus: u64 = 0
+    registered: bool = false
+    compact: bool = false
+    pointer: bool = false
+    preview: bool = false
+}
+
+fn pane_host(child: bool) -> Option<PaneHost> needs { ui.WindowHost,plasma.atspi.Host } {
+    let title = if child { "Plasma · Detached" } else { "Plasma · Documents" }
+    let width = if child { 580.0f32 } else { 930.0f32 }
+    let height = if child { 410.0f32 } else { 480.0f32 }
+    let w = ui.Window.open(width,height,title,ui.tokens.Theme.Dark,ui.SurfaceMode.Standard {})
+    if !w.is_open() { return .None }
+    let _ = w.set_min_size(540.0,400.0)
+    let scene = ui.Scene.new<gallery.PaneStudioEvent>(width,height)
+    scene.prefer(.Instant)
+    let bridge = plasma.atspi.Bridge.open(w,"Plasma Documents",title)
+    .Some(PaneHost { window: move w,scene: move scene,bridge: move bridge })
+}
+
+fn PaneHost.close(mut h: PaneHost) needs { ui.WindowHost,plasma.atspi.Host,plasma.desktop.WindowHost } {
+    if h.preview { plasma.desktop.preview_close(h.window) }
+    h.bridge.close()
+    h.scene.close()
+    h.window.close()
+}
+
+fn PaneHost.turn(mut h: PaneHost,mut a: gallery.PaneWorkspace,child: bool,wait_ms: u64) -> bool
+    needs { ui.WindowHost,plasma.atspi.Host,plasma.desktop.WindowHost,plasma.desktop.AlertHost,plasma.desktop.PictureHost } {
+    a.companion = child
+    if !child { h.deliver(mut a) }
+    h.bridge.pump()
+    if !child {
+        if !h.registered {
+            let p = a.theme.palette()
+            let _ = plasma.desktop.request_tray(h.window,p.accent,p.surface)
+            h.registered = true
+        }
+        let attached = plasma.desktop.tray_attached(h.window)
+        if attached != a.attached { a.attached = attached; h.scene.invalidate() }
+        if plasma.desktop.take_tray(h.window) is .Some(trigger) && (a.compact || (a.can_open() && !a.quick.live())) {
+            h.pointer = trigger is .Pointer
+            ui.dispatch_with(mut h.scene,mut a,.Compact,gallery.pane_view,gallery.pane_update)
+        }
+        if a.compact != h.compact {
+            if a.compact {
+                let _ = h.window.set_min_size(320.0,160.0)
+                let _ = plasma.desktop.compact_window(h.window,if h.pointer { .Pointer } else { .Keyboard })
+            } else {
+                // Blood may immediately resize a small window to its new minimum.
+                let _ = h.window.set_min_size(540.0,400.0)
+                let _ = plasma.desktop.expand_window(h.window)
+            }
+            h.compact = a.compact
+            h.pointer = false
+            h.scene.invalidate()
+        }
+    }
+    if !child && a.advance_quick(std.perf.now_ns()) { h.scene.invalidate() }
+    if !child && a.inbox.visible && a.inbox.toast.advance(a.quick.now) { h.scene.invalidate() }
+    let _ = h.life.metrics(h.window.ui_scale(),h.window.window_display())
+    if h.life.take_refresh() { h.scene.invalidate() }
+    a.zoom = h.life.scale > 1.1
+    if !child { a.script.prepare(h.window,a.theme.palette().tokens.type_scale.body) }
+    let kind = h.scene.step_host_with_deferred(a,mut h.window,gallery.pane_view)
+    if !child && (h.preview || a.console.mode == 3) { h.sync_preview(mut a) }
+    if !child && a.console.visible { a.console.settle(mut h.scene,mut h.window) }
+    else if !child && a.project.visible { let _ = a.project.settle(mut h.scene,a.theme.palette()) }
+    else if !child { let _ = a.script.settle(mut h.scene) }
+    if !(kind is .Idle) { h.window.encode(h.scene,kind) }
+    if !(kind is .Idle) || h.window.has_pending_submit() { let _ = h.window.present(mut h.scene,kind,h.scene.wants_frame()) }
+    h.bridge.publish(h.window,h.scene,!(kind is .Idle))
+    if !child && a.console.visible && a.console.speak {
+        a.console.speak = false
+        let _ = h.bridge.announce(h.window,a.console.captions[a.console.captions.len()-1].text,true)
+    }
+    if !child && a.operations.visible && a.operations.speak {
+        a.operations.speak = false
+        let _ = h.bridge.announce(h.window,a.operations.notice,true)
+    }
+    if !child && a.sources.visible && a.sources.speak {
+        a.sources.speak = false
+        let _ = h.bridge.announce(h.window,a.sources.notice,true)
+    }
+    if !child && a.inbox.visible {
+        let (kind,text) = a.inbox.batch.take(a.quick.now)
+        if !(kind is .Silent) { let _ = h.bridge.announce(h.window,text,kind is .Polite) }
+    }
+    if !child && move a.quick.pages.settle(a.quick.root,mut h.scene) is .Some(event) {
+        ui.dispatch_with(mut h.scene,mut a,.Quick(move event),gallery.pane_view,gallery.pane_update)
+        return true
+    }
+    if h.focus != 0 {
+        let target = gallery.pane_field(h.focus)
+        h.focus = 0
+        h.scene.input_with(mut a,.Focus(target),gallery.pane_view,gallery.pane_update)
+        h.scene.invalidate()
+        return true
+    }
+    let events = [ui.engine.HostEvent { kind: 0,mods: 0,a: 0,b: 0,t_ns: 0 }; 32]
+    if !child && a.artwork.ready {
+        let op: plasma.desktop.PictureAction = match a.artwork.request { 1 => .Copy,2 => .Paste,_ => .Pump }
+        let result = plasma.desktop.picture(op,if op is .Copy { a.artwork.width } else { 16u32 },
+            if op is .Copy { a.artwork.height } else { 9u32 },mut a.artwork.pixels)
+        if !(result is .Idle || result is .Waiting) {
+            a.artwork.request = 0
+            match result {
+                .Offered => a.artwork.status = "PNG copied"
+                .Received(w,hgt) => {
+                    a.artwork.width = w
+                    a.artwork.height = hgt
+                    a.artwork.view.x = w.to_f32()/2.0
+                    a.artwork.view.y = hgt.to_f32()/2.0
+                    a.artwork.missing = true
+                    a.artwork.status = "PNG received"
+                    a.artwork.describe()
+                }
+                .TooLarge => a.artwork.status = "Image too large"
+                _ => a.artwork.status = "Unsupported image"
+            }
+            h.scene.invalidate()
+        }
+    }
+    let delay = h.bridge.wait_ms(if h.scene.wants_frame() { 8u64 } else { a.inbox.wait_ms(a.quick.now,a.quick.wait_ms(wait_ms)) })
+    let count = h.window.poll_window(if !child && (a.alerts.waiting || a.artwork.ready) { std.num.min<u64>(delay,80) } else { delay },mut events,mut h.scene,ui.OutlineText {})
+    for i in 0..count {
+        let ev = events[i]
+        h.life.observe(ev.kind)
+        h.bridge.observe(ev)
+        if h.life.pending_close { h.life.decide(.Accept); return false }
+        if !child {
+            if ev.kind == ui.engine.EV_KEY && a.console.visible && h.window.event_input(ev,0.0,0.0) is .Some(.Key { key,mods }) {
+                if move a.shortcut(h.scene.focused(),h.scene.eph.preedit is .Some,key,mods) is .Some(action) {
+                    ui.dispatch_with(mut h.scene,mut a,move action,gallery.pane_view,gallery.pane_update)
+                    continue
+                }
+            }
+            if a.console.host(mut h.scene,mut h.window,ev) { continue }
+            if a.script.host(mut h.scene,mut h.window,ev) { continue }
+            a.quick.now = std.perf.now_ns()
+            if !a.quick.live() { a.quick.origin = h.scene.focused() }
+            let (taken,message) = a.quick.pages.host(a.quick.root,h.scene,ev)
+            if move message is .Some(e) {
+                ui.dispatch_with(mut h.scene,mut a,.Quick(move e),gallery.pane_view,gallery.pane_update)
+            }
+            if taken { continue }
+        }
+        if !h.window.route_event_with(ev,mut h.scene,mut a,gallery.pane_view,gallery.pane_update) { return false }
+        if a.change_zoom {
+            a.change_zoom = false
+            let _ = h.window.set_ui_scale(if a.zoom { 1000u64 } else { 1250u64 })
+            h.scene.invalidate()
+        }
+    }
+    true
+}
+
+fn panes() -> u8 needs { ui.WindowHost,plasma.atspi.Host,plasma.desktop.WindowHost,plasma.desktop.AlertHost,plasma.desktop.PictureHost } {
+    let .Some(home) = move pane_host(false) else { return 2 }
+    defer home.close()
+    defer plasma.desktop.stop_alert()
+    let a = gallery.PaneWorkspace {}
+    defer { let _ = plasma.desktop.picture(.Close,0,0,mut a.artwork.pixels) }
+    loop {
+        if !home.turn(mut a,false,2000) { return 0 }
+        let .Some(ticket) = a.tabs.floating() else { continue }
+        let .Some(other) = move pane_host(true) else {
+            let _ = a.tabs.redock(ticket)
+            a.notice = "Cannot open another window"
+            home.focus = ticket.id
+            home.scene.invalidate()
+            continue
+        }
+        other.focus = ticket.id
+        home.scene.invalidate()
+        let replace = false
+        // Never block on one event queue while its peer has a pending frame.
+        while !a.return_now {
+            let theme = a.theme
+            if !home.turn(mut a,false,8) { replace = true; break }
+            if a.return_now { break }
+            if a.theme != theme { other.scene.invalidate() }
+            let old = a.theme
+            if !other.turn(mut a,true,8) { break }
+            if old != a.theme { home.scene.invalidate() }
+        }
+        if replace {
+            home.close()
+            home = move other
+            home.bridge.close()
+            let _ = home.window.set_title("Plasma · Documents")
+            home.bridge = plasma.atspi.Bridge.open(home.window,"Plasma Documents","Plasma · Documents")
+        } else { other.close() }
+        a.return_now = false
+        a.companion = false
+        if a.tabs.confirming() != 0 {
+            let cmds = ui.Cmds.new<gallery.PaneStudioEvent>()
+            let _ = a.tabs.handle(.Cancel,gallery.pane_tabs(),mut cmds)
+        }
+        if !a.tabs.redock(ticket) { return 3 }
+        home.focus = ticket.id
+        home.scene.invalidate()
+    }
+    0
+}
+
+fn PaneHost.sync_preview(mut h: PaneHost,mut a: gallery.PaneWorkspace)
+    needs { ui.WindowHost,plasma.desktop.WindowHost } {
+    if !a.console.visible || a.console.mode != 3 {
+        if h.preview {
+            plasma.desktop.preview_close(h.window)
+            h.preview = false
+            a.console.preview = gallery.PanePreview {}
+        }
+        return
+    }
+    if a.console.preview.dialog {
+        plasma.desktop.preview_cover(h.window)
+        return
+    }
+    let root = gallery.preview_root()
+    let .Some(rect) = h.scene.rect_of(root.child("socket")) else { return }
+    let id = plasma.desktop.preview_slot(h.window,rect)
+    h.preview = id != 0
+    let ready = plasma.desktop.preview_ready(h.window)
+    if a.console.preview.refresh(id,ready) { h.scene.invalidate() }
+    if plasma.desktop.preview_move(h.window) is .Some(m) {
+        let _ = plasma.desktop.preview_focus(h.window,false)
+        let target = root.child("actions").child(if m is .Next || !ready { "dialog" } else { "enter" })
+        h.scene.input_with(mut a,.Focus(target),gallery.pane_view,gallery.pane_update)
+        h.scene.invalidate()
+    }
+    if a.console.preview.enter {
+        a.console.preview.enter = false
+        let _ = plasma.desktop.preview_focus(h.window,true)
+    }
+}
+
+fn PaneHost.deliver(mut h: PaneHost,mut a: gallery.PaneWorkspace)
+    needs { plasma.desktop.AlertHost } {
+    if a.alerts.stop {
+        plasma.desktop.stop_alert()
+        a.alerts.stop = false
+    }
+    if !a.alerts.waiting { return }
+    let now = std.perf.now_ns()
+    if a.alerts.send {
+        a.alerts.send = false
+        if !plasma.desktop.send_alert(a.alerts.summary,a.alerts.quiet) {
+            a.alerts.waiting = false
+            a.alerts.status = "Notification service unavailable"
+            h.scene.invalidate()
+            return
+        }
+        a.alerts.status = "Waiting for action"
+        a.alerts.deadline = now+30_000_000_000
+        h.scene.invalidate()
+    }
+    let result = plasma.desktop.poll_alert()
+    if result is .Waiting && now < a.alerts.deadline { return }
+    if result is .Failed {
+        a.alerts.waiting = false
+        a.alerts.status = "Delivery failed"
+        h.scene.invalidate()
+        return
+    }
+    let e: gallery.DeskAlertEvent = if result is .Waiting { .Expired } else { .Done(result is .Activated) }
+    ui.dispatch_with(mut h.scene,mut a,.Alert(e),gallery.pane_view,gallery.pane_update)
+}

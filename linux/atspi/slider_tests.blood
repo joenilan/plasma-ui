@@ -188,3 +188,38 @@ test "a menu is named, and its switches and radios become entries" {
         assert kinds.len() == 3 && kinds[0] == 1 && kinds[1] == 2 && kinds[2] == 3
     }
 }
+
+priv fn draw_viewport(marked: bool, mut v: ui.View<u64>) {
+    let at = ui.ListAt { count: 10000,first: 0,end: 1,..ui.ListAt.none() }
+    let view = v.open_list("history",ui.Box.fixed(240.0,48.0),at)
+    if marked { grid_mark(ACTION_VIEWPORT,0,0,mut v) }
+    v.describe(0u8,"History")
+    let row = v.open_col_ix(1001,ui.Box.fixed(240.0,48.0))
+    v.button("pin","Pin message",1)
+    v.end(move row)
+    v.end(move view)
+}
+
+test "interactive viewports suppress false mounted counts without changing ordinary lists" {
+    let scene = ui.Scene.new<u64>(300.0,160.0)
+    let shell = ui.FakeShell {}
+    let nodes = Vec.new<ui.engine.A11yNode>()
+    let removed = Vec.new<u64>()
+    let bytes = Vec.new<u8>()
+    for marked in [true,false] {
+        scene.invalidate()
+        let _ = scene.step_with(marked,mut shell,ui.OutlineText {},draw_viewport)
+        let _ = scene.a11y.pack_full(mut nodes,mut removed,mut bytes)
+        let cursor = 0u64
+        let mark = 0u64
+        let found = false
+        for i in 0..nodes.len() {
+            identify_control(scene.slab.v.decl,mut nodes[i],mut cursor,mut mark)
+            if nodes[i].id != ui.key("history").bits { continue }
+            found = true
+            if marked { assert nodes[i].role == ui.engine.Role.ScrollView.raw() && nodes[i].label_len == 7 }
+            else { assert nodes[i].role == ui.engine.Role.List.raw() }
+        }
+        assert found
+    }
+}

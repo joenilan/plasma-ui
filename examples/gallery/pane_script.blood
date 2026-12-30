@@ -1,0 +1,225 @@
+namespace gallery
+
+const STUDIO_SCRIPT: str = "mix\t🎧 é שלום end\n  mic A\n  mic B\n  mic C\ncue\n  fade\n    left\n    right\nfinish"
+
+pub struct PaneScript {
+    visible: bool = false
+    ranges: Vec<plasma.EditRanges> = []
+    block: bool = false
+    review: bool = false
+    findings: plasma.Findings = plasma.Findings.new()
+    request: Option<u64> = .None
+    stale: bool = false
+    large: bool = false
+    docs: Vec<plasma.PagedEditor> = []
+    label: str = ""
+    shaped: bool = false
+    prepared: u64 = std.u64.MAX
+    font_size: f32 = 0.0
+    scale: f32 = 0.0
+}
+
+@derive(Copy)
+pub enum ScriptEvent {
+    Show, Close, Switch, Jump(bool), Review, Fold, Reveal, Check, Reply, Next(i32), Apply, Edit(plasma.EditorEvent), Carets, Block, History(u64), Undo, Redo
+}
+
+pub fn script_root() -> ui.Id { ui.key("studio").child("script") }
+pub fn script_field() -> ui.Id { script_root().child("source") }
+
+fn example_log() -> str {
+    let text = "Studio archive\n"
+    for _ in 0..18000u64 { text.push("Channel muted while changing devices\n") }
+    text.push("End of recording")
+    text
+}
+
+fn PaneScript.index(d: PaneScript) -> u64 { if d.large { 1 } else { 0 } }
+
+fn PaneScript.refresh(mut d: PaneScript) {
+    let i = d.index()
+    let e = d.docs[i].views[0]
+    let byte = e.selection().caret+d.docs[i].start
+    let line = e.line()
+    let count = e.history_count()
+    let at = e.history_position()
+    d.label = if d.large { "Read only · Large document · Byte ${byte}" }
+        else { "Line ${line} · Byte ${byte} · History ${at} of ${count}" }
+}
+
+fn PaneScript.plan(mut d: PaneScript,block: bool) {
+    let ranges = plasma.EditRanges.new(d.docs[0].views[0])
+    let ok = if block { ranges.rectangle(d.docs[0].views[0],2,4,2,5) }
+        else { ranges.rectangle(d.docs[0].views[0],2,3,999,999) }
+    if ok && d.docs[0].views[0].preview_ranges(ranges) {
+        d.block = block
+        d.ranges.push(move ranges)
+    }
+}
+
+fn PaneScript.cancel_preview(mut d: PaneScript) {
+    if d.ranges.len() == 0 { return }
+    d.ranges.clear()
+    d.docs[0].views[0].preview_ranges_clear()
+}
+
+fn PaneScript.reply(mut d: PaneScript) {
+    let .Some(rev) = d.request else { return }
+    d.request = .None
+    let entries: Vec<plasma.CodeFinding> = [
+        plasma.CodeFinding { line: 2,severity: .Warning,message: "Check microphone level",signature: "mic(channel, gain)" },
+        plasma.CodeFinding { line: 7,severity: .Error,message: "Left channel unavailable",signature: "fade(left, right)" },
+        plasma.CodeFinding { line: 9,severity: .Info,message: "Review end cue",signature: "finish()" }]
+    d.stale = !d.findings.resolve(d.docs[0].views[0],rev,move entries)
+    if !d.stale { let _ = d.findings.reveal(mut d.docs[0].views[0],0) }
+}
+
+fn PaneScript.update(mut d: PaneScript,action: ScriptEvent,mut cmds: ui.Cmds<PaneStudioEvent>) {
+    if action is .Show {
+        if d.docs.len() == 0 { d.docs.push(plasma.PagedEditor.open(STUDIO_SCRIPT.clone(),9)) }
+        d.visible = true
+        d.refresh()
+        cmds.focus(script_field())
+        return
+    }
+    if !d.visible { return }
+    let i = d.index()
+    if !(action is .Apply || action is .Edit) { d.cancel_preview() }
+    match action {
+        .Show => {}
+        .Review => d.review = !d.review
+        .Check => { d.request = .Some(d.docs[0].views[0].revision()); d.stale = false }
+        .Reply => d.reply()
+        .Next(offset) => { let _ = d.findings.reveal(mut d.docs[0].views[0],offset) }
+        .Fold => {
+            for line in [6u64,5] {
+                if d.docs[0].views[0].go_to(line) && !d.docs[0].views[0].folded(line) { d.docs[0].views[0].command(.Fold) }
+            }
+        }
+        .Reveal => { let _ = d.docs[0].views[0].find("left",false) }
+        .Apply => {
+            if d.ranges.len() > 0 && d.ranges[0].replace(mut d.docs[0].views[0],if d.block { "bus" } else { " +" }) {
+                d.docs[0].views[0].tag_edit(if d.block { 2 } else { 1 })
+            }
+            d.cancel_preview()
+        }
+        .Close => {
+            d.visible = false
+            cmds.focus(pane_root().child("bar").child("script"))
+            return
+        }
+        .Edit(event) => d.docs[i].handle(event)
+        .Switch => {
+            if d.docs.len() < 2 { d.docs.push(plasma.PagedEditor.open(example_log(),9)) }
+            d.large = !d.large
+        }
+        .Jump(end) => d.docs[i].jump(end)
+        .History(at) => { let _ = d.docs[i].views[0].checkout(at) }
+        .Undo => d.docs[i].views[0].command(.Undo)
+        .Redo => d.docs[i].views[0].command(.Redo)
+        .Carets | .Block => d.plan(action is .Block)
+    }
+    d.refresh()
+    if !(action is .Edit) { cmds.focus(script_field()) }
+}
+
+/// The application owns native shaping. Invalidate only on revision changes.
+pub fn PaneScript.prepare(mut d: PaneScript,window: ui.Window,size: f32) needs { ui.WindowHost } {
+    if !d.visible || d.large || d.docs[0].views[0].composing() { return }
+    let rev = d.docs[0].views[0].revision()
+    if rev == d.prepared && size == d.font_size && d.scale == window.ui_scale() && d.docs[0].views[0].code_caret(1,0) is .Some { return }
+    d.prepared = rev
+    d.font_size = size
+    d.scale = window.ui_scale()
+    d.shaped = false
+    let .Some(line) = move d.docs[0].views[0].code_line(1) else { return }
+    let xs: Vec<f32> = []
+    let n = line.stops.len()*3
+    xs.reserve(n)
+    for _ in 0..n { xs.push(0.0) }
+    let got = ui.WindowHost.field_offsets(window.host_handle(),std.bytes.of_str(line.text),size,ui.FACE_MONO.to_u64(),
+        line.stops.view_of(),mut xs.view_of_mut())
+    if got == n { d.shaped = d.docs[0].views[0].prepare_line(move line,move xs) }
+}
+
+pub fn PaneScript.settle(mut d: PaneScript,mut scene: ui.Scene<PaneStudioEvent>) -> bool {
+    if !d.visible { return false }
+    let i = d.index()
+    d.docs[i].views[0].settle(mut scene,script_field())
+}
+
+pub fn PaneScript.host(mut d: PaneScript,mut scene: ui.Scene<PaneStudioEvent>,mut window: ui.Window,
+    ev: ui.engine.HostEvent) -> bool needs { ui.WindowHost } {
+    if !d.visible || scene.focused() != script_field() || !(ev.kind == ui.engine.EV_KEY || ev.kind == ui.engine.EV_TEXT ||
+        ev.kind == ui.engine.EV_COMMIT || ev.kind == ui.engine.EV_PREEDIT) { return false }
+    let .Some(input) = window.event_input(ev,0.0,0.0) else { return false }
+    let i = d.index()
+    if !d.docs[i].views[0].input(input,{ => window.clipboard_read() },{ text => window.clipboard_write(text) }) { return false }
+    if d.ranges.len() > 0 && !d.ranges[0].valid_for(d.docs[0].views[0]) { d.cancel_preview() }
+    d.refresh()
+    scene.invalidate()
+    true
+}
+
+fn pane_script(d: PaneScript,mut v: ui.View<PaneStudioEvent>,p: plasma.Palette) {
+    let root = v.open_col("script",ui.Box { w: .Fill,h: .Fill,pad: ui.Insets.all(16.0),gap: 10.0,
+        style: v.style(ui.Style { bg: .Some(plasma.ink(p.background)) }) })
+    let i = d.index()
+    let e = d.docs[i].views[0]
+    let bar = v.open_row("bar",ui.Box { w: .Fill,h: .Fixed(30.0),gap: 8.0,align: .Center })
+    plasma.status_dot(mut v,"name",if d.large { "Archive.log" } else { "Session.txt" },p.accent,p)
+    v.spacer("gap",.Fill,.Fixed(1.0))
+    if !d.large { pane_chip(mut v,"console","Console",p,.Console(.Show)) }
+    pane_chip(mut v,"project","Project",p,.Project(.Show))
+    if !d.large { pane_chip(mut v,"review",if d.review { "Edit" } else { "Review" },p,.Script(.Review)) }
+    pane_chip(mut v,"switch",if d.large { "Session" } else { "Large log" },p,.Script(.Switch))
+    pane_chip(mut v,"close","Back",p,.Script(.Close))
+    v.end(move bar)
+    let tools = v.open_row("tools",ui.Box { w: .Fill,gap: 8.0,align: .Center })
+    if d.large {
+        pane_chip(mut v,"head","First line",p,.Script(.Jump(false)))
+        pane_chip(mut v,"tail","Last line",p,.Script(.Jump(true)))
+    } else if d.review {
+        pane_chip(mut v,"fold","Fold cue",p,.Script(.Fold))
+        pane_chip(mut v,"reveal","Find left",p,.Script(.Reveal))
+        if d.request is .None { pane_chip(mut v,"check","Check",p,.Script(.Check)) }
+        else { pane_chip(mut v,"reply","Reply",p,.Script(.Reply)) }
+        let none = d.findings.count(e) == 0
+        pane_chip(mut v,"prev","Previous",p,.Script(.Next(-1)),none)
+        pane_chip(mut v,"next","Next",p,.Script(.Next(1)),none)
+    } else {
+        pane_chip(mut v,"carets","Two carets",p,.Script(.Carets))
+        pane_chip(mut v,"block","Rectangle",p,.Script(.Block))
+        pane_chip(mut v,"apply","Apply",p,.Script(.Apply),d.ranges.len() == 0)
+        pane_chip(mut v,"undo","Undo",p,.Script(.Undo),!e.can_undo())
+        pane_chip(mut v,"redo","Redo",p,.Script(.Redo),!e.can_redo())
+    }
+    v.end(move tools)
+    let width = v.width()-32.0
+    e.render(mut v,"source",if d.large { "Read only archive" } else { "Session code" },width,p,|event| .Script(.Edit(event)))
+    plasma.status_dot(mut v,"position",d.label,if d.large { p.warning } else { p.success },p)
+    if d.review && !d.large {
+        if d.stale { plasma.status_dot(mut v,"stale","Document changed. Request a new check.",p.warning,p) }
+        else if d.findings.count(e) > 0 {
+            let tint = match d.findings.severity(e) { .Some(.Error) => p.error, .Some(.Warning) => p.warning, _ => p.accent }
+            plasma.status_dot(mut v,"issue",d.findings.message(e),tint,p)
+            plasma.typography(mut v,"signature",d.findings.signature(e),.Code,p)
+        }
+    } else if !d.large {
+        let history = v.open_row("history",ui.Box { w: .Fill,gap: 8.0,align: .Center })
+        let at = e.history_position()
+        plasma.Chip { label: "Original",selected: at == 0,height: 28.0 }.render(mut v,"start",p,.Script(.History(0)))
+        let first = at.saturating_sub(3)
+        for j in first..std.num.min<u64>(e.history_count(),first+4) {
+            let slot = v.open_col_ix(j,ui.Box { w: .Hug })
+            let name = match e.history_tag(j) { .Some(1) => "Add signs", .Some(2) => "Route buses", _ => "Typing" }
+            plasma.Chip { label: name.clone(),selected: j+1 == at,height: 28.0 }.render(mut v,"jump",p,.Script(.History(j+1)))
+            v.end(move slot)
+        }
+        v.end(move history)
+        if d.shaped && v.height() >= 440.0 {
+            plasma.typography(mut v,"shaped","First line uses shaped glyph positions",.Caption,p)
+        }
+    }
+    v.end(move root)
+}

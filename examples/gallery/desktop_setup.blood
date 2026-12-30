@@ -1,0 +1,193 @@
+namespace gallery
+
+/// Offline workspace wizard. There is no provider, account lookup or grant.
+pub enum SetupEvent {
+    Name(str), Folder(str), Include, Continue, Back, Switch(bool), Reveal,
+    Answer(u64,plasma.QuestionnaireEvent), Restart(u64), Ignore
+}
+
+@derive(Copy)
+pub struct SetupIdentity {
+    second: bool = false
+    revealed: bool = false
+}
+
+/// The only identity projection used by the avatar, visible text, hover hint
+/// and accessibility description. The fixture uses reserved example domains.
+pub fn SetupIdentity.caption(identity: SetupIdentity) -> str {
+    if !identity.revealed { return "Identity hidden" }
+    if identity.second { "river@example.org" } else { "studio@example.org" }
+}
+
+pub struct WorkspaceRequest {
+    id: u64 = 1
+    form: plasma.Questionnaire = setup_questions()
+    accepted: u64 = 0
+}
+
+fn setup_questions() -> plasma.Questionnaire {
+    plasma.Questionnaire.new([
+        plasma.Question { key: "note",prompt: "Review note",kind: .Text,required: true,detail: "Explain this choice in the local record." },
+        plasma.Question { key: "preview",prompt: "Share a workspace preview?",kind: .Single,required: true,
+            detail: "Offline example. No data leaves this window.",choices: [
+                plasma.RadioItem { key: "deny",label: "Keep private" },
+                plasma.RadioItem { key: "allow",label: "Allow once" }] }])
+}
+
+pub struct DeskSetup {
+    step: u64 = 0
+    name: str = ""
+    folder: str = ""
+    details: plasma.Form = plasma.Form.new()
+    include: bool = true
+    identity: SetupIdentity = SetupIdentity {}
+    returning: bool = false
+    request: WorkspaceRequest = WorkspaceRequest {}
+}
+
+pub fn setup_root() -> ui.Id {
+    ui.key("desktop").child("main").child("pane").child("setup").child("card")
+}
+
+fn WorkspaceRequest.replace(mut r: WorkspaceRequest) {
+    r.id += 1
+    r.form = setup_questions()
+}
+
+fn DeskSetup.changed(mut s: DeskSetup) {
+    if s.returning { s.returning = false; s.request.replace() }
+}
+
+fn DeskSetup.begin_review(mut s: DeskSetup,mut cmds: ui.Cmds<DeskEvent>) {
+    s.identity.revealed = false
+    s.step = 2
+    cmds.focus(s.request.form.focus_id(setup_root().child("request")))
+}
+
+pub fn DeskSetup.handle(mut s: DeskSetup,move e: SetupEvent,mut cmds: ui.Cmds<DeskEvent>) {
+    let root = setup_root()
+    if s.step == 0 {
+        match move e {
+            .Name(text) => if text != s.name { s.name = move text; let _ = s.details.edit(); s.changed() }
+            .Folder(text) => if text != s.folder { s.folder = move text; let _ = s.details.edit(); s.changed() }
+            .Include => { s.include = !s.include; s.changed() }
+            .Continue => {
+                let errors = plasma.FormErrors.new()
+                errors.check(root.child("name"),s.name.trim_view().len() > 0)
+                errors.check(root.child("folder"),s.folder.trim_view().len() > 0)
+                let .Some(ticket) = s.details.submit(root,errors,mut cmds) else { return }
+                let _ = s.details.finish(ticket,true,ui.Id.none(),mut cmds)
+                if s.include {
+                    s.step = 1
+                    cmds.focus(root.child("accounts").child(if s.identity.second { "second" } else { "first" }))
+                } else { s.begin_review(mut cmds) }
+            }
+            _ => {}
+        }
+        return
+    }
+    if s.step == 1 {
+        match e {
+            .Switch(second) => {
+                if s.identity.second != second { s.changed() }
+                s.identity = SetupIdentity { second }
+            }
+            .Reveal => s.identity.revealed = !s.identity.revealed
+            .Continue => s.begin_review(mut cmds)
+            .Back => { s.identity.revealed = false; s.step = 0; cmds.focus(root.child("name")) }
+            _ => {}
+        }
+        return
+    }
+    match e {
+        .Back => if !(s.request.form.phase() is .Submitted) {
+            s.request.id += 1
+            s.returning = true
+            s.step = if s.include { 1 } else { 0 }
+            if s.include { cmds.focus(root.child("accounts").child(if s.identity.second { "second" } else { "first" })) }
+            else { cmds.focus(root.child("name")) }
+        }
+        .Answer(id,answer) => if id == s.request.id && s.request.form.handle(answer,root.child("request"),mut cmds) {
+            s.request.accepted += 1
+            cmds.focus(root.child("actions").child("restart"))
+        }
+        .Restart(id) => if id == s.request.id && s.request.form.phase() is .Submitted {
+            s.request.replace()
+            s.returning = false
+            s.step = 0
+            cmds.focus(root.child("name"))
+        }
+        _ => {}
+    }
+}
+
+fn setup_steps(s: DeskSetup,mut v: ui.View<DeskEvent>,p: plasma.Palette) {
+    let details = plasma.StepItem { key: "local",label: "Workspace",
+        state: if s.details.phase() is .Invalid { .Error } else if s.step == 0 { .Current } else { .Complete } }
+    let identity = plasma.StepItem { key: "profile",label: "Account",
+        state: if s.step == 1 { .Current } else if s.step == 2 { .Complete } else { .Upcoming } }
+    let review = plasma.StepItem { key: "decision",label: "Review",
+        state: if s.request.form.phase() is .Submitted { .Complete } else if s.step == 2 { .Current } else { .Upcoming } }
+    if s.include { plasma.stepper(mut v,"steps",[details,identity,review],plasma.StepperSpec {},p,|_i| .Setup(.Ignore)) }
+    else { plasma.stepper(mut v,"steps",[details,review],plasma.StepperSpec {},p,|_i| .Setup(.Ignore)) }
+}
+
+fn SetupIdentity.render(identity: SetupIdentity,mut v: ui.View<DeskEvent>,p: plasma.Palette) {
+    plasma.typography(mut v,"title","Choose a local account",.Heading,p)
+    let accounts = v.open_row("accounts",ui.Box { w: .Fill,gap: 8.0 })
+    desk_chip(mut v,"first","Account A",p,.Setup(.Switch(false)),!identity.second)
+    desk_chip(mut v,"second","Account B",p,.Setup(.Switch(true)),identity.second)
+    v.end(move accounts)
+    let caption = identity.caption()
+    let row = v.open_row("identity",ui.Box { w: .Fill,align: .Center,gap: 10.0 })
+    plasma.Avatar { name: caption.clone(),initials: if identity.second { "B" } else { "A" } }.render(mut v,"badge",34.0,p)
+    workbench_label(mut v,"label",caption,p.text,14.0,true)
+    v.spacer("gap",.Fill,.Fixed(1.0))
+    let key = v.scope_id().child("show")
+    desk_chip(mut v,"show",if identity.revealed { "Hide" } else { "Reveal" },p,.Setup(.Reveal))
+    plasma.Tooltip.describe(mut v,caption)
+    v.end(move row)
+    if v.hovered() == key {
+        let hint = v.open_row("hint",ui.Box { h: .Fixed(26.0),align: .Center,pad: ui.Insets.xy(8.0,0.0),
+            style: v.style(ui.Style { bg: .Some(plasma.ink(p.hover)),radius: p.tokens.corners.control }) })
+        workbench_label(mut v,"tip",caption,p.text,12.0)
+        v.end(move hint)
+    } else { v.spacer("reserve",.Fixed(1.0),.Fixed(26.0)) }
+}
+
+fn DeskSetup.render(s: DeskSetup,mut v: ui.View<DeskEvent>,width: f32,p: plasma.Palette) {
+    let span = std.num.min<f32>(620.0,width-40.0)
+    let view = v.open_scroll("setup",ui.Box { w: .Fill,h: .Fill,pad: ui.Insets.all(16.0) })
+    let card = v.open_col("card",ui.Box { w: .Fixed(span),gap: 10.0,pad: ui.Insets.all(12.0),
+        style: v.style(ui.Style { bg: .Some(plasma.ink(p.surface)),border: .Some(plasma.ink(p.outline)),
+            border_w: p.tokens.interaction.stroke,radius: p.tokens.corners.control }) })
+    setup_steps(s,mut v,p)
+    let id = s.request.id
+    if s.step == 0 {
+        let style = plasma.field_style(mut v,p)
+        let spec = ui.FieldSpec { w: .Fill,h: .Fixed(p.metrics().control),style }
+        plasma.typography(mut v,"name-label","Workspace name",.Body,p)
+        v.field("name","Workspace name",s.name,spec,{ move t => .Setup(.Name(move t)) })
+        plasma.typography(mut v,"folder-label","Folder label",.Body,p)
+        v.field("folder","Folder label",s.folder,spec,{ move t => .Setup(.Folder(move t)) })
+        plasma.checkbox(mut v,"include","Choose an account",s.include,p,.Setup(.Include))
+        if s.details.phase() is .Invalid {
+            plasma.status_dot(mut v,"error",if s.name.trim_view().len() == 0 { "Enter a workspace name" } else { "Enter a folder label" },p.warning,p)
+            v.describe_live_polite()
+        }
+    } else if s.step == 1 { s.identity.render(mut v,p) }
+    else {
+        s.request.form.render(mut v,"request",span-26.0,p,{ move e => .Setup(.Answer(id,move e)) })
+    }
+    let actions = v.open_row("actions",ui.Box { w: .Fill,gap: 8.0,align: .Center })
+    if s.step == 2 && s.request.form.phase() is .Submitted {
+        plasma.Chip { label: "Completed",disabled: true,filled: true }.render(mut v,"locked",p,.Setup(.Ignore))
+        desk_chip(mut v,"restart","New request",p,.Setup(.Restart(id)),true)
+    } else {
+        if s.step > 0 { desk_chip(mut v,"previous","Previous step",p,.Setup(.Back)) }
+        if s.step < 2 { desk_chip(mut v,"continue","Continue",p,.Setup(.Continue),true) }
+    }
+    v.end(move actions)
+    v.end(move card)
+    v.end(move view)
+}

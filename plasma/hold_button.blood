@@ -1,0 +1,86 @@
+namespace plasma
+
+@derive(Copy)
+pub enum HoldEvent { Press, Cancel, Arm, Confirm }
+
+/// A pointer must stay inside until the deadline. For keyboard and native
+/// action activation, use two deliberate presses with an explicit second label.
+@derive(Copy)
+pub struct HoldButton {
+    priv pressed: bool = false
+    priv armed: bool = false
+    priv start: Option<u64> = .None
+    priv fraction: f32 = 0.0
+    priv duration: u64
+}
+
+pub fn HoldButton.new(duration_ms: u64 = 900) -> HoldButton {
+    HoldButton { duration: std.num.max<u64>(1,std.num.min<u64>(60000,duration_ms))*1000000 }
+}
+
+pub fn HoldButton.holding(h: HoldButton) -> bool { h.pressed }
+pub fn HoldButton.confirming(h: HoldButton) -> bool { h.armed }
+pub fn HoldButton.progress(h: HoldButton) -> f32 { h.fraction }
+
+/// Cancel before hiding, disabling or replacing the subject.
+pub fn HoldButton.cancel(mut h: HoldButton) {
+    h.pressed = false
+    h.armed = false
+    h.start = .None
+    h.fraction = 0.0
+}
+
+/// True exactly once per accepted keyboard or accessibility confirmation.
+pub fn HoldButton.handle(mut h: HoldButton,e: HoldEvent) -> bool {
+    match e {
+        .Press => if !h.pressed { h.cancel(); h.pressed = true }
+        .Cancel => h.cancel()
+        .Arm => if !h.pressed { h.armed = true }
+        .Confirm => if h.armed { h.cancel(); return true }
+    }
+    false
+}
+
+/// Start ticking on Press and stop when holding() becomes false. Use the
+/// same monotonic clock for each tick. Only true authorizes a pointer commit.
+pub fn HoldButton.tick(mut h: HoldButton,now_ns: u64) -> bool {
+    if !h.pressed { return false }
+    if h.start is .None { h.start = .Some(now_ns) }
+    let elapsed = now_ns.saturating_sub(h.start ?? now_ns)
+    if elapsed >= h.duration { h.cancel(); return true }
+    h.fraction = elapsed.to_f32()/h.duration.to_f32()
+    false
+}
+
+pub fn HoldButton.render<Msg>(h: HoldButton,mut v: ui.View<Msg>,control: str,label: str,confirm: str,
+    width: f32,p: Palette,send: |HoldEvent| -> Msg) {
+    let area = v.open_col(control,ui.Box { w: .Fixed(width),gap: 2.0 })
+    let action = if h.armed { HoldEvent.Confirm } else { HoldEvent.Arm }
+    Chip { label: if h.armed { confirm.clone() } else { label.clone() },width,height: p.metrics().control,
+        color: .Some(if h.armed || h.pressed { p.error } else { p.text }),filled: true }.render(mut v,"action",p,send(action))
+    v.describe(0u8,if h.armed { "Activate again to confirm or Escape to cancel" } else { "Hold or activate twice" })
+    v.on_input(|move e| {
+        match e.kind {
+            .Down { button: .Left,.. } => .Send(send(.Press))
+            .Move => if h.pressed {
+                if e.x >= 0.0 && e.y >= 0.0 && e.x < e.rect.w && e.y < e.rect.h { .Take }
+                else { .Send(send(.Cancel)) }
+            } else { .Pass }
+            .Up { button: .Left } => .Send(send(.Cancel))
+            .Cancel | .Blur => if h.pressed || h.armed { .Send(send(.Cancel)) } else { .Pass }
+            .Key { key: .Escape,.. } => if h.pressed || h.armed { .Send(send(.Cancel)) } else { .Pass }
+            .Key { key,repeat } => if key is .Space | .Enter {
+                if repeat { .Take } else { .Send(send(action)) }
+            } else { .Pass }
+            _ => .Pass
+        }
+    })
+    let track = v.open_row("track",ui.Box { w: .Fill,h: .Fixed(3.0),style: v.style(ui.Style { bg: .Some(ink(p.outline)) }) })
+    v.decorative()
+    if h.fraction > 0.0 {
+        v.rect("amount",ui.Box { w: .Fixed(width*h.fraction),h: .Fill,style: v.style(ui.Style { bg: .Some(ink(p.error)) }) })
+        v.decorative()
+    }
+    v.end(move track)
+    v.end(move area)
+}

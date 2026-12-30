@@ -1,0 +1,227 @@
+namespace gallery
+
+pub enum ConsoleEvent {
+    Show,Back,Enter,Details(bool),Mode(u64),Grid(plasma.TerminalInput),Copy,Query(str),Errors,Pause,More,Log(plasma.TerminalEvent),
+    Caption,Size
+}
+
+fn sample_terminal() -> plasma.TerminalGrid {
+    let t = plasma.TerminalGrid.new()
+    for text in ["studio start","read config","input ready","checking levels · left and right input · reference tracks · monitor output · room signal · full width","gain 04","bus left","bus right","room tone","mix 🎧 ready","studio > "] {
+        let line = plasma.TerminalLine {}
+        let j = 0u64
+        while j < text.len {
+            let end = text.next_grapheme(j)
+            let glyph = text[j..end]
+            let _ = line.append(plasma.TerminalCell { text: glyph.clone(),columns: if glyph == "🎧" { 2 } else { 1 } })
+            j = end
+        }
+        t.rows.push(move line)
+    }
+    t.cursor = plasma.TerminalPoint { row: 9,cell: 8 }
+    t.select(t.cursor,false)
+    move t
+}
+
+pub struct PaneConsole {
+    visible: bool = false
+    preview: PanePreview = PanePreview {}
+    mode: u64 = 0
+    grid: plasma.TerminalGrid = plasma.TerminalGrid.new()
+    output: plasma.Terminal = plasma.Terminal.new(6)
+    filtered: plasma.Terminal = plasma.Terminal.new(6)
+    query: str = ""
+    errors: bool = false
+    paused: bool = false
+    lines: u64 = 0
+    ids: Vec<u64> = []
+    retention: str = ""
+    notice: str = ""
+    pending: bool = false
+    captions: Vec<Caption> = []
+    caption_step: u64 = 0
+    speak: bool = false
+    large: bool = false
+}
+
+pub struct Caption {
+    id: u64
+    text: str
+    done: bool
+}
+
+/// Final segments are immutable. Interim revisions never enter the speech queue.
+pub fn PaneConsole.caption(mut c: PaneConsole,move part: Caption) -> bool {
+    if c.captions.len() > 0 {
+        let last = c.captions.len()-1
+        if c.captions[last].id > part.id { return false }
+        if c.captions[last].id == part.id {
+            if c.captions[last].done { return false }
+            c.captions[last] = move part
+            return true
+        }
+        if !c.captions[last].done { return false }
+    }
+    c.captions.push(move part)
+    true
+}
+
+fn PaneConsole.filter(mut c: PaneConsole) {
+    let id = if c.paused && c.filtered.selected < c.ids.len() { c.ids[c.filtered.selected] } else { 0u64 }
+    c.filtered = plasma.Terminal.new(6)
+    c.ids.clear()
+    let discarded = c.lines-c.output.len()
+    let query = std.text.lower(c.query)
+    let index = 0u64
+    for i in 0..c.output.len() {
+        let line = c.output.line(i)
+        if c.errors && !line.starts_with("Error") { continue }
+        if query.len > 0 && !std.text.contains(std.text.lower(line),query) { continue }
+        if id > 0 && discarded+i+1 <= id { index = c.ids.len() }
+        c.ids.push(discarded+i+1)
+        c.filtered.append(line)
+        c.filtered.append("\n")
+    }
+    if c.paused && c.filtered.len() > 0 { c.filtered.handle(.Lines(.Select(index))) }
+    if c.paused { c.filtered.following = false }
+    c.retention = "Discarded ${discarded} · Matching ${c.ids.len()}"
+}
+
+pub fn PaneConsole.append(mut c: PaneConsole,line: str) {
+    if std.text.contains(line,"\n") || std.text.contains(line,"\r") { return }
+    c.lines += 1
+    c.output.append(line)
+    c.output.append("\n")
+    c.filter()
+}
+
+fn PaneConsole.style(mut c: PaneConsole,p: plasma.Palette) {
+    for j in 0..c.grid.rows[8].cells.len() {
+        if j < 3 { c.grid.rows[8].cells[j].foreground = .Some(p.accent) }
+        else if j > 5 { c.grid.rows[8].cells[j].foreground = .Some(p.success) }
+    }
+    c.grid.rows[9].cells[7].background = .Some(p.hover)
+}
+
+fn console_id() -> ui.Id { ui.key("studio").child("console").child("grid") }
+
+pub fn PaneConsole.update(mut c: PaneConsole,move event: ConsoleEvent,mut cmds: ui.Cmds<PaneStudioEvent>) {
+    match move event {
+        .Enter => if c.preview.ready { c.preview.enter = true }
+        .Details(open) => {
+            c.preview.dialog = open
+            let root = preview_root()
+            cmds.focus(if open { root.child("details").child("done") } else { root.child("actions").child("dialog") })
+        }
+        .Show => {
+            c.visible = true
+            c.mode = 0
+            if c.grid.rows.len() == 0 { c.grid = sample_terminal() }
+            if c.lines == 0 {
+                for line in ["Info · Ready","Error · Input muted","Info · Checking room","Error · Bus silent","Info · Exporting","Info · Complete"] { c.append(line) }
+            }
+            cmds.focus(console_id())
+        }
+        .Back => { c.visible = false; cmds.focus(script_root().child("bar").child("console")) }
+        .Mode(index) => {
+            c.mode = index
+            c.notice = ""
+            c.grid.handle(.Blur)
+            if index == 0 { cmds.focus(console_id()) }
+        }
+        .Grid(e) => c.grid.handle(e)
+        .Copy => c.pending = true
+        .Log(e) => {
+            if e is .Copy { c.pending = true }
+            else if e is .Clear { c.output.handle(.Clear); c.lines = 0; c.paused = false; c.filter() }
+            else { c.filtered.handle(e); c.paused = !c.filtered.following }
+        }
+        .Pause => { c.paused = !c.paused; c.filter() }
+        .More => c.append("Error · Input lost")
+        .Errors => { c.errors = !c.errors; c.filter() }
+        .Query(text) => { c.query = move text; c.filter() }
+        .Size => c.large = !c.large
+        .Caption => {
+            let i = c.caption_step
+            if i >= 5 { return }
+            let words = ["Room","Room tone","Room tone recorded","Check","Check levels"]
+            let done = i == 2 || i == 4
+            if c.caption(Caption { id: if i < 3 { 1 } else { 2 },text: words[i].clone(),done }) {
+                c.caption_step += 1
+                c.speak = done
+            }
+        }
+    }
+}
+
+pub fn PaneConsole.settle(mut c: PaneConsole,mut scene: ui.Scene<PaneStudioEvent>,mut window: ui.Window) needs { ui.WindowHost } {
+    if c.mode == 0 { c.grid.settle(mut scene,console_id()) }
+    if c.pending {
+        c.pending = false
+        let text = if c.mode == 0 { c.grid.selected_text() } else { c.filtered.line(c.filtered.selected) }
+        c.notice = if text.len == 0 { "Nothing selected" } else if window.clipboard_write(text) { "Copied" } else { "Copy unavailable" }
+        scene.invalidate()
+    }
+}
+
+pub fn PaneConsole.host(mut c: PaneConsole,mut scene: ui.Scene<PaneStudioEvent>,mut window: ui.Window,
+    ev: ui.engine.HostEvent) -> bool needs { ui.WindowHost } {
+    if !c.visible || c.mode != 0 || scene.focused() != console_id() || !(ev.kind == ui.engine.EV_KEY || ev.kind == ui.engine.EV_TEXT ||
+        ev.kind == ui.engine.EV_COMMIT || ev.kind == ui.engine.EV_PREEDIT) { return false }
+    let .Some(input) = window.event_input(ev,0.0,0.0) else { return false }
+    if input is .Key { key,mods } && ui.edit_key(key,mods) is .Copy { c.pending = true }
+    else if move c.grid.input(input) is .Some(text) { c.notice = "Input · ${text}" }
+    else if !(input is .Preedit) { return false }
+    scene.invalidate()
+    true
+}
+
+fn pane_console(c: PaneConsole,alerts: PaneAlerts,mut v: ui.View<PaneStudioEvent>,p: plasma.Palette) {
+    let root = v.open_col("console",ui.Box { w: .Fill,h: .Fill,pad: ui.Insets.all(16.0),gap: 9.0,
+        style: v.style(ui.Style { bg: .Some(plasma.ink(p.background)) }) })
+    if c.mode == 3 && c.preview.dialog { preview_details(mut v,p); v.end(move root); return }
+    let bar = v.open_row("bar",ui.Box { w: .Fill,gap: 8.0,align: .Center })
+    let modes = ["Terminal","Logs","Captions","Preview","Alerts"]
+    for i in 0..5u64 {
+        let tab = v.open_col_ix(i,ui.Box { w: .Hug })
+        plasma.Chip { label: modes[i].clone(),height: 28.0,selected: c.mode == i }.render(mut v,"choose",p,.Console(.Mode(i)))
+        v.end(move tab)
+    }
+    v.spacer("space",.Fill,.Fixed(1.0))
+    if c.mode == 0 { pane_chip(mut v,"copy","Copy",p,.Console(.Copy)) }
+    pane_chip(mut v,"back","Back",p,.Console(.Back))
+    v.end(move bar)
+    if c.mode == 0 {
+        let width = v.width()-32.0
+        c.grid.render(mut v,"grid",width,p,|e| .Console(.Grid(e)))
+        plasma.typography(mut v,"hint","Shift + arrows select · Page Up scrolls · Ctrl+C copies",.Caption,p)
+    } else if c.mode == 4 { pane_alerts(alerts,mut v,p) }
+    else if c.mode == 3 { pane_preview(c.preview,mut v,p) }
+    else if c.mode == 1 {
+        let filter = v.open_row("filter",ui.Box { w: .Fill,gap: 8.0,align: .Center })
+        let style = plasma.field_style(mut v,p)
+        v.field("search","Filter output",c.query,ui.FieldSpec { w: .Fill,h: .Fixed(30.0),style },{ move text => .Console(.Query(move text)) })
+        pane_chip(mut v,"errors",if c.errors { "All levels" } else { "Errors" },p,.Console(.Errors))
+        pane_chip(mut v,"pause",if c.paused { "Resume" } else { "Pause" },p,.Console(.Pause))
+        pane_chip(mut v,"more","Append",p,.Console(.More))
+        v.end(move filter)
+        plasma.status_dot(mut v,"count",c.retention,p.accent,p)
+        c.filtered.render(mut v,"log",p,|e| .Console(.Log(e)))
+    } else {
+        let row = v.open_row("controls",ui.Box { w: .Fill,gap: 8.0,align: .Center })
+        pane_chip(mut v,"next","Next phrase",p,.Console(.Caption),c.caption_step >= 5)
+        pane_chip(mut v,"size",if c.large { "Regular text" } else { "Large text" },p,.Console(.Size))
+        v.end(move row)
+        for i in 0..c.captions.len() {
+            let item = v.open_col_ix(i,ui.Box { w: .Fill })
+            let part = c.captions[i]
+            let style = v.style(ui.Style { font: ui.Font.sized(if c.large { 28.0 } else { 18.0 },ui.FACE_REGULAR),
+                color: .Some(plasma.ink(if part.done { p.text } else { p.muted })) })
+            v.text("phrase",part.text,style)
+            v.end(move item)
+        }
+        plasma.status_dot(mut v,"sample","Simulated transcription",p.accent,p)
+    }
+    if c.notice.len > 0 { plasma.status_dot(mut v,"notice",c.notice,p.success,p) }
+    v.end(move root)
+}

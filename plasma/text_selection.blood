@@ -15,13 +15,13 @@ priv struct TextLine { start: u64, end: u64, y: f32, h: f32, w: f32 }
 
 /// A word or a stretch of spaces, measured once per font.
 @derive(Copy)
-priv struct TextToken { start: u64, end: u64, w: f32, space: bool }
+priv struct TextToken { start: u64, end: u64, w: f32, space: bool, object: bool = false }
 
 @derive(Copy, Eq)
 priv struct TextFit { width: f32, scale: f32, gap: f32, display: f32, heading: f32, body: f32, caption: f32 }
 
 @derive(Copy, Eq)
-priv enum TextGrain { Letter, Word, Paragraph }
+enum TextGrain { Letter, Word, Paragraph }
 
 /// Positions are relative to the text region.
 @derive(Copy)
@@ -44,6 +44,7 @@ pub enum SelectAction { None, Changed, Copy }
 pub struct SelectableText {
     text: str = ""
     paragraphs: Vec<Paragraph> = Vec.new<Paragraph>()
+    objects: Vec<InlineSlot> = []
     tokens: Vec<TextToken> = Vec.new<TextToken>()
     lines: Vec<TextLine> = Vec.new<TextLine>()
     // One entry per byte: the distance from the word start, then from the line start.
@@ -121,7 +122,7 @@ pub fn SelectableText.clear(mut s: SelectableText) -> bool {
     true
 }
 
-priv fn SelectableText.place(mut s: SelectableText, at: u64, upper: bool) {
+fn SelectableText.place(mut s: SelectableText, at: u64, upper: bool) {
     s.head = at
     s.upper = upper
 }
@@ -162,15 +163,28 @@ priv fn SelectableText.measure(mut s: SelectableText, p: Palette,
     s.tokens.clear()
     s.advance.clear()
     for _ in 0..bytes.len()+1 { s.advance.push(0.0) }
+    let slot = 0u64
     for i in 0..s.paragraphs.len() {
         let para = s.paragraphs[i]
         let font = text_run_font(para.kind,p)
         s.paragraphs[i].h = line(font,bytes,para.start.to_u32(),(para.end-para.start).to_u32()).h
         let at = para.start
         while at < para.end {
+            while slot < s.objects.len() && (s.objects[slot].width == 0.0 || s.objects[slot].range.last <= at) { slot += 1 }
+            let limit = para.end
+            if slot < s.objects.len() {
+                let obj = s.objects[slot]
+                if at == obj.range.first {
+                    s.tokens.push(TextToken { start: at,end: obj.range.last,space: false,w: obj.width,object: true })
+                    s.paragraphs[i].h = std.num.max<f32>(s.paragraphs[i].h,obj.height)
+                    at = obj.range.last
+                    continue
+                }
+                limit = std.num.min<u64>(limit,obj.range.first)
+            }
             let space = bytes[at] == 32 || bytes[at] == 9
             let end = at
-            while end < para.end && (bytes[end] == 32 || bytes[end] == 9) == space { end += 1 }
+            while end < limit && (bytes[end] == 32 || bytes[end] == 9) == space { end += 1 }
             let step = ui.next_utf8_cluster(bytes.view_of(),at,end)
             while step < end {
                 s.advance[step] = line(font,bytes,at.to_u32(),(step-at).to_u32()).w
@@ -206,6 +220,12 @@ priv fn SelectableText.wrap(mut s: SelectableText, width: f32, gap: f32) {
                 y += h
                 start = word.start
                 x = 0.0
+            }
+            if word.object {
+                for b in word.start..word.end { s.stops[b] = x }
+                x += std.num.min<f32>(word.w,room)
+                k += 1
+                continue
             }
             // A word wider than the line breaks between characters.
             let base = 0.0f32
@@ -267,6 +287,7 @@ priv fn SelectableText.hit_line(s: SelectableText, index: u64, x: f32) -> (u64,u
     let cell = line.start
     while at < line.end {
         let next = ui.next_utf8_cluster(bytes,at,line.end)
+        if s.objects.len() > 0 { next = s.object_stop(next,true) }
         let left = s.stop(line,at)
         let right = s.stop(line,next)
         cell = at
@@ -276,7 +297,7 @@ priv fn SelectableText.hit_line(s: SelectableText, index: u64, x: f32) -> (u64,u
     (line.end,cell)
 }
 
-priv fn SelectableText.hit(s: SelectableText, x: f32, y: f32) -> (u64,u64,bool) {
+fn SelectableText.hit(s: SelectableText, x: f32, y: f32) -> (u64,u64,bool) {
     let index = 0u64
     while index+1 < s.lines.len() && y >= s.lines[index+1].y { index += 1 }
     let (caret,cell) = s.hit_line(index,x)
@@ -285,8 +306,25 @@ priv fn SelectableText.hit(s: SelectableText, x: f32, y: f32) -> (u64,u64,bool) 
 }
 
 priv fn SelectableText.unit(s: SelectableText, cell: u64) -> (u64,u64) {
+    s.unit_for(cell,s.grain)
+}
+
+fn SelectableText.object_stop(s: SelectableText,at: u64,right: bool) -> u64 {
+    for obj in s.objects {
+        if obj.range.first >= at { break }
+        if obj.width > 0.0 && obj.range.last > at { return if right { obj.range.last } else { obj.range.first } }
+    }
+    at
+}
+
+fn SelectableText.unit_for(s: SelectableText,cell: u64,grain: TextGrain) -> (u64,u64) {
+    if grain == .Word {
+        for obj in s.objects {
+            if obj.width > 0.0 && cell >= obj.range.first && cell < obj.range.last { return (obj.range.first,obj.range.last) }
+        }
+    }
     let para = s.paragraph_of(cell)
-    match s.grain {
+    match grain {
         .Paragraph => (para.start,para.end)
         _ => {
             let (a,b) = ui.edit_run(s.text,para.start,para.end-para.start,cell-para.start)
@@ -385,7 +423,8 @@ priv fn SelectableText.press_key(mut s: SelectableText, key: ui.KeyIn, mods: ui.
             else if unit is .Line { s.place(if right { line.end } else { line.start },right) }
             else if unit is .Grapheme && !extend && a != b { s.place(if right { b } else { a },right) }
             else {
-                s.place(ui.edit_step(s.text,0,s.text.len,s.head,right,unit),unit is .Word && right)
+                let to = ui.edit_step(s.text,0,s.text.len,s.head,right,unit)
+                s.place(s.object_stop(to,right),unit is .Word && right)
             }
             if !extend { s.anchor = s.head }
         }

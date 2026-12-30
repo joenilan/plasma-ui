@@ -1,0 +1,135 @@
+namespace gallery
+
+pub struct PaneOperations {
+    visible: bool = false
+    jobs: [plasma.WorkItem;3] = [plasma.WorkItem { id: 1,status: .Complete },plasma.WorkItem { id: 2,status: .Failed },plasma.WorkItem { id: 3,status: .Complete }]
+    flow: plasma.UpdateFlow = plasma.UpdateFlow {}
+    gate: plasma.LaunchGate = plasma.LaunchGate {}
+    ready: bool = false
+    guest: bool = false
+    muted: bool = false
+    session: u64 = 0
+    notice: str = ""
+    speak: bool = false
+}
+
+@derive(Copy)
+pub enum OperationsEvent { Show,Back,Retry,Finish(u64),Check,Offer(u64),Download,Cancel,Report(u64,u64),Fail,
+    Participant(bool),Mute(u64),Device,Launch,Tick,Cleanup,Abort }
+
+fn PaneOperations.announce(mut s: PaneOperations,message: str) {
+    s.notice = message.clone()
+    s.speak = true
+}
+
+pub fn PaneOperations.update(mut s: PaneOperations,move e: OperationsEvent,mut cmds: ui.Cmds<PaneStudioEvent>) {
+    if !s.visible && !(e is .Show) { return }
+    let root = ui.key("studio").child("operations")
+    match move e {
+        .Show => { s.visible = true; cmds.focus(root.child("jobs").child("retry")) }
+        .Back => { s.visible = false; s.speak = false }
+        .Retry => if s.jobs[1].start() is .Some { s.announce("Retrying guest audio") }
+        .Finish(ticket) => if s.jobs[1].finish(ticket,true) {
+            s.announce("Guest audio recovered")
+            cmds.focus(root.child("jobs").child("retry"))
+        }
+        .Check => { let _ = s.flow.check() }
+        .Offer(id) => s.flow.offer(id,true)
+        .Download => { let _ = s.flow.download() }
+        .Report(id,n) => s.flow.report(id,n)
+        .Cancel => s.flow.stop(true)
+        .Fail => s.flow.stop(false)
+        .Participant(joined) => if s.guest != joined {
+            s.guest = joined
+            s.session += 1
+            s.muted = false
+            s.announce(if joined { "Sam joined as guest" } else { "Sam left" })
+        }
+        .Mute(id) => if s.guest && id == s.session { s.muted = !s.muted }
+        .Device => { s.ready = !s.ready; s.gate.tick(0,s.ready) }
+        .Launch => { let _ = s.gate.start([true,s.ready],3) }
+        .Tick => s.gate.tick(1,s.ready)
+        .Abort => s.gate.cancel()
+        .Cleanup => s.gate.cleaned()
+    }
+}
+
+fn operation_row(mut v: ui.View<PaneStudioEvent>,key: str,label: str,p: plasma.Palette) -> ui.Group {
+    let row = v.open_row(key,ui.Box { w: .Fill,gap: 10.0,h: .Fixed(60.0),pad: ui.Insets.xy(12.0,0.0),align: .Center,
+        style: v.style(ui.Style { bg: .Some(plasma.ink(p.surface)),radius: p.tokens.corners.row }) })
+    plasma.typography(mut v,"name",label,.Caption,p,.Fixed(95.0))
+    move row
+}
+
+fn pane_operations(s: PaneOperations,mut v: ui.View<PaneStudioEvent>,p: plasma.Palette) {
+    let root = v.open_col("operations",ui.Box { w: .Fill,h: .Fill,gap: 12.0,pad: ui.Insets.all(16.0),
+        style: v.style(ui.Style { bg: .Some(plasma.ink(p.background)) }) })
+    v.key(.Escape,ui.Mods {},.Operations(.Back))
+    let bar = v.open_row("bar",ui.Box { w: .Fill,gap: 12.0,align: .Center })
+    plasma.status_dot(mut v,"title","CONTROL ROOM",p.accent,p)
+    plasma.typography(mut v,"offline","Offline simulation   /   Advance external events with the controls below",.Caption,p)
+    pane_chip(mut v,"back","Back",p,.Operations(.Back))
+    v.end(move bar)
+    let jobs = operation_row(mut v,"jobs","IMPORT",p)
+    let n = plasma.work_count(s.jobs,.Complete)
+    plasma.progress(mut v,"progress","Import progress",if n == 3 { "3 of 3" } else { "2 of 3" },plasma.ProgressSpec { current: .Some(n.to_f32()),maximum: 3.0,length: 108.0 },p)
+    plasma.typography(mut v,"summary",if n == 3 { "3 of 3 complete" } else { "2 of 3 complete" },.Body,p,.Hug)
+    let w = s.jobs[1]
+    pane_chip(mut v,"retry",if w.status is .Failed { "Retry guest audio" } else if w.status is .Running { "Retrying" } else { "Guest audio complete" },p,.Operations(.Retry))
+    if w.status is .Complete { v.describe(0u8,"Guest audio is available") }
+    if w.status is .Running { pane_chip(mut v,"finish","Complete retry",p,.Operations(.Finish(w.attempt))) }
+    v.end(move jobs)
+    let updater = operation_row(mut v,"update","UPDATES",p)
+    let u = s.flow
+    plasma.typography(mut v,"version",if u.stage is .Idle || u.stage is .Checking { "Studio 1.0" } else { "Studio 1.1" },.Body,p,.Hug)
+    match u.stage {
+        .Idle => pane_chip(mut v,"check","Check for updates",p,.Operations(.Check))
+        .Checking => pane_chip(mut v,"offer","Receive version",p,.Operations(.Offer(u.revision)))
+        .Available => pane_chip(mut v,"download","Download",p,.Operations(.Download))
+        .Failed | .Canceled => {
+            plasma.status_dot(mut v,"state",if u.stage is .Canceled { "Canceled" } else { "Failed" },p.warning,p)
+            pane_chip(mut v,"retry","Retry download",p,.Operations(.Download))
+        }
+        .Restart => plasma.status_dot(mut v,"done","Ready to restart",p.success,p)
+        .Downloading => {
+            plasma.progress(mut v,"progress","Download",if u.percent == 0 { "0%" } else { "50%" },plasma.ProgressSpec { current: .Some(u.percent.to_f32()),maximum: 100.0,length: 108.0 },p)
+            pane_chip(mut v,"advance",if u.percent == 0 { "Receive half" } else { "Finish download" },p,.Operations(.Report(u.revision,u.percent+50)))
+            pane_chip(mut v,"cancel","Cancel download",p,.Operations(.Cancel))
+            pane_chip(mut v,"fail","Network error",p,.Operations(.Fail))
+        }
+    }
+    v.end(move updater)
+    if !(u.stage is .Idle || u.stage is .Checking) {
+        plasma.typography(mut v,"changes","New in 1.1   /   Restore clips after reconnecting and retry a single audio import.",.Caption,p)
+    }
+    let roster = operation_row(mut v,"roster","ON CALL",p)
+    plasma.status_dot(mut v,"host","Alex · Host",p.success,p)
+    plasma.status_dot(mut v,"guest",if !s.guest { "Sam · Offline" } else if s.muted { "Sam · Guest · Muted" } else { "Sam · Guest · Connected" },if s.guest { p.success } else { p.muted },p)
+    pane_chip(mut v,"join",if s.guest { "Leave call" } else { "Join call" },p,.Operations(.Participant(!s.guest)))
+    if s.guest { pane_chip(mut v,"mute",if s.muted { "Unmute guest" } else { "Mute guest" },p,.Operations(.Mute(s.session))) }
+    v.end(move roster)
+    let ready = operation_row(mut v,"ready","PREFLIGHT",p)
+    plasma.status_dot(mut v,"output","Output ready",p.success,p)
+    plasma.status_dot(mut v,"input",if s.ready { "Mic ready" } else { "Blocked · no input" },if s.ready { p.success } else { p.warning },p)
+    pane_chip(mut v,"mic",if s.ready { "Disconnect" } else { "Connect mic" },p,.Operations(.Device))
+    let gate = s.gate
+    match gate.stage {
+        .Ready | .Canceled => {
+            if gate.stage is .Canceled { plasma.status_dot(mut v,"clean","Cleanup complete",p.success,p) }
+            pane_chip(mut v,"launch","Go live",p,.Operations(.Launch),!s.ready)
+        }
+        .Counting => {
+            plasma.status_dot(mut v,"seconds",if gate.remaining == 3 { "3 seconds" } else if gate.remaining == 2 { "2 seconds" } else { "1 second" },p.warning,p)
+            pane_chip(mut v,"tick","Advance",p,.Operations(.Tick))
+            pane_chip(mut v,"stop","Abort",p,.Operations(.Abort))
+        }
+        .Cleaning => {
+            plasma.status_dot(mut v,"stop","Cleaning up",p.warning,p)
+            pane_chip(mut v,"finish","Finish cleanup",p,.Operations(.Cleanup))
+        }
+        .Live => plasma.status_dot(mut v,"live","Live",p.success,p)
+    }
+    v.end(move ready)
+    if s.notice.len > 0 { plasma.typography(mut v,"notice",s.notice,.Body,p) }
+    v.end(move root)
+}

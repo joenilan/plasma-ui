@@ -1,0 +1,128 @@
+namespace gallery
+
+pub struct PaneTracks {
+    visible: bool = false
+    grids: Vec<plasma.TreeGrid> = []
+    saved: plasma.GridPreferences = plasma.GridPreferences {}
+    name: str = ""
+    bus: str = ""
+    gain: str = ""
+    edits: Vec<plasma.CellEdit> = []
+    review: str = "Select a channel to edit its gain"
+    pending: bool = false
+    valid: bool = false
+}
+
+pub enum TracksEvent {
+    Show, Back, Grid(plasma.TreeGridEvent), Name(str), Bus(str), Swap, Width, Save, Restore,
+    Gain(str), Stage, Apply, Finish(bool)
+}
+
+fn channel(id: u64,name: str,gain: str,bus: str,parent: u64,detail: str) -> plasma.GridBranch {
+    plasma.GridBranch.new(plasma.DataGridRow { id,cells: [name.clone(),gain.clone(),bus.clone()] },parent,detail)
+}
+
+pub fn track_grid() -> Option<plasma.TreeGrid> {
+    plasma.TreeGrid.new([plasma.DataGridColumn { id: 1,title: "Channel",width: 188.0 },
+        plasma.DataGridColumn { id: 2,title: "Gain",width: 100.0 },plasma.DataGridColumn { id: 3,title: "Bus" }],
+        [channel(10,"Studio","","",0,""),channel(11,"Mic A","42","Main",10,"Input 1   •   Voice   /   Mono"),
+        channel(12,"Mic B","50","Cue",10,"Input 2   •   Guest   /   Mono"),
+        channel(13,"Guitar","63","Main",10,"Input 3   •   Instrument   /   Stereo")])
+}
+
+fn PaneTracks.stage(mut s: PaneTracks) {
+    let id = s.grids[0].active()
+    if id <= 10 || s.pending { return }
+    let .Some(edit) = s.grids[0].edit(id,2) else { return }
+    edit.draft = s.gain.clone()
+    let slot = s.edits.len()
+    for i in 0..s.edits.len() { if s.edits[i].row == id { slot = i } }
+    if slot == s.edits.len() { s.edits.push(move edit) } else { s.edits[slot] = move edit }
+    s.valid = true
+    s.review = "${s.edits.len()} staged"
+    let spec = plasma.NumberSpec {}
+    for e in s.edits {
+        let .Some(name) = s.grids[0].edit(e.row,1) else { continue }
+        let ok = spec.parse(e.draft) is .Valid
+        if !ok { s.valid = false }
+        let after = if ok { e.draft } else { "Error (0–100)" }
+        s.review = "${s.review}   •   ${name.before}  ${e.before} → ${after}"
+    }
+}
+
+pub fn PaneTracks.update(mut s: PaneTracks,move e: TracksEvent,mut cmds: ui.Cmds<PaneStudioEvent>) {
+    let grid = ui.key("studio").child("tracks").child("grid")
+    if e is .Show {
+        if s.grids.len() == 0 {
+            let .Some(g) = track_grid() else { return }
+            s.grids.push(move g)
+        }
+        s.visible = true
+        cmds.focus(plasma.grid_branch(grid,s.grids[0].active()))
+        return
+    }
+    if !s.visible { return }
+    let filter = false
+    match move e {
+        .Show => {}
+        .Back => s.visible = false
+        .Grid(event) => {
+            s.grids[0].handle(event)
+            if !(event is .Sort) { cmds.focus(plasma.grid_branch(grid,s.grids[0].active())) }
+        }
+        .Name(text) => { s.name = move text; filter = true }
+        .Bus(text) => { s.bus = move text; filter = true }
+        .Swap => { let _ = s.grids[0].reorder(1,2) }
+        .Width => { let _ = s.grids[0].resize(2,148.0) }
+        .Save => s.saved = s.grids[0].snapshot()
+        .Restore => if s.saved.order.len() > 0 { s.grids[0].restore(s.saved) }
+        .Gain(text) => s.gain = move text
+        .Stage => s.stage()
+        .Apply => if s.valid && !s.pending && s.grids[0].apply(s.edits.view_of()) { s.pending = true }
+        .Finish(accept) => if s.pending && (accept || s.grids[0].apply(s.edits.view_of(),true)) {
+            s.edits.clear()
+            s.pending = false
+            s.valid = false
+            s.review = if accept { "Batch saved" } else { "Rolled back all changes" }
+        }
+    }
+    if filter {
+        let _ = s.grids[0].filter([plasma.GridFilter { column: 1,query: s.name.clone() },plasma.GridFilter { column: 3,query: s.bus.clone() }])
+    }
+}
+
+fn pane_tracks(s: PaneTracks,mut v: ui.View<PaneStudioEvent>,p: plasma.Palette) {
+    let g = s.grids[0]
+    v.key(.Escape,ui.Mods {},.Tracks(.Back))
+    let root = v.open_col("tracks",ui.Box { w: .Fill,h: .Fill,gap: 10.0,pad: ui.Insets.all(16.0),
+        style: v.style(ui.Style { bg: .Some(plasma.ink(p.background)) }) })
+    let bar = v.open_row("bar",ui.Box { w: .Fill,gap: 8.0,align: .Center })
+    plasma.status_dot(mut v,"title","CHANNELS",p.accent,p)
+    v.spacer("space",.Fill,.Fixed(1.0))
+    pane_chip(mut v,"swap","Swap",p,.Tracks(.Swap))
+    pane_chip(mut v,"width","Widen",p,.Tracks(.Width))
+    pane_chip(mut v,"save","Save layout",p,.Tracks(.Save))
+    pane_chip(mut v,"restore","Restore",p,.Tracks(.Restore),s.saved.order.len() == 0)
+    pane_chip(mut v,"back","Back",p,.Tracks(.Back))
+    v.end(move bar)
+    let style = plasma.field_style(mut v,p)
+    let spec = ui.FieldSpec { w: .Fill,h: .Fixed(32.0),style }
+    let filters = v.open_row("filters",ui.Box { w: .Fill,gap: 10.0 })
+    v.field("name","Filter channels",s.name,spec,{ move text => .Tracks(.Name(move text)) })
+    v.field("bus","Filter bus",s.bus,spec,{ move text => .Tracks(.Bus(move text)) })
+    v.end(move filters)
+    g.render(mut v,"grid","Channel levels",p,{ e => .Tracks(.Grid(e)) })
+    let actions = v.open_row("actions",ui.Box { w: .Fill,gap: 8.0,align: .Center })
+    if s.pending {
+        plasma.status_dot(mut v,"pending","Awaiting confirmation",p.warning,p)
+        pane_chip(mut v,"accept","Accept",p,.Tracks(.Finish(true)))
+        pane_chip(mut v,"reject","Reject batch",p,.Tracks(.Finish(false)))
+    } else {
+        v.field("gain","Gain 0–100",s.gain,spec,{ move text => .Tracks(.Gain(move text)) })
+        pane_chip(mut v,"stage","Stage",p,.Tracks(.Stage),g.active() <= 10)
+        pane_chip(mut v,"apply","Apply batch",p,.Tracks(.Apply),!s.valid)
+    }
+    v.end(move actions)
+    plasma.typography(mut v,"review",s.review,.Body,p)
+    v.end(move root)
+}

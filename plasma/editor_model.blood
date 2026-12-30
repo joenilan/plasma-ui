@@ -23,7 +23,7 @@ priv struct EditorRow {
 }
 
 @derive(Copy)
-priv struct EditorStep { before: ui.doc.Selection, after: ui.doc.Selection, first: bool }
+priv struct EditorStep { before: ui.doc.Selection, after: ui.doc.Selection, first: bool, tag: u64 = 0 }
 
 @derive(Copy)
 pub enum EditorCommand {
@@ -31,6 +31,8 @@ pub enum EditorCommand {
 }
 
 pub struct Editor {
+    priv shapes: Vec<CodeLine> = []
+    priv preview_ranges_list: Vec<ui.doc.Selection> = []
     priv doc: ui.doc.Document
     priv rows: Vec<EditorRow> = Vec.new<EditorRow>()
     priv visible: Vec<u64> = Vec.new<u64>()
@@ -153,6 +155,8 @@ priv fn editor_lex(raw: str, incoming: u64, tokenize: fn(str,u64) -> EditorToken
 // Shift the unchanged suffix with its token cache when lines are inserted
 // or deleted. Changed lines draw plain until the next highlight.
 fn Editor.index_rows(mut e: Editor, first: u64) {
+    e.shapes.clear()
+    e.preview_ranges_clear()
     let count = if e.composing() { std.bytes.count_byte(e.preview,10u8)+1 } else { e.doc.line_count() }
     editor_index(mut e.rows,e.doc,e.preview,e.marked.len > 0,first,count,e.tab)
     e.stale = std.num.min<u64>(e.stale,first)
@@ -465,3 +469,66 @@ pub fn Editor.command(mut e: Editor, op: EditorCommand) {
     }
     e.joining = false
 }
+
+/// Consecutive typing edits share one user-visible history step.
+pub fn Editor.history_count(e: Editor) -> u64 {
+    let n = 0u64
+    for step in e.history { if step.first { n += 1 } }
+    n
+}
+
+pub fn Editor.history_position(e: Editor) -> u64 {
+    let n = 0u64
+    for i in 0..e.applied { if e.history[i].first { n += 1 } }
+    n
+}
+
+/// Tag the just-completed edit with an application command ID. Zero is the
+/// default for ordinary text. Tags have exactly the undo stack's lifetime.
+pub fn Editor.tag_edit(mut e: Editor, tag: u64) {
+    if e.applied == 0 || e.applied != e.history.len() { return }
+    let i = e.applied-1
+    while i > 0 && !e.history[i].first { i -= 1 }
+    e.history[i].tag = tag
+    e.joining = false
+}
+
+pub fn Editor.history_tag(e: Editor, index: u64) -> Option<u64> {
+    let n = 0u64
+    for step in e.history {
+        if step.first {
+            if index == n { return .Some(step.tag) }
+            n += 1
+        }
+    }
+    .None
+}
+
+pub fn Editor.checkout(mut e: Editor, position: u64) -> bool {
+    if e.composing() || e.locked || position > e.history_count() { return false }
+    let at = e.history_position()
+    while at != position {
+        let old = e.applied
+        e.replay(at < position)
+        if old == e.applied { return false }
+        at = e.history_position()
+    }
+    true
+}
+
+pub fn Editor.folded(e: Editor,line: u64) -> bool {
+    line != 0 && line <= e.rows.len() && e.rows[line-1].folded
+}
+
+/// Display a prepared set of carets or selections alongside the ordinary
+/// insertion point. The first content change invalidates the preview.
+pub fn Editor.preview_ranges(mut e: Editor,r: EditRanges) -> bool {
+    e.preview_ranges_clear()
+    if e.composing() || !r.valid_for(e) { return false }
+    for i in 0..r.count() {
+        if r.range(i) is .Some(span) { e.preview_ranges_list.push(span) }
+    }
+    true
+}
+
+pub fn Editor.preview_ranges_clear(mut e: Editor) { e.preview_ranges_list.clear() }

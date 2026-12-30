@@ -1,0 +1,133 @@
+namespace gallery
+
+priv const SCHEDULE_START: plasma.CalendarDay = plasma.CalendarDay { year: 2024,month: 11,day: 3 }
+priv const CLOSED_DAY: plasma.CalendarDay = plasma.CalendarDay { year: 2024,month: 11,day: 10 }
+
+fn schedule_date(d: plasma.CalendarDay) -> plasma.DateRange {
+    plasma.DateRange.new(d,false,.EnUS,plasma.DateRules {},.Some(d))
+}
+
+fn schedule_clock() -> plasma.TimeEntry {
+    let t = plasma.TimeEntry.new("Local time",plasma.TimeSpec { required: true })
+    let _ = t.set(5400)
+    move t
+}
+
+fn schedule_week() -> plasma.Recurrence {
+    let r = plasma.Recurrence.new()
+    r.edit(.Weekday(6))
+    move r
+}
+
+pub struct PaneSchedule {
+    visible: bool = false
+    start: plasma.DateRange = schedule_date(SCHEDULE_START)
+    exception: plasma.DateRange = schedule_date(CLOSED_DAY)
+    clock: plasma.TimeEntry = schedule_clock()
+    locale: plasma.Locale = .EnUS
+    weekly: plasma.Recurrence = schedule_week()
+    date_label: str = ""
+    exception_label: str = ""
+    notice: str = ""
+    preview: [str;3] = ["","",""]
+    conflict: [bool;3] = [false;3]
+}
+
+pub enum ScheduleEvent {
+    Show, Back, Locale, Day(bool), ExceptionDay(bool), Time(plasma.TimeEvent), Repeat(plasma.RecurrenceEvent)
+}
+
+pub fn schedule_root() -> ui.Id { ui.key("studio").child("schedule") }
+
+// Offline studio availability, including one repeated hour in New York.
+fn schedule_problem(day: plasma.CalendarDay,seconds: u64) -> str {
+    if day == CLOSED_DAY { return "Unavailable · studio closed" }
+    if day == SCHEDULE_START && seconds >= 3600 && seconds < 7200 { return "Ambiguous · EDT or EST" }
+    if seconds >= 7200 && seconds < 10800 { return "Unavailable · maintenance" }
+    ""
+}
+
+fn PaneSchedule.refresh(mut s: PaneSchedule) {
+    let start = s.start.start.date() ?? return
+    let target = s.exception.start.date() ?? return
+    s.date_label = s.locale.long_date(start) ?? ""
+    s.exception_label = s.locale.long_date(target) ?? ""
+    s.preview = ["","",""]
+    s.conflict = [false;3]
+    s.notice = "Enter a complete time"
+    let seconds = s.clock.value() ?? return
+    let problem = schedule_problem(start,seconds)
+    s.notice = if problem.len > 0 { problem.clone() } else { "Available" }
+    let time = s.clock.text()
+    let day = start
+    for i in 0..3u64 {
+        let .Some(next) = s.weekly.after(day) else { break }
+        day = next
+        let date = s.locale.long_date(day) ?? ""
+        let issue = schedule_problem(day,seconds)
+        s.conflict[i] = issue.len > 0
+        s.preview[i] = if issue.len > 0 { "${date} at ${time} · ${issue}" } else { "${date} at ${time}" }
+    }
+    if s.preview[0].len == 0 { s.preview[0] = "No upcoming dates" }
+}
+
+pub fn PaneSchedule.update(mut s: PaneSchedule,move e: ScheduleEvent,mut cmds: ui.Cmds<PaneStudioEvent>) {
+    if !s.visible && !(e is .Show) { return }
+    match move e {
+        .Show => {
+            s.visible = true
+            cmds.focus(schedule_root().child("bar").child("locale"))
+        }
+        .Back => {
+            s.visible = false
+            return
+        }
+        .Locale => s.locale = if s.locale is .EnUS { .EnGB } else { .EnUS }
+        .Day(next) => s.start.start.edit(.Step(.Day,next))
+        .ExceptionDay(next) => s.exception.start.edit(.Step(.Day,next))
+        .Time(edit) => { let _ = s.clock.handle(move edit,schedule_root().child("when").child("clock"),mut cmds) }
+        .Repeat(edit) => s.weekly.edit(edit)
+    }
+    s.refresh()
+}
+
+fn pane_schedule(s: PaneSchedule,mut v: ui.View<PaneStudioEvent>,p: plasma.Palette) {
+    let root = v.open_col("schedule",ui.Box { w: .Fill,h: .Fill,pad: ui.Insets.all(16.0),gap: 12.0,
+        style: v.style(ui.Style { bg: .Some(plasma.ink(p.background)) }) })
+    v.key(.Escape,ui.Mods {},.Schedule(.Back))
+    let bar = v.open_row("bar",ui.Box { w: .Fill,align: .Center,gap: 8.0 })
+    plasma.status_dot(mut v,"title","STUDIO SCHEDULE",p.accent,p)
+    plasma.typography(mut v,"date",s.date_label,.Body,p)
+    pane_chip(mut v,"back","Back",p,.Schedule(.Back))
+    pane_chip(mut v,"prev","Previous day",p,.Schedule(.Day(false)))
+    pane_chip(mut v,"next","Next day",p,.Schedule(.Day(true)))
+    pane_chip(mut v,"locale",if s.locale is .EnUS { "US dates" } else { "UK dates" },p,.Schedule(.Locale))
+    v.describe(0u8,s.date_label)
+    v.end(move bar)
+
+    let timing = v.open_row("when",ui.Box { w: .Fill,h: .Fixed(90.0),align: .Center,gap: 16.0,
+        pad: ui.Insets.xy(12.0,0.0),style: v.style(ui.Style { bg: .Some(plasma.ink(p.surface)),radius: p.tokens.corners.control }) })
+    s.clock.render(mut v,"clock",p,{ move edit => .Schedule(.Time(move edit)) })
+    plasma.typography(mut v,"zone","America/New_York",.Body,p,.Hug)
+    plasma.status_dot(mut v,"status",s.notice,if s.notice == "Available" { p.success } else { p.warning },p)
+    v.end(move timing)
+
+    plasma.typography(mut v,"repeat","REPEAT WEEKLY",.Caption,p)
+    s.weekly.render(mut v,"week",p,{ edit => .Schedule(.Repeat(edit)) })
+    let row = v.open_row("exceptions",ui.Box { w: .Fill,align: .Center,gap: 8.0 })
+    plasma.typography(mut v,"label","EXCEPTIONS",.Caption,p,.Hug)
+    pane_chip(mut v,"prev","Earlier",p,.Schedule(.ExceptionDay(false)))
+    plasma.typography(mut v,"target",s.exception_label,.Body,p,.Fixed(160.0))
+    pane_chip(mut v,"next","Later",p,.Schedule(.ExceptionDay(true)))
+    s.weekly.exception(mut v,"except",s.exception.start.grid.cursor,s.exception_label,p,{ edit => .Schedule(.Repeat(edit)) })
+    v.end(move row)
+
+    plasma.typography(mut v,"upcoming","NEXT OCCURRENCES",.Caption,p)
+    let keys = ["first","second","third"]
+    for i in 0..3u64 {
+        if s.preview[i].len > 0 {
+            plasma.status_dot(mut v,keys[i],s.preview[i],if s.conflict[i] { p.warning } else { p.text },p)
+        }
+    }
+    v.end(move root)
+}

@@ -1,0 +1,81 @@
+namespace plasma
+
+/// Empty means all selected records contain an empty string. No selection
+/// or an unavailable property produces None instead of an editable field.
+@derive(Copy, Eq)
+pub enum PropertyState { Empty, Mixed, Uniform }
+
+pub struct PropertyField {
+    priv edits: Vec<CellEdit>
+    priv draft: str
+    priv state: PropertyState
+    priv dirty: bool = false
+}
+
+pub fn PropertyField.state(f: PropertyField) -> PropertyState { f.state }
+pub fn PropertyField.count(f: PropertyField) -> u64 { f.edits.len() }
+pub fn PropertyField.dirty(f: PropertyField) -> bool { f.dirty }
+pub fn PropertyField.value(f: PropertyField) -> view str from { f } { f.draft }
+
+/// Snapshot only the selected property by stable record and column IDs.
+/// Reordering is safe while editing. Changing the selection requires reopening.
+pub fn DataGrid.property(g: DataGrid,column: u64) -> Option<PropertyField> {
+    if g.chosen == 0 { return .None }
+    let edits = Vec.with_capacity<CellEdit>(g.chosen)
+    let state = PropertyState.Empty
+    let common = ""
+    for i in 0..g.count() {
+        if !g.selected(g.rows[i].id) { continue }
+        let cell = g.edit(i,column)?
+        if edits.len() == 0 {
+            common = cell.before.clone()
+            if common.len > 0 { state = .Uniform }
+        } else if common != cell.before { state = .Mixed }
+        edits.push(move cell)
+    }
+    if state is .Mixed { common = "" }
+    .Some(PropertyField { edits: move edits,draft: move common,state })
+}
+
+pub fn PropertyField.edit(mut f: PropertyField,move value: str) {
+    f.dirty = f.state is .Mixed || value != f.edits[0].before
+    f.draft = move value
+}
+
+/// Validate the current selection and all prior cell values before writing.
+/// An untouched mixed field never clears the selected values.
+pub fn DataGrid.apply_property(mut g: DataGrid,f: PropertyField,validate: |u64,u64,str| -> bool) -> str {
+    if !f.dirty { return "No change" }
+    if g.chosen != f.count() { return "Selection changed" }
+    let changes = Vec.with_capacity<CellEdit>(f.count())
+    for e in f.edits {
+        if !g.selected(e.row) { return "Selection changed" }
+        changes.push(CellEdit { row: e.row,column: e.column,before: e.before.clone(),draft: f.draft.clone() })
+    }
+    g.commit(changes.view_of(),validate)
+}
+
+pub enum PropertyEvent { Edit(str), Apply, Cancel }
+
+pub fn PropertyField.render<Msg>(f: PropertyField,mut v: ui.View<Msg>,key: str,title: str,p: Palette,
+    send: |move PropertyEvent| -> Msg) {
+    let root = v.open_col(key,ui.Box { w: .Fill,gap: 6.0,pad: ui.Insets.all(12.0),style: v.style(ui.Style {
+        bg: .Some(ink(p.control)),border: .Some(ink(p.outline)),border_w: p.tokens.interaction.stroke,radius: p.tokens.corners.control }) })
+    let top = v.open_row("top",ui.Box { w: .Fill,gap: 10.0,align: .Center })
+    typography(mut v,"name",title,.Body,p)
+    let status = match f.state { .Mixed => "Mixed values", .Empty => "Empty", .Uniform => "Same value" }
+    status_dot(mut v,"state",status,if f.state is .Mixed { p.warning } else { p.muted },p)
+    v.spacer("push",.Fill,.Fixed(1.0))
+    typography(mut v,"count","${f.count()} selected",.Caption,p)
+    v.end(move top)
+    let row = v.open_row("line",ui.Box { w: .Fill,gap: 8.0,align: .Center })
+    let style = field_style(mut v,p)
+    v.field("value",title,f.draft,ui.FieldSpec { w: .Fill,h: .Fixed(p.metrics().control),style },{ move text => send(.Edit(move text)) })
+    node_label(mut v,title,", ${status}")
+    if f.dirty { v.on_key(.Enter,ui.Mods {},send(.Apply)) }
+    v.on_key(.Escape,ui.Mods {},send(.Cancel))
+    Chip { label: "Apply to all",selected: f.dirty,disabled: !f.dirty }.render(mut v,"apply",p,send(.Apply))
+    Chip { label: "Cancel" }.render(mut v,"cancel",p,send(.Cancel))
+    v.end(move row)
+    v.end(move root)
+}

@@ -1,0 +1,104 @@
+namespace plasma
+
+@derive(Copy, Eq)
+pub enum WorkStatus { Waiting, Running, Failed, Complete }
+
+/// The application starts the actual work. A late completion from an older
+/// attempt must not update a retry or repeat a live announcement.
+@derive(Copy)
+pub struct WorkItem {
+    id: u64
+    status: WorkStatus = .Waiting
+    attempt: u64 = 0
+}
+
+pub fn WorkItem.start(mut w: WorkItem) -> Option<u64> {
+    if w.status is .Running || w.status is .Complete || w.attempt == std.u64.MAX { return .None }
+    w.attempt += 1
+    w.status = .Running
+    .Some(w.attempt)
+}
+
+pub fn WorkItem.finish(mut w: WorkItem,ticket: u64,ok: bool) -> bool {
+    if !(w.status is .Running) || ticket != w.attempt { return false }
+    w.status = if ok { .Complete } else { .Failed }
+    true
+}
+
+pub fn work_count(items: [WorkItem],state: WorkStatus) -> u64 {
+    let n = 0u64
+    for item in items { if item.status == state { n += 1 } }
+    n
+}
+
+@derive(Copy, Eq)
+pub enum UpdateStage { Idle,Checking,Available,Downloading,Canceled,Failed,Restart }
+@derive(Copy)
+pub struct UpdateFlow {
+    stage: UpdateStage = .Idle
+    revision: u64 = 0
+    percent: u64 = 0
+}
+
+pub fn UpdateFlow.check(mut s: UpdateFlow) -> bool {
+    if !(s.stage is .Idle) { return false }
+    s.stage = .Checking
+    s.revision += 1
+    true
+}
+
+pub fn UpdateFlow.offer(mut s: UpdateFlow,ticket: u64,available: bool) {
+    if s.stage is .Checking && ticket == s.revision { s.stage = if available { .Available } else { .Idle } }
+}
+
+pub fn UpdateFlow.download(mut s: UpdateFlow) -> bool {
+    if !(s.stage is .Available || s.stage is .Canceled || s.stage is .Failed) { return false }
+    s.revision += 1
+    s.percent = 0
+    s.stage = .Downloading
+    true
+}
+
+pub fn UpdateFlow.report(mut s: UpdateFlow,ticket: u64,percent: u64) {
+    if s.stage is .Downloading && ticket == s.revision && percent >= s.percent && percent <= 100 {
+        s.percent = percent
+        if percent == 100 { s.stage = .Restart }
+    }
+}
+
+pub fn UpdateFlow.stop(mut s: UpdateFlow,canceled: bool) {
+    if s.stage is .Downloading { s.stage = if canceled { .Canceled } else { .Failed } }
+}
+
+@derive(Copy, Eq)
+pub enum LaunchStage { Ready,Counting,Cleaning,Canceled,Live }
+
+@derive(Copy)
+pub struct LaunchGate {
+    stage: LaunchStage = .Ready
+    remaining: u64 = 0
+}
+
+pub fn LaunchGate.start(mut g: LaunchGate,checks: [bool],seconds: u64) -> bool {
+    if !(g.stage is .Ready || g.stage is .Canceled) || seconds == 0 { return false }
+    for ready in checks { if !ready { return false } }
+    g.stage = .Counting
+    g.remaining = seconds
+    true
+}
+
+pub fn LaunchGate.cancel(mut g: LaunchGate) {
+    if g.stage is .Counting { g.stage = .Cleaning; g.remaining = 0 }
+}
+
+pub fn LaunchGate.cleaned(mut g: LaunchGate) {
+    if g.stage is .Cleaning { g.stage = .Canceled }
+}
+
+pub fn LaunchGate.tick(mut g: LaunchGate,elapsed: u64,ready: bool) {
+    if g.stage is .Counting {
+        if !ready { g.cancel(); return }
+        g.remaining -= std.num.min<u64>(elapsed,g.remaining)
+        if g.remaining == 0 { g.stage = .Live }
+    }
+}

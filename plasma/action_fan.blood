@@ -1,0 +1,85 @@
+namespace plasma
+
+/// A short, upward-opening group at the bottom right of a full-window stack.
+/// Mount last. Application actions are identified by their logical index.
+@derive(Copy)
+pub enum FanEvent { Toggle, Close, Focus(u64), Pick(u64) }
+
+@derive(Copy)
+pub struct ActionFan {
+    open: bool = false
+}
+
+pub fn fan_button(root: ui.Id) -> ui.Id { root.child("anchor").child("toggle") }
+pub fn fan_item(root: ui.Id,index: u64) -> ui.Id { root.index(index).child("action") }
+
+pub fn ActionFan.handle<Msg>(mut f: ActionFan, event: FanEvent, root: ui.Id, count: u64, mut cmds: ui.Cmds<Msg>) -> Option<u64> {
+    if count == 0 { f.open = false; return .None }
+    if !f.open {
+        if event is .Toggle { f.open = true; cmds.focus(fan_item(root,0)) }
+        return .None
+    }
+    if event is .Focus(i) {
+        if i < count { cmds.focus(fan_item(root,i)) }
+        return .None
+    }
+    f.open = false
+    cmds.focus(fan_button(root))
+    if event is .Pick(i) && i < count { return .Some(i) }
+    .None
+}
+
+priv fn fan_keys<Msg>(mut v: ui.View<Msg>, i: u64,n: u64,send: fn(FanEvent) -> Msg) {
+    let prev = (i+n-1)%n
+    let next = (i+1)%n
+    v.on_key(.Up,ui.Mods {},send(.Focus(next)))
+    v.on_key(.Left,ui.Mods {},send(.Focus(next)))
+    v.on_key(.Down,ui.Mods {},send(.Focus(prev)))
+    v.on_key(.Right,ui.Mods {},send(.Focus(prev)))
+    v.on_key(.Home,ui.Mods {},send(.Focus(0)))
+    v.on_key(.End,ui.Mods {},send(.Focus(n-1)))
+    v.on_key(.Tab,ui.Mods {},send(.Focus(next)))
+    v.on_key(.Tab,ui.Mods { shift: true },send(.Focus(prev)))
+}
+
+/// Allow 192 points of width and 72 + 42 per action in height.
+pub fn ActionFan.render<Msg>(f: ActionFan,mut v: ui.View<Msg>,key: str,name: str,labels: [str],p: Palette,send: fn(FanEvent) -> Msg) {
+    if labels.len == 0 || std.text.trim_start_view(name).len() == 0 { return }
+    for text in labels { if std.text.trim_start_view(text).len() == 0 { return } }
+    let root = v.open_stack(key,ui.Box { w: .Fill,h: .Fill })
+    let x = v.width()-16.0
+    let y = v.height()-16.0
+    if f.open {
+        v.rect("shade",ui.Box { w: .Fill,h: .Fill,style: v.style(ui.Style { bg: .Some(ui.Color.srgb(0,0,0,p.tokens.elevation.scrim)) }) })
+        v.on_input(|move e| match e.kind {
+            .Down { button: .Left,.. } => .Send(send(.Close))
+            _ => .Pass
+        })
+        for i in 0..labels.len {
+            let bottom = y-48.0-i.to_f32()*42.0
+            let right = x-std.num.min<f32>(24.0,i.to_f32()*12.0)
+            let item = open_tile(mut v,i,ui.Rect.new(right-144.0,bottom-32.0,144.0,32.0))
+            let face = v.style(ui.Style { bg: .Some(ink(p.control)),color: .Some(ink(p.text)),hover_bg: .Some(ink(p.hover)),
+                border: .Some(ink(p.outline)),border_w: p.tokens.interaction.stroke,pressed_border: .Some(ink(p.focus)),
+                radius: 16.0,font: ui.Font.aligned(p.tokens.type_scale.body,ui.FACE_MEDIUM,.Center),
+                pad: ui.Insets.xy(4.0,p.tokens.type_scale.button_inset(32.0)) })
+            v.button_box("action",labels[i],.Fill,.Fill,face,send(.Pick(i)))
+            fan_keys(mut v,i,labels.len,send)
+            v.end(move item)
+        }
+    }
+    let anchor = v.open_stack("anchor",ui.Box { w: .Fixed(x),h: .Fixed(y),pad: ui.Insets { left: x-40.0,top: y-40.0 } })
+    let style = v.style(ui.Style { bg: .Some(ink(p.accent)),color: .Some(ui.Color.clear()),
+        border_w: 2.0,border: .Some(ink(p.accent)),pressed_border: .Some(ink(p.focus)),radius: 20.0,
+        hover_bg: .Some(p.filled_hover(p.accent,p.active_thumb)),font: ui.Font.sized(0.0,ui.FACE_REGULAR),pad: ui.Insets.zero() })
+    v.button_box("toggle",name,.Fill,.Fill,style,send(.Toggle))
+    v.describe(if f.open { ui.EXPANDED } else { 0u8 },"")
+    if f.open { fan_keys(mut v,0,labels.len,send) }
+    let icon = v.open_row("symbol",ui.Box { w: .Fill,h: .Fill,align: .Center,justify: .Center })
+    v.decorative()
+    let style_icon = type_style(mut v,22.0,ui.FACE_MEDIUM,p.active_thumb)
+    v.text("mark",if f.open { "×" } else { "+" },style_icon)
+    v.end(move icon)
+    v.end(move anchor)
+    v.end(move root)
+}

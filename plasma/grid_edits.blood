@@ -1,0 +1,100 @@
+namespace plasma
+
+/// Snapshot a proposed change by identity, never by visible row number.
+/// Applications can use a number field, switch or custom editor for draft.
+pub struct CellEdit {
+    row: u64
+    column: u64
+    before: str
+    draft: str
+}
+
+/// Use visible (zero-based) column indices, skipping hidden columns.
+priv fn DataGrid.visible_column(g: DataGrid, at: u64) -> Option<u64> {
+    let n = 0u64
+    for i in 0..g.columns.len() {
+        if g.columns[i].hidden { continue }
+        if n == at { return .Some(i) }
+        n += 1
+    }
+    .None
+}
+
+pub fn DataGrid.edit(g: DataGrid,row: u64,column: u64) -> Option<CellEdit> {
+    if g.disabled || g.loading || g.error != "" || row >= g.count() { return .None }
+    let c = g.visible_column(column)?
+    let record = g.rows[row]
+    .Some(CellEdit { row: record.id,column: g.columns[c].id,before: record.cells[c].clone(),draft: record.cells[c].clone() })
+}
+
+pub fn CellEdit.number(e: CellEdit,spec: NumberSpec) -> NumberDraft { spec.parse(e.draft) }
+
+/// Commit once the application accepts the full batch. Reject duplicate
+/// targets, deleted rows, hidden columns and concurrent changes before any
+/// write. Dropping the preview cancels it. An empty error means success.
+pub fn DataGrid.commit(mut g: DataGrid, edits: [CellEdit], validate: |u64,u64,str| -> bool) -> str {
+    if g.disabled || g.loading || g.error != "" || edits.len == 0 { return "Grid unavailable" }
+    let rows = Map.new<u64,u64>()
+    for i in 0..g.count() { rows.insert(g.rows[i].id,i) }
+    let targets = Set.new<u64>()
+    let columns: Vec<u64> = []
+    for e in edits {
+        let r = rows.get(e.row) ?? return "Row removed"
+        let c = for i in 0..g.columns.len() {
+            if g.columns[i].id == e.column && !g.columns[i].hidden { break i }
+        } else { return "Column unavailable" }
+        if !targets.insert(r*g.columns.len()+c) { return "Duplicate cell" }
+        if g.rows[r].cells[c] != e.before { return "Cell changed" }
+        if !validate(e.row,e.column,e.draft) { return "Invalid value" }
+        columns.push(c)
+    }
+    for i in 0..edits.len {
+        let r = rows.get(edits[i].row) ?? return "Row removed"
+        g.rows[r].cells[columns[i]] = edits[i].draft.clone()
+    }
+    g.say()
+    ""
+}
+
+/// Plain TSV with an optional final line break. Deliberately refuse quoted
+/// fields instead of silently splitting embedded tabs or line breaks.
+pub fn DataGrid.preview(g: DataGrid,row: u64,column: u64,text: str) -> Option<Vec<CellEdit>> {
+    if text.len == 0 || std.text.contains(text,"\"") { return .None }
+    let normalized = std.text.replace(text,"\r\n","\n")
+    if std.text.contains(normalized,"\r") { return .None }
+    let end = normalized.len
+    if normalized.byte(end-1) == 10 { end -= 1 }
+    let result: Vec<CellEdit> = []
+    let width = 0u64
+    let r = row
+    for line in std.text.split(normalized[0..end].clone(),"\n") {
+        let c = 0u64
+        for field in std.text.split(line,"\t") {
+            let e = g.edit(r,column.saturating_add(c))?
+            e.draft = field.clone()
+            result.push(move e)
+            c += 1
+        }
+        if r == row { width = c }
+        if c != width { return .None }
+        r += 1
+    }
+    .Some(move result)
+}
+
+pub fn DataGrid.rectangle(g: DataGrid,row: u64,column: u64,height: u64,width: u64) -> Option<str> {
+    if height == 0 || width == 0 || row >= g.count() || height > g.count()-row || width > g.columns.len() { return .None }
+    let out = ""
+    for i in 0..height {
+        if i > 0 { out.push("\n") }
+        for j in 0..width {
+            let c = g.visible_column(column.saturating_add(j))?
+            let value = g.rows[row+i].cells[c]
+            if std.text.contains(value,"\t") || std.text.contains(value,"\n") ||
+                std.text.contains(value,"\r") || std.text.contains(value,"\"") { return .None }
+            if j > 0 { out.push("\t") }
+            out.push(value)
+        }
+    }
+    .Some(move out)
+}

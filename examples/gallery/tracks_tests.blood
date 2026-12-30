@@ -1,0 +1,63 @@
+namespace gallery.tests
+
+test "panes tracks DATA-03 edit a child and collapse to parent" {
+    let .Some(g) = gallery.track_grid() else { assert false; return }
+    assert g.count() == 1 && !g.select(11)
+    g.toggle(10)
+    assert g.count() == 4 && g.select(11)
+    let .Some(e) = g.edit(11,2) else { assert false; return }
+    e.draft = "54"
+    assert g.apply([move e]) && g.collapse(11) && g.count() == 1 && g.active() == 10
+    g.toggle(10)
+    assert g.edit(11,2) is .Some(newer) && newer.before == "54"
+    assert plasma.TreeGrid.new([plasma.DataGridColumn { id: 1,title: "A" }],
+        [plasma.GridBranch.new(plasma.DataGridRow { id: 1,cells: ["X"] },2)]) is .None
+}
+
+test "panes tracks DATA-05 restore a changed schema with independent filters" {
+    let .Some(g) = gallery.track_grid() else { assert false; return }
+    assert g.reorder(1,2) && g.resize(2,148.0) && !g.resize(2,1.0)
+    g.sort_by(3,true)
+    let prefs = g.snapshot()
+    assert prefs.order[1] == 3 && prefs.widths[2] == 148.0
+    assert g.filter([plasma.GridFilter { column: 1,query: "mic" },plasma.GridFilter { column: 3,query: "main" }])
+    assert g.count() == 2 && g.row(1) == 11
+    let .Some(smaller) = plasma.TreeGrid.new([plasma.DataGridColumn { id: 1,title: "Name" },
+        plasma.DataGridColumn { id: 2,title: "Gain" }],[]) else { assert false; return }
+    smaller.restore(prefs)
+    let actual = smaller.snapshot()
+    assert actual.sort is .None && actual.order.len() == 2 && actual.widths[1] == 148.0
+}
+
+test "panes tracks DATA-06 details follow a stable row across sorting" {
+    let .Some(g) = gallery.track_grid() else { assert false; return }
+    g.toggle(10)
+    g.toggle(11)
+    g.sort_by(1,false)
+    assert g.row(1) == 13 && g.details() == 11 && g.active() == 11
+    g.toggle(11)
+    assert g.details() == 0 && g.active() == 11
+}
+
+test "panes tracks DATA-07 review invalid batch and rollback both gains" {
+    let s = gallery.PaneTracks {}
+    let cmds = ui.Cmds.new<gallery.PaneStudioEvent>()
+    s.update(.Show,mut cmds)
+    s.update(.Grid(.Toggle(10)),mut cmds)
+    for i in 11..13u64 {
+        s.update(.Grid(.Select(i)),mut cmds)
+        s.update(.Gain(if i == 11 { "12" } else { "105" }),mut cmds)
+        s.update(.Stage,mut cmds)
+    }
+    s.update(.Apply,mut cmds)
+    assert !s.pending && s.edits.len() == 2 && !s.valid
+    s.update(.Gain("16"),mut cmds)
+    s.update(.Stage,mut cmds)
+    s.update(.Apply,mut cmds)
+    assert s.pending && !s.grids[0].apply(s.edits.view_of())
+    assert s.grids[0].edit(11,2) is .Some(a) && a.before == "12"
+    s.update(.Finish(false),mut cmds)
+    assert !s.pending && s.edits.len() == 0
+    assert s.grids[0].edit(11,2) is .Some(b) && b.before == "42"
+    assert s.grids[0].edit(12,2) is .Some(c) && c.before == "50"
+}

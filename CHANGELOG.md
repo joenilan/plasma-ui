@@ -8,6 +8,26 @@ See the [0.2.0 Blood candidate](docs/plasma-0.2.0-candidate.md) for the exact re
 
 ### Added
 
+- [Studio tools](docs/desktop-example.md#studio-tools) add hierarchical data editing, recurrence, shared plot cursors, rule and timeline examples to the Documents window.
+- [Playback and session tools](docs/desktop-example.md#playback-and-session-tools) cover trim handles, source changes, a stereo mixer, prompt cues, retry announcements and scoped theme previews.
+- [Artwork and routing](docs/desktop-example.md#artwork-and-routing) add camera transforms, layer controls, editing a positioned label, port validation and an [optional PNG clipboard on X11](docs/platform.md#png-clipboard-on-x11).
+- [Desktop alerts](docs/desktop-example.md#desktop-alerts) demonstrate contextual shortcuts, quiet and private modes and a Linux notification action that checks the document is still open.
+- [Embedded preview](docs/desktop-example.md#external-preview) supports an application-owned XEmbed guest in the staged Linux host.
+- [Console](docs/desktop-example.md#console) adds styled terminal cells, log filtering and live captions. Generic callers of `CodeBlock.render` and `Diff.render` now require `Msg: std.Storable` to route scroll events directly.
+- [Project review](docs/desktop-example.md#project-review) adds hunk choices and comments, path selection and guarded replacement previews. Changing the diff layout now retains the visible row.
+- The [script editor](docs/desktop-example.md#script-editor) demonstrates bounded read-only pages, shaped lines, batch edits, diagnostics and named history. Exhaustive matches on `EditorEvent` must handle `Point`.
+- The [compact X11 window](docs/desktop-example.md#compact-window) can also open from an XEmbed tray. [Connection recovery](docs/desktop-example.md#source-connections) rejects stale replies and repeated device presses.
+- The [notification inbox](docs/desktop-example.md#notification-inbox) shares swipe actions with a keyboard menu, batches reader output and keeps a separate pending reply for each local destination.
+- The [document board](docs/desktop-example.md#document-board) adds spatial focus, a guided tour, accessible page dots, a floating action menu and variable-height tile layout. Buttons can display application-supplied vector strokes.
+- [Quick open](docs/desktop-example.md#quick-open) searches session documents, views and commands. Ctrl+P opens it in the docked document example. Escape restores focus.
+- Document tabs, thread rows and command search now keep focus inside their borders. Nested project guides run continuously through the spacing between rows.
+- [Toolbar commands](docs/toolbar.md#shortcuts-and-overflow) keep their shortcuts through overflow. The Linux recorder shows physical Ctrl and Super names. The desktop example uses Ctrl+Shift+Enter for immediate send.
+- [Document tabs and detached panes](docs/desktop-example.md#detached-documents) add pinning, keyboard moves, close confirmation and return to the original slot. The desktop example now opens a thread list at narrow widths.
+- [Workspace setup](docs/desktop-example.md#workspace-setup) demonstrates conditional validation, concealed accounts and a local one-time permission review.
+- The working tree adds [font family previews, a color wheel with named samples and a hierarchical picker](docs/components/appearance.md).
+- [Desktop input controls](docs/components/desktop-input.md) add deferred paste, independent transfer tickets, media browsing, hold confirmation, draggable numbers and multi-row property edits. The desktop example uses generated artwork and simulated transfers.
+- The working tree adds [rich selection, streaming Markdown and inline media](docs/components/text-view.md), [search and saved reading positions](docs/desktop-example.md#interactive-history) and a [keyboard-accessible token field](docs/desktop-example.md#labels). Applications still supply validation, media handles and persistence. Replacing a changed Text View document clears its selection.
+
 - [Tooltip, Hover Card, Sheet, Drawer](docs/api.md#hover-surfaces-and-side-panels) and [toast notifications](docs/api.md#notifications).
 - [Menus](docs/api.md#menu) open from a button, a split button or a right click, on a page or inside a dialog. Linux screen readers get native menu roles.
 - [Command palette](docs/api.md#command-palette) that finds an action by any word of its name.

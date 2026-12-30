@@ -1,0 +1,253 @@
+namespace plasma
+
+/// Rounded fills and hairlines are independent of layout. Reserve room in
+/// the parent for the shadow, especially next to a clipped viewport.
+@derive(Copy)
+pub struct Surface {
+    fill: u32
+    edge: u32
+    radius: f32 = 8.0
+    stroke: f32 = 1.0
+    shadow: Shadow = Shadow {}
+    corners: Option<ui.CornerRadii> = .None
+}
+
+pub fn Surface.style(s: Surface) -> ui.Style {
+    s.shadow.apply(ui.Style { bg: .Some(ink(s.fill)),border: .Some(ink(s.edge)),
+        border_w: s.stroke,radius: s.radius,radii: s.corners })
+}
+
+/// Surfaces are resolved once per frame, keeping custom colors and shadow
+/// strengths local to a pane. High contrast uses hard edges without shadows.
+pub struct DesktopSurfaces {
+    pane: Surface
+    group: Surface
+    selected: Surface
+    bubble: Surface
+    code: Surface
+    dock: Surface
+    popup: Surface
+}
+
+pub fn DesktopSurfaces.from_palette(p: Palette, mode: ThemeMode) -> DesktopSurfaces {
+    let high = mode is .HighContrast
+    let light = mode is .Light
+    let line = if high { p.outline } else { p.border }
+    let inked = if high { p.field_edge } else { p.outline }
+    let weight = p.tokens.interaction.stroke
+    let main = Surface { fill: p.surface,edge: line,stroke: weight,radius: 12.0 }
+    let group = Surface { fill: p.control,edge: line,radius: 8.0,stroke: if high { weight } else { 0.0 } }
+    let floating = if high { Shadow {} } else { Shadow { blur: 40.0,dy: 12.0,alpha: if light { 0.16 } else { 0.6 } } }
+    DesktopSurfaces {
+        pane: main,group,
+        selected: Surface { fill: p.hover,edge: if high { p.focus } else { inked },..group },
+        bubble: Surface { fill: p.surface,edge: inked,radius: 16.0,stroke: weight },
+        code: Surface { radius: 7.0,..main },
+        dock: Surface { fill: p.surface,edge: p.field_edge,radius: 16.0,shadow: floating,stroke: weight },
+        popup: Surface { fill: p.control,edge: inked,shadow: floating,..main }
+    }
+}
+
+/// A compact native button. A zero width hugs its caption.
+pub struct Chip {
+    label: str
+    width: f32 = 0.0
+    height: f32 = 24.0
+    radius: f32 = 6.0
+    selected: bool = false
+    disabled: bool = false
+    filled: bool = false
+    color: Option<u32> = .None
+}
+
+pub fn Chip.render<Msg>(c: Chip, mut v: ui.View<Msg>, key: str, p: Palette, move msg: Msg) {
+    let color = if c.disabled { p.disabled_ink() } else { c.color ?? (if c.selected { p.text } else { p.muted }) }
+    let fill = if c.selected { ink(p.hover) } else if c.filled { ink(p.control) } else { ui.Color.clear() }
+    let h = std.num.max<f32>(MIN_TARGET,c.height)
+    let style = v.style(ui.Style { bg: .Some(fill),color: .Some(ink(color)),radius: c.radius,
+        hover_bg: .Some(if c.disabled { fill } else { ink(p.hover) }),pressed_border: .Some(ink(p.focus)),
+        border_w: p.tokens.interaction.stroke,border: .Some(if c.selected { ink(p.outline) } else { ui.Color.clear() }),
+        focus_for: v.scope_id().child(key),font: ui.Font.aligned(p.tokens.type_scale.body,ui.FACE_MEDIUM,.Center),
+        pad: ui.Insets.xy(if c.width > 0.0 { 2.0 } else { 8.0 },p.tokens.type_scale.button_inset(h)) })
+    let w: ui.Sizing = if c.width > 0.0 { .Fixed(c.width) } else { .Hug }
+    v.button_box(key,c.label,w,.Fixed(h),style,move msg)
+    if c.disabled { v.describe(ui.DISABLED,"") }
+    else if c.selected { v.describe(ui.SELECTABLE | ui.SELECTED,"") }
+}
+
+/// A muted time or metadata label. A colored dot is always paired with text.
+pub fn status_dot<Msg>(mut v: ui.View<Msg>, key: str, text: str, color: u32, p: Palette) {
+    let row = v.open_row(key,ui.Box { w: .Hug,align: .Center,gap: 6.0 })
+    let style = v.style(ui.Style { bg: .Some(ink(color)),radius: 3.0 })
+    v.rect("dot",ui.Box { w: .Fixed(6.0),h: .Fixed(6.0),style })
+    v.decorative()
+    let label = type_style(mut v,p.tokens.type_scale.caption,ui.FACE_MEDIUM,color)
+    v.text("state",text,label)
+    v.end(move row)
+}
+
+/// Header with monogram, title and secondary line. The single target owns
+/// the full accessible name and the decorative face is not another stop.
+pub struct RailItem {
+    title: str
+    detail: str = ""
+    mark: str = ""
+    tint: Option<u32> = .None
+    trailing: str = ""
+    active: bool = false
+    group: bool = false
+    expanded: bool = false
+    nested: bool = false
+    /// Put the gap inside a nested row so its guide reaches the previous row.
+    gap_before: f32 = 0.0
+}
+
+pub fn RailItem.render<Msg>(r: RailItem, mut v: ui.View<Msg>, key: str, s: DesktopSurfaces, p: Palette, move action: Msg) {
+    let h = if p.density is .Compact { 44.0f32 } else { 52.0f32 }
+    let gap = std.num.max<f32>(0.0,r.gap_before)
+    let line = v.open_row(key,ui.Box { h: .Fixed(h+gap),gap: 8.0 })
+    if r.nested {
+        v.spacer("indent",.Fixed(4.0),.Fill)
+        let rail = v.style(ui.Style { bg: .Some(ink(p.outline)) })
+        v.rect("line",ui.Box { w: .Fixed(1.0),h: .Fill,style: rail })
+    }
+    let cell = v.open_stack("cell",ui.Box { w: .Fill,h: .Fill,pad: ui.Insets { top: gap } })
+    let base = if r.active { s.selected.style() } else if r.group { s.group.style() }
+        else { ui.Style { bg: .Some(ui.Color.clear()),radius: s.group.radius } }
+    // The selected fill persists. Reserve the focus color for the actual
+    // keyboard target even when high contrast requires a permanent edge.
+    let edge: Option<ui.Color> = if base.border_w == 0.0 { .Some(ui.Color.clear()) }
+        else if r.active && s.selected.edge == p.focus { .Some(ink(p.outline)) } else { base.border }
+    let hit = v.style(ui.Style { color: .Some(ui.Color.clear()),font: ui.Font.sized(0.0,ui.FACE_REGULAR),
+        hover_bg: .Some(ink(p.hover)),pad: ui.Insets.zero(),pressed_border: .Some(ink(p.focus)),
+        border_w: p.tokens.interaction.stroke,border: edge,..base })
+    v.button_box("target",r.title,.Fill,.Fill,hit,move action)
+    let flags = if r.group { if r.expanded { ui.EXPANDED } else { 0u8 } }
+        else if r.active { ui.SELECTED | ui.SELECTABLE } else { ui.SELECTABLE }
+    v.describe(flags,r.detail)
+    let face = v.open_row("face",ui.Box { w: .Fill,h: .Fill,pad: ui.Insets.xy(10.0,0.0),gap: 9.0,align: .Center })
+    v.decorative()
+    if r.mark != "" {
+        let tint = r.tint ?? p.accent
+        let tile = v.style(ui.Style { bg: .Some(p.notice_fill(tint)),border: .Some(ui.Color.over_srgb(ink(p.control),ink(tint),0.35)),
+            border_w: 1.0,radius: 5.0 })
+        let monogram = v.open_row("badge",ui.Box { w: .Fixed(22.0),h: .Fixed(22.0),style: tile,align: .Center,justify: .Center })
+        let initials = type_style(mut v,10.0,ui.FACE_SEMIBOLD,tint)
+        v.text("initials",r.mark,initials)
+        v.end(move monogram)
+    }
+    let inked = type_style(mut v,14.0,ui.FACE_MEDIUM,if r.active || r.group { p.text } else { p.muted })
+    let muted = type_style(mut v,12.0,ui.FACE_REGULAR,p.muted)
+    let lines = v.open_col("labels",ui.Box { gap: 3.0,w: .Fill,style: v.style(ui.Style { clip_children: true }) })
+    v.text_box("title",r.title,.Fill,.Fixed(18.0),inked)
+    if r.detail != "" {
+        if r.tint is .Some(color) && !r.group { status_dot(mut v,"activity",r.detail,color,p) }
+        else { v.text_box("detail",r.detail,.Fill,.Fixed(16.0),muted) }
+    }
+    v.end(move lines)
+    if r.trailing != "" || r.group {
+        let cap = v.open_row("right",ui.Box { w: .Hug,align: .Center,gap: 6.0,pad: ui.Insets.xy(6.0,4.0),
+            style: v.style(ui.Style { bg: .Some(ink(if r.group { p.hover } else { p.control })),radius: 6.0 }) })
+        if r.trailing != "" { v.text("count",r.trailing,muted) }
+        if r.group { Icon { glyph: if r.expanded { .Down } else { .Arrow },size: 12.0 }.decorative(mut v,"state",p) }
+        v.end(move cap)
+    }
+    v.end(move face)
+    v.end(move cell)
+    v.end(move line)
+}
+
+/// A compact sender and timestamp row. Optional badge and rule are passive.
+pub fn thread_byline<Msg>(mut v: ui.View<Msg>, key: str, sender: str, time: str, p: Palette,
+    badge_text: str = "", trailing: bool = false) {
+    let row = v.open_row(key,ui.Box { align: .Center,h: .Fixed(25.0),gap: 8.0 })
+    if trailing { v.spacer("left",.Fill,.Fixed(1.0)) }
+    let name = type_style(mut v,14.0,ui.FACE_SEMIBOLD,p.text)
+    let meta = type_style(mut v,12.0,ui.FACE_REGULAR,p.muted)
+    if badge_text != "" {
+        let tag = v.open_row("badge",ui.Box { w: .Hug,pad: ui.Insets.xy(6.0,3.0),
+            style: v.style(ui.Style { bg: .Some(ink(p.control)),radius: 5.0 }) })
+        v.text("text",badge_text,meta)
+        v.end(move tag)
+    }
+    v.text("name",sender,name)
+    v.text("time",time,meta)
+    if !trailing {
+        let style = v.style(ui.Style { bg: .Some(ink(p.border)) })
+        v.rect("rule",ui.Box { w: .Fill,h: .Fixed(1.0),style })
+    }
+    v.end(move row)
+}
+
+/// A file or snippet panel. The app confirms clipboard success.
+pub fn snippet<Msg>(mut v: ui.View<Msg>, key: str, title: str, source: str, copied: bool,
+    s: DesktopSurfaces, p: Palette, move copy: Msg) {
+    let frame = v.open_col(key,ui.Box { w: .Fill,style: v.style(s.code.style()),pad: ui.Insets.all(1.0) })
+    let bar = v.open_row("bar",ui.Box { h: .Fixed(30.0),gap: 6.0,align: .Center,pad: ui.Insets.xy(6.0,0.0) })
+    let font = type_style(mut v,12.0,ui.FACE_MEDIUM,p.muted)
+    v.text_box("file",title,.Fill,.Fixed(17.0),font)
+    Chip { label: if copied { "Copied" } else { "Copy" },height: 22.0,radius: 4.0,filled: true }.render(mut v,"copy",p,move copy)
+    v.end(move bar)
+    v.rect("divider",ui.Box { w: .Fill,h: .Fixed(1.0),style: v.style(ui.Style { bg: .Some(ink(s.code.edge)) }) })
+    let body = v.open_col("content",ui.Box { w: .Fill,pad: ui.Insets.xy(12.0,9.0) })
+    typography(mut v,"source",source,.Code,p)
+    v.end(move body)
+    v.end(move frame)
+}
+
+/// Selectable section marks in a document margin. Use stable, distinct
+/// labels and supply only the markers that fit the viewport.
+pub fn document_marks<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, labels: [str], active: u64,
+    p: Palette, jump: |u64| -> Msg) {
+    let marks = v.open_col(key,ui.Box { w: .Fixed(24.0),gap: 2.0,justify: .Center })
+    for i in 0..labels.len {
+        let row = v.open_stack_ix(i,ui.Box { w: .Fixed(24.0),h: .Fixed(24.0) })
+        let style = v.style(ui.Style { bg: .Some(ui.Color.clear()),hover_bg: .Some(ink(p.hover)),
+            focus_for: v.scope_id().child("jump"),color: .Some(ui.Color.clear()),radius: 5.0,
+            font: ui.Font.sized(0.0,ui.FACE_REGULAR),pad: ui.Insets.zero() })
+        v.button_box("jump",labels[i],.Fill,.Fill,style,jump(i))
+        v.describe(if active == i { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE },"")
+        let body = v.open_row("body",ui.Box { w: .Fill,h: .Fill,align: .Center,justify: .Center })
+        v.decorative()
+        v.rect("dash",ui.Box { w: .Fixed(if active == i { 16.0 } else { 11.0 }),h: .Fixed(3.0),
+            style: v.style(ui.Style { bg: .Some(ink(if active == i { p.text } else { p.field_edge })),radius: 2.0 }) })
+        v.end(move body)
+        v.end(move row)
+    }
+    v.end(move marks)
+}
+
+/// A compact two-line message for virtual rows. Its parent owns the row
+/// height and any actions. The decorative monogram repeats the author.
+pub struct MessageLine {
+    author: str
+    detail: str
+    body: str
+    mark: str = ""
+    tint: Option<u32> = .None
+}
+
+pub fn MessageLine.render<Msg>(m: MessageLine,mut v: ui.View<Msg>,key: str,p: Palette) {
+    let line = v.open_row(key,ui.Box { w: .Fill,align: .Center,gap: 10.0,style: v.style(ui.Style { clip_children: true }) })
+    if m.mark != "" {
+        let tint = m.tint ?? p.accent
+        let tile = v.style(ui.Style { bg: .Some(p.notice_fill(tint)),radius: 9.0,
+            border: .Some(ui.Color.over_srgb(ink(p.control),ink(tint),0.35)),border_w: p.tokens.interaction.stroke })
+        let avatar = v.open_row("face",ui.Box { w: .Fixed(30.0),h: .Fixed(30.0),style: tile,align: .Center,justify: .Center })
+        v.decorative()
+        let initials = type_style(mut v,p.tokens.type_scale.caption,ui.FACE_MEDIUM,tint)
+        v.text("mark",m.mark,initials)
+        v.end(move avatar)
+    }
+    let content = v.open_col("content",ui.Box { w: .Fill,gap: 2.0 })
+    let header = v.open_row("header",ui.Box { w: .Fill,gap: 8.0,align: .Center })
+    let name = type_style(mut v,p.tokens.type_scale.body,ui.FACE_SEMIBOLD,p.text)
+    let detail = type_style(mut v,p.tokens.type_scale.caption,ui.FACE_REGULAR,p.muted)
+    v.text("author",m.author,name)
+    v.text_box("detail",m.detail,.Fill,.Hug,detail)
+    v.end(move header)
+    let body = type_style(mut v,p.tokens.type_scale.body,ui.FACE_REGULAR,p.text)
+    v.text_box("body",m.body,.Fill,.Fixed(17.0),body)
+    v.end(move content)
+    v.end(move line)
+}

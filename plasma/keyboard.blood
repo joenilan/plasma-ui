@@ -188,3 +188,71 @@ pub fn nav_button<Msg>(mut v: ui.View<Msg>, key: str, spec: NavButton, group: Ke
     v.describe(if spec.disabled { state | ui.DISABLED } else { state },spec.hint)
     if !spec.disabled { group_keys(mut v,group,send) }
 }
+
+@derive(Copy)
+pub enum CaptureStatus { Idle, Listening, Invalid, Conflict(u64), Changed, Canceled }
+
+/// The caller excludes its own binding from occupied. Recording has no
+/// OS side effects. A conflict leaves the previous shortcut active.
+@derive(Copy)
+pub struct ShortcutRecorder {
+    binding: Option<Shortcut> = .None
+    status: CaptureStatus = .Idle
+}
+
+pub fn ShortcutRecorder.listening(s: ShortcutRecorder) -> bool {
+    s.status is .Listening | .Conflict(_) | .Invalid
+}
+
+pub fn ShortcutRecorder.capture(mut s: ShortcutRecorder, input: ui.Input, occupied: [Shortcut]) -> bool {
+    if !s.listening() { return false }
+    let .Key { key,mods } = input else { return false }
+    if key is .Escape | .Tab {
+        s.status = .Canceled
+        return !(key is .Tab)
+    }
+    if key is .Backspace | .Delete && mods == (ui.Mods {}) {
+        s.binding = .None
+        s.status = .Changed
+        return true
+    }
+    let next = Shortcut { key,mods }
+    if !bindable(next) { s.status = .Invalid; return true }
+    for i in 0..occupied.len {
+        let other = occupied[i]
+        if !other.disabled && other.key == key && other.mods == mods {
+            s.status = .Conflict(i)
+            return true
+        }
+    }
+    s.binding = .Some(next)
+    s.status = .Changed
+    true
+}
+
+/// Convert a captured Blood 0.0.26 Linux event to the physical key names
+/// expected by kbd. Leave the stored event unchanged for dispatch.
+pub fn Shortcut.keycap(s: Shortcut,platform: KeyPlatform) -> Shortcut {
+    if !(platform is .Linux) { return s }
+    let display = s
+    display.mods.ctrl = s.mods.cmd
+    display.mods.cmd = s.mods.ctrl
+    display
+}
+
+pub fn ShortcutRecorder.render<Msg>(s: ShortcutRecorder,mut v: ui.View<Msg>,key: str,label: str,
+    platform: KeyPlatform,p: Palette,move record: Msg) {
+    let row = v.open_row(key,ui.Box { w: .Fill,gap: 8.0,align: .Center })
+    let font = type_style(mut v,p.tokens.type_scale.body,ui.FACE_MEDIUM,p.text)
+    v.text_box("command",label,.Fill,.Hug,font)
+    if s.binding is .Some(b) { kbd(mut v,"binding",b.keycap(platform),platform,p) }
+    let prompt = match s.status {
+        .Listening => "Press keys · Esc cancels"
+        .Conflict(_) => "Already assigned"
+        .Invalid => "Include a modifier"
+        _ => "Record shortcut"
+    }
+    Chip { label: prompt.clone(),filled: true,selected: s.listening() }.render(mut v,"record",p,move record)
+    v.describe_live_polite()
+    v.end(move row)
+}

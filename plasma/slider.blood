@@ -271,6 +271,9 @@ pub fn NumberInput.value_change(n: NumberInput, value: f64) -> Option<ui.FieldCh
         min: s.minimum.to_f32(),max: s.maximum.to_f32(),step: s.step.to_f32()
     }).to_i64()
     if n.draft() is .Valid(current) && current == ticks { return .None }
-    .Some(ui.FieldChange { operation: .Paste,text: s.format(ticks),basis: .Some(n.field.rev),
-        selection: ui.doc.Selection { anchor: 0,caret: n.text().len } })
+    // Copy the field's selection type, which changed in Blood 0.0.26.
+    let selection = n.field.selection
+    selection.anchor = 0
+    selection.caret = n.text().len
+    .Some(ui.FieldChange { operation: .Paste,text: s.format(ticks),basis: .Some(n.field.rev),selection })
 }

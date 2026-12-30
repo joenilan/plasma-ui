@@ -1,0 +1,579 @@
+namespace gallery.tests
+
+priv fn desktop_step(a: gallery.DeskDemo,mut w: ui.Scene<gallery.DeskEvent>) {
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(a,mut sh,ui.OutlineText {},gallery.desk_draw)
+}
+
+priv fn desktop_input(mut a: gallery.DeskDemo,mut w: ui.Scene<gallery.DeskEvent>,e: ui.Input) {
+    w.input_with(mut a,e,gallery.desk_draw,gallery.desk_on)
+    desktop_step(a,mut w)
+}
+
+priv fn desk_item(i: u64) -> plasma.VirtualItem { plasma.VirtualItem { key: i+1 } }
+
+test "desktop children keep their own action ID while scrolling ten thousand rows" {
+    let a = gallery.DeskDemo.new()
+    a.selected = 1
+    let w = ui.Scene.new<gallery.DeskEvent>(1360.0,880.0)
+    let root = gallery.history_root()
+    let id = root.index(1001).child("line").child("pin")
+    let next = root.index(1002).child("line").child("pin")
+    desktop_step(a,mut w)
+    assert w.rect_of(id) is .Some(_) && w.rect_of(root.index(1025)) is .None
+    desktop_input(mut a,mut w,.Focus(id))
+    desktop_input(mut a,mut w,.Key { key: .Tab })
+    assert w.focused() == root.index(1002).child("line").child("erase")
+    desktop_input(mut a,mut w,.Key { key: .Tab })
+    assert w.focused() == next
+    desktop_input(mut a,mut w,.Key { key: .Space })
+    assert a.picked == .Some(1002)
+    let _ = a.remembered.settle(mut w,root)
+    assert a.remembered.saved == next
+    workbench_send(mut a,.History(240000.0))
+    w.invalidate()
+    desktop_step(a,mut w)
+    let _ = a.remembered.settle(mut w,root)
+    assert w.rect_of(next) is .None && w.rect_of(root.index(6001)) is .Some(_)
+    workbench_send(mut a,.History(-240000.0))
+    w.invalidate()
+    desktop_step(a,mut w)
+    let _ = a.remembered.settle(mut w,root)
+    desktop_step(a,mut w)
+    assert w.focused() == next
+}
+
+test "measured expansion, prepending and eviction preserve the first surviving anchor" {
+    let rows = plasma.VirtualRows.variable([0.0,0.0,0.0,0.0,0.0],40.0)
+    let list = plasma.VirtualList.new()
+    list.scroll(rows,60.0,83.5,desk_item)
+    assert !rows.measure(7,70.0) && !rows.measure(1,0.0) && rows.measure(0,70.0)
+    list.sync(rows,60.0,desk_item,|k| k-1)
+    assert list.offset == 113.5 && rows.top(5) == 230.0
+    let added = plasma.VirtualRows.variable([25.0,70.0,40.0,40.0,40.0,40.0],40.0)
+    list.sync(added,90.0,|i| plasma.VirtualItem { key: i },|k| k)
+    assert list.offset == 138.5
+    let short = plasma.VirtualRows.uniform(3,40.0)
+    list.sync(short,60.0,|i| plasma.VirtualItem { key: i+3 },|k| k-3)
+    assert list.offset == 3.5
+    assert plasma.recover_row(3,9,1,|i| plasma.VirtualItem { key: i,disabled: i == 1 },|k| k) == .Some(2)
+    assert plasma.recover_row(3,9,3,desk_item,|k| k) == .Some(2)
+    assert plasma.recover_row(0,9,1,desk_item,|k| k) is .None
+}
+
+test "conversation holds cannot clear one another" {
+    let s = plasma.MessageScroller.new()
+    s.hold = plasma.ReadingHold { hover: true,manual: true,selecting: true }
+    assert s.incoming(10,"New") && !s.incoming(10,"Again")
+    s.handle(.Latest)
+    assert !s.hold.following() && !s.hold.manual && s.hold.selecting
+    s.hold.hover = false
+    assert s.incoming(11,"New") && s.unread == 2 && !s.hold.following()
+    s.hold.selecting = false
+    assert s.hold.following()
+}
+
+test "route switch toggles one cell and preserves a disconnected route" {
+    let a = gallery.DeskDemo.new()
+    a.selected = 2
+    let w = ui.Scene.new<gallery.DeskEvent>(620.0,570.0)
+    let root = ui.key("desktop").child("main").child("pane").child("studio").child("matrix")
+    let id = plasma.route_id(root,1,0)
+    let other = plasma.route_id(root,0,0)
+    desktop_step(a,mut w)
+    desktop_input(mut a,mut w,.Focus(id))
+    desktop_input(mut a,mut w,.Key { key: .Space })
+    assert a.routing[4] && a.routing[0]
+    assert w.a11y.node(id) is .Some(n) && (n.flags & ui.CHECKED) != 0
+    desktop_input(mut a,mut w,.Focus(other))
+    a.disconnected = true
+    w.invalidate()
+    desktop_step(a,mut w)
+    assert w.focused() == other && w.a11y.node(id) is .Some(n) && (n.flags & ui.DISABLED) != 0
+    let _ = gallery.desk_on(mut a,.Track(1,0),ui.Cmds.new<gallery.DeskEvent>())
+    assert a.routing[4]
+}
+
+test "scope retains a bounded trace while paused or hidden and clamps samples" {
+    let s = plasma.Scope.new()
+    let samples = [0.5f32;300]
+    samples[44] = 5.0
+    assert s.push(samples,.Live) && s.len() == 256
+    assert s.sample(0) == .Some(1.0) && s.sample(255) == .Some(0.5) && s.sample(256) is .None
+    assert !s.push([-1.0],.Hidden) && !s.push([-1.0],.Paused)
+    assert s.sample(0) == .Some(1.0) && s.push([-1.0],.Live)
+    assert s.sample(0) == .Some(0.5) && s.sample(255) == .Some(-1.0)
+}
+
+test "rotary gain supports fine coarse and reset with an accessible numeric value" {
+    let a = gallery.DeskDemo.new()
+    a.selected = 3
+    let w = ui.Scene.new<gallery.DeskEvent>(1360.0,880.0)
+    let id = plasma.slider_id(ui.key("desktop").child("main").child("pane").child("studio").child("gain").child("knob"))
+    desktop_step(a,mut w)
+    assert w.a11y.node(id) is .Some(n) && n.value_len > 0
+    desktop_input(mut a,mut w,.Focus(id))
+    desktop_input(mut a,mut w,.Key { key: .Up })
+    assert a.gain == 66
+    desktop_input(mut a,mut w,.Key { key: .PageDown })
+    assert a.gain == 56
+    desktop_input(mut a,mut w,.Key { key: .Backspace })
+    assert a.gain == 65
+}
+
+test "eight-panel recursive docks restore weighted nested splits and equalize only the nearest" {
+    let d = plasma.DockLayout.new([plasma.DockPanel { id: 1,title: "A" },plasma.DockPanel { id: 2,title: "B" },
+        plasma.DockPanel { id: 3,title: "C" },plasma.DockPanel { id: 4,title: "D" },plasma.DockPanel { id: 5,title: "E" },
+        plasma.DockPanel { id: 6,title: "F" },plasma.DockPanel { id: 7,title: "G" },plasma.DockPanel { id: 8,title: "H" }])
+    assert d.place(8,1,.Tab(0)) && d.place(2,1,.Trailing)
+    assert d.resize(d.root_index(),33)
+    for i in 3u64..9u64 { assert d.place(i,1,.Below) }
+    let saved = d.save()
+    let restored = d.restore(saved)
+    assert restored.save() == saved && restored.group_of(8) != 0
+    assert d.resize(14,20)
+    let changed = d.restore(d.save())
+    assert changed.save() != saved && changed.equalize(8) && changed.save() == saved
+    assert !restored.equalize(0)
+}
+
+test "shortcut capture keeps the prior chord on conflict Escape and invalid input" {
+    let old = plasma.Shortcut.mnemonic(65)
+    let other = plasma.Shortcut.mnemonic(66)
+    let s = plasma.ShortcutRecorder { binding: .Some(old),status: .Listening }
+    assert s.capture(.Key { key: other.key,mods: other.mods },[other])
+    assert s.status is .Conflict(0) && s.binding is .Some(b) && b.key == old.key
+    assert s.capture(.Key { key: .Space },[]) && s.status is .Invalid
+    assert s.capture(.Key { key: .Escape },[]) && !s.listening()
+    assert s.binding is .Some(b) && b.key == old.key
+    s.status = .Listening
+    assert s.capture(.Key { key: .Up,mods: ui.Mods { ctrl: true } },[])
+    assert s.binding is .Some(b) && b.key == ui.KeyIn.Up && b.mods.ctrl
+    let primary = plasma.Shortcut { key: .Char { ch: 108 },mods: ui.Mods { cmd: true,shift: true } }
+    let display = primary.keycap(.Linux)
+    assert display.mods.ctrl && display.mods.shift && !display.mods.cmd
+    assert primary.mods.cmd && primary.keycap(.Mac).mods.cmd
+    assert s.binding is .Some(b) && b.keycap(.Linux).mods.cmd
+    s.status = .Listening
+    assert s.capture(.Key { key: .Backspace },[]) && s.binding is .None
+}
+
+test "rectangular preview skips hidden fields and commits by identity after a sort" {
+    let g = plasma.DataGrid.new([plasma.DataGridColumn { id: 1,title: "Name" },
+        plasma.DataGridColumn { id: 2,title: "Secret",hidden: true },plasma.DataGridColumn { id: 3,title: "Gain" }],4)
+    let a = plasma.DataGridRow { id: 10,cells: ["A","one","25"] }
+    let b = plasma.DataGridRow { id: 11,cells: ["B","two","60"] }
+    assert g.replace([a.clone(),b.clone()])
+    assert g.rectangle(0,0,2,2) is .Some(t) && t == "A\t25\nB\t60"
+    assert g.preview(0,0,"X\t10\nY") is .None && g.preview(1,0,"A\nB") is .None
+    let .Some(batch) = move g.preview(0,0,"X\t10\r\nY\t101\r\n") else { assert false; return }
+    assert batch.len() == 4 && batch[1].column == 3
+    assert !((batch[3].number(plasma.NumberSpec {})) is .Valid(_))
+    assert g.replace([b.clone(),a.clone()])
+    assert g.commit(batch.view_of(),|_r,c,t| c != 3 || (plasma.NumberSpec {}).parse(t) is .Valid(_)) == "Invalid value"
+    assert g.rectangle(0,0,2,2) is .Some(t) && t == "B\t60\nA\t25"
+    batch[3].draft = "99"
+    assert g.commit(batch.view_of(),|_r,c,t| c != 3 || (plasma.NumberSpec {}).parse(t) is .Valid(_)) == ""
+    assert g.rectangle(0,0,2,2) is .Some(t) && t == "Y\t99\nX\t10"
+    assert g.commit(batch.view_of(),|_r,_c,_t| true) == "Cell changed"
+    g.handle(.Hide(2,false))
+    assert g.rectangle(0,0,2,3) is .Some(t) && t == "Y\ttwo\t99\nX\tone\t10"
+}
+
+test "desktop profiles use a quiet hairline and remove soft shadows in high contrast" {
+    let p = plasma.Theme {}.palette()
+    let s = plasma.DesktopSurfaces.from_palette(p,.Dark)
+    assert s.dock.shadow.blur > 0.0 && s.dock.radius > s.group.radius
+    let hc = plasma.DesktopSurfaces.from_palette(plasma.Theme { mode: .HighContrast }.palette(),.HighContrast)
+    assert hc.dock.shadow.blur == 0.0 && hc.group.stroke > 0.0
+}
+
+test "queue insertion respects locked boundaries and dispatches a stable identity once" {
+    let q = plasma.Queue { items: [plasma.QueueItem { key: 1,title: "First" },plasma.QueueItem { key: 2,title: "Second" },
+        plasma.QueueItem { key: 3,title: "Blocked",disabled: true },plasma.QueueItem { key: 4,title: "Last" }] }
+    assert q.insert_at(1,1) && !q.insert_at(1,3) && !q.insert_at(4,0)
+    assert !q.revise(3,"No") && !q.revise(2," ") && q.revise(2,"Revised")
+    assert q.dispatch(3) is .None
+    assert q.dispatch(2) is .Some(item) && item.title == "Revised"
+    assert q.dispatch(2) is .None && q.items.len() == 3 && q.items[0].key == 1
+}
+
+priv fn workbench_send(mut a: gallery.DeskDemo,move event: gallery.DeskEvent) {
+    let _ = gallery.desk_on(mut a,move event,ui.Cmds.new<gallery.DeskEvent>())
+}
+
+test "desk queues, steers and stops per conversation without losing attachments" {
+    let a = gallery.DeskDemo.new()
+    workbench_send(mut a,.Edit)
+    workbench_send(mut a,.Compose(.Submit))
+    assert a.threads[0].busy && a.threads[0].messages.len() == 1
+    workbench_send(mut a,.Edit)
+    workbench_send(mut a,.Compose(.Submit))
+    assert a.threads[0].pending.items.len() == 1 && a.threads[0].messages.len() == 1
+    workbench_send(mut a,.Edit)
+    workbench_send(mut a,.Compose(.Steer))
+    assert a.threads[0].pending.items.len() == 1 && a.threads[0].messages.len() == 2
+    workbench_send(mut a,.Compose(.Attach))
+    workbench_send(mut a,.Browse(.Choose(1)))
+    workbench_send(mut a,.Pick(7))
+    assert a.threads[7].files.len() == 0 && !a.threads[7].busy
+    workbench_send(mut a,.Pick(0))
+    workbench_send(mut a,.Compose(.Stop))
+    assert a.threads[0].files.len() == 1 && !a.threads[0].busy && a.threads[0].pending.items.len() == 1
+    workbench_send(mut a,.Dispatch)
+    assert a.threads[0].pending.items.len() == 0 && a.threads[0].busy && a.threads[0].messages.len() == 3
+    workbench_send(mut a,.Complete)
+    assert !a.threads[0].busy && a.threads[0].files.len() == 1
+}
+
+test "level editor shows a range error, retains row identity through sorting and can cancel" {
+    let a = gallery.DeskDemo.new()
+    workbench_send(mut a,.Pick(4))
+    workbench_send(mut a,.Cell)
+    workbench_send(mut a,.Draft("101"))
+    workbench_send(mut a,.Save)
+    assert a.notice != "" && a.edit is .Some(e) && e.row == 12
+    workbench_send(mut a,.Reverse)
+    workbench_send(mut a,.Draft("52"))
+    workbench_send(mut a,.Save)
+    assert a.edit is .None && a.grid.edit(3,1) is .Some(e) && e.draft == "52" && e.row == 12
+    workbench_send(mut a,.Cell)
+    workbench_send(mut a,.Draft("46"))
+    workbench_send(mut a,.Discard)
+    assert a.grid.edit(0,1) is .Some(e) && e.draft == "26"
+}
+
+test "measuring and paging the ten thousand row archive preserve a partial row and stable pin" {
+    let a = gallery.DeskDemo.new()
+    workbench_send(mut a,.History(4805.0))
+    workbench_send(mut a,.Toggle(1080))
+    assert a.history.offset == 4841.0 && a.geometry.top(80) == 3876.0
+    workbench_send(mut a,.ShiftArchive(true))
+    assert a.origin == 981 && a.history.offset == 5801.0 && a.picked == .Some(1080)
+    assert a.geometry.top(100) == 4836.0
+    workbench_send(mut a,.ShiftArchive(false))
+    assert a.history.offset == 4841.0 && a.geometry.len() == 10000
+    for _ in 0..4u64 { workbench_send(mut a,.ShiftArchive(false)) }
+    assert a.picked is .None && a.history.offset == 965.0 && a.origin == 1081
+    assert a.geometry.top(10000) == 480000.0
+}
+
+test "desktop accent changes retain Plasma surfaces, status colors and focus across modes" {
+    let a = gallery.DeskDemo.new()
+    for mode in [plasma.ThemeMode.Dark,.Light,.HighContrast] {
+        a.theme.mode = mode
+        let base = a.theme.palette()
+        for i in 0..5u64 {
+            assert a.theme.accent.index() == i
+            let p = a.colors()
+            assert p.background == base.background && p.text == base.text && p.muted == base.muted
+            assert p.border == base.border && p.outline == base.outline && p.accent == a.theme.palette().accent
+            let s = plasma.DesktopSurfaces.from_palette(p,mode)
+            assert s.pane.fill == base.surface && s.bubble.fill == base.surface && s.dock.fill == base.surface
+            assert s.group.fill == base.control && s.selected.fill == base.hover && s.dock.edge == base.field_edge
+            assert p.success == base.success && p.focus == base.focus
+            workbench_send(mut a,.Accent)
+            assert a.theme.palette().accent != p.accent
+        }
+        assert a.theme.accent is .Lilac
+    }
+    let custom = plasma.Palette { surface: 0x262630,field_edge: 0x8273ab,control: 0x353540 }
+    let s = plasma.DesktopSurfaces.from_palette(custom,.Dark)
+    assert s.pane.fill == custom.surface && s.group.fill == custom.control && s.dock.edge == custom.field_edge
+}
+
+test "delayed artwork above the viewport keeps a fractional anchor and focused action through paging" {
+    let a = gallery.DeskDemo.new()
+    a.selected = 1
+    let w = ui.Scene.new<gallery.DeskEvent>(1360.0,880.0)
+    let id = gallery.history_root().index(1006).child("line").child("pin")
+    workbench_send(mut a,.Preview(1001))
+    workbench_send(mut a,.History(180.5))
+    desktop_step(a,mut w)
+    desktop_input(mut a,mut w,.Focus(id))
+    let before = w.rect_of(id)
+    assert before is .Some(_) && a.loading
+    workbench_send(mut a,.ShiftArchive(true))
+    workbench_send(mut a,.Loaded(1001))
+    a.height = 570.0
+    desktop_input(mut a,mut w,.Resize { width: 1360.0,height: 570.0 })
+    workbench_send(mut a,.ShiftArchive(false))
+    w.invalidate()
+    desktop_step(a,mut w)
+    assert a.history.offset == 264.5 && !a.loading
+    assert w.focused() == id && w.rect_of(id) == before
+    workbench_send(mut a,.Preview(1001))
+    workbench_send(mut a,.Loaded(1001))
+    assert a.preview is .None && a.history.offset == 144.5
+}
+
+test "remove a focused message, announce its neighbor and pin that neighbor without deleting it" {
+    let a = gallery.DeskDemo.new()
+    a.selected = 1
+    let w = ui.Scene.new<gallery.DeskEvent>(1360.0,880.0)
+    let root = gallery.history_root()
+    let id = root.index(1001).child("line").child("erase")
+    let safe = root.index(1002).child("line").child("pin")
+    workbench_send(mut a,.Preview(1001))
+    workbench_send(mut a,.Toggle(1001))
+    desktop_step(a,mut w)
+    desktop_input(mut a,mut w,.Focus(id))
+    let _ = a.settle_history(mut w)
+    desktop_input(mut a,mut w,.Key { key: .Space })
+    let _ = a.settle_history(mut w)
+    desktop_step(a,mut w)
+    assert a.geometry.len() == 9999 && !a.loading && a.picked is .None && a.preview is .None
+    assert w.rect_of(id) is .None && w.focused() == safe
+    assert std.text.contains(w.a11y.speak(safe),"1002, 1 of 9999")
+    desktop_input(mut a,mut w,.Key { key: .Space })
+    assert a.picked == .Some(1002) && a.geometry.len() == 9999
+    workbench_send(mut a,.Loaded(1001))
+    workbench_send(mut a,.ShiftArchive(false))
+    workbench_send(mut a,.ShiftArchive(true))
+    assert a.geometry.len() == 9999 && a.data.keys[0] == 1002 && a.preview is .None
+}
+
+test "recover_action reveals the last survivor and ignores disabled and empty targets" {
+    let rows = plasma.VirtualRows.uniform(9,48.0)
+    let s = plasma.VirtualList.new()
+    let key = s.recover_action(rows,120.0,10,9,|i| plasma.VirtualItem { key: i+1,disabled: i == 8 },|k| k-1)
+    assert key == .Some(8) && s.offset == 264.0
+    assert s.recover_action(rows,120.0,10,9,|i| plasma.VirtualItem { key: i+1,heading: true },|k| k-1) is .None
+    let empty = plasma.VirtualRows.uniform(0,48.0)
+    assert s.recover_action(empty,120.0,10,9,desk_item,|k| k-1) is .None
+}
+
+test "feed find previews hidden artwork, jumps by key and restores a fractional anchor after paging" {
+    let a = gallery.DeskDemo.new()
+    a.selected = 1
+    workbench_send(mut a,.History(4805.5))
+    workbench_send(mut a,.Find("cover artwork"))
+    assert a.find.map.len() == 1250 && a.find.map.current() is .Some(f) && f.key == 1001
+    workbench_send(mut a,.Match(true))
+    assert a.preview is .None && a.history.offset == 4805.5
+    workbench_send(mut a,.Reveal)
+    assert a.preview == .Some(1009) && a.loading && a.history.offset == 384.0
+    workbench_send(mut a,.Loaded(1009))
+    workbench_send(mut a,.ShiftArchive(true))
+    assert a.find.map.current() is .Some(f) && f.key == 1009
+    workbench_send(mut a,.Find(""))
+    assert a.preview is .None && a.history.offset == 5765.5 && a.find.map.len() == 0
+    workbench_send(mut a,.Find("no such message"))
+    workbench_send(mut a,.Reveal)
+    assert a.history.offset == 5765.5 && a.find.map.position() == 0
+}
+
+test "document map groups crowded matches without losing keyboard targets or accepting a stale key" {
+    let map = plasma.DocumentMap.new()
+    map.collect(10000,|i| if i < 900 || i == 9999 { .Some(i+1) } else { .None })
+    assert map.len() == 901 && map.preview(899)
+    map.step(true)
+    assert map.current() is .Some(hit) && hit.key == 900
+    map.step(true)
+    assert map.current() is .Some(hit) && hit.key == 10000
+    map.step(true)
+    assert map.position() == 1
+    map.step(false)
+    assert map.position() == 901
+    map.collect(2,|i| if i == 0 { .Some(10000) } else { .Some(123) })
+    assert !map.preview(899) && map.position() == 1
+    let a = gallery.DeskDemo.new()
+    a.selected = 1
+    let w = ui.Scene.new<gallery.DeskEvent>(620.0,570.0)
+    workbench_send(mut a,.Find("transition"))
+    desktop_step(a,mut w)
+    let root = ui.key("desktop").child("main").child("pane")
+    let marker = root.child("results").child("matches").index(0).child("mark")
+    let go = root.child("items").child("go")
+    assert w.rect_of(marker) is .Some(r) && r.w >= 24.0 && r.h >= 24.0
+    assert w.a11y.node(marker) is .Some(n) && n.role is .Button
+    desktop_input(mut a,mut w,.Focus(marker))
+    desktop_input(mut a,mut w,.Key { key: .Space })
+    assert a.find.map.position() == 2 && a.history.offset == 0.0
+    desktop_input(mut a,mut w,.Focus(go))
+    desktop_input(mut a,mut w,.Key { key: .Space })
+    assert a.history.offset > 0.0
+}
+
+priv fn feed_press(mut a: gallery.DeskDemo,mut w: ui.Scene<gallery.DeskEvent>,id: ui.Id) {
+    desktop_input(mut a,mut w,.Focus(id))
+    assert w.focused() == id
+    desktop_input(mut a,mut w,.Key { key: .Space })
+}
+
+test "feed review rejects superseded actions and restores a surviving row" {
+    let a = gallery.DeskDemo.new()
+    a.selected = 6
+    let w = ui.Scene.new<gallery.DeskEvent>(1360.0,880.0)
+    let root = gallery.review_root()
+    let buttons = root.child("decision").child("buttons")
+    desktop_step(a,mut w)
+    feed_press(mut a,mut w,root.index(41).child("inspect"))
+    assert w.focused() == buttons.child("cancel")
+    feed_press(mut a,mut w,buttons.child("replace"))
+    assert w.focused() == root.index(42).child("inspect")
+    assert w.rect_of(root.index(41)) is .None
+    feed_press(mut a,mut w,root.index(43).child("inspect"))
+    workbench_send(mut a,.Review(.Accept(41)))
+    assert a.review.open == .Some(43) && !a.review.accepted[0]
+    feed_press(mut a,mut w,buttons.child("approve"))
+    assert a.review.accepted[0] && !a.review.accepted[1]
+    feed_press(mut a,mut w,root.index(42).child("inspect"))
+    feed_press(mut a,mut w,buttons.child("approve"))
+    assert a.review.accepted[0] && a.review.accepted[1]
+}
+
+test "feed grouped events preserve child disclosures through updates, reorder and remount" {
+    let a = gallery.DeskDemo.new()
+    a.selected = 6
+    let w = ui.Scene.new<gallery.DeskEvent>(1360.0,880.0)
+    let root = gallery.review_root()
+    let checks = root.child("checks")
+    let toggle = plasma.collapsible_id(checks)
+    let first = checks.child("body").index(1).child("task")
+    let second = checks.child("body").index(2).child("task")
+    desktop_step(a,mut w)
+    feed_press(mut a,mut w,toggle)
+    feed_press(mut a,mut w,root.child("batch").child("finish"))
+    assert a.review.layout.status == .Done && w.focused() == root.child("batch").child("reorder")
+    feed_press(mut a,mut w,plasma.collapsible_id(first))
+    feed_press(mut a,mut w,root.child("batch").child("reorder"))
+    assert w.rect_of(first) is .Some(r) && w.rect_of(second) is .Some(s) && r.y > s.y
+    feed_press(mut a,mut w,toggle)
+    assert w.rect_of(first) is .None
+    feed_press(mut a,mut w,toggle)
+    assert w.rect_of(first.child("output")) is .Some(_) && w.rect_of(second.child("output")) is .None
+}
+
+test "feed saved search recalls a stable result after paging and drops a deleted target" {
+    let a = gallery.DeskDemo.new()
+    a.selected = 1
+    workbench_send(mut a,.Find("artwork"))
+    workbench_send(mut a,.Match(true))
+    workbench_send(mut a,.SaveSearch)
+    workbench_send(mut a,.ShiftArchive(true))
+    workbench_send(mut a,.Find(""))
+    workbench_send(mut a,.RecallSearch)
+    assert a.find.query == "artwork" && a.find.map.position() > 2
+    assert a.find.map.current() is .Some(hit) && hit.key == 1009
+    workbench_send(mut a,.Erase(1009))
+    workbench_send(mut a,.Find(""))
+    workbench_send(mut a,.RecallSearch)
+    assert a.find.map.position() == 1 && a.find.map.current() is .Some(next) && next.key != 1009
+    assert a.preview is .None
+}
+
+test "feed token field edits duplicates by identity and returns keyboard focus to the editor" {
+    let a = gallery.DeskDemo.new()
+    a.selected = 7
+    let w = ui.Scene.new<gallery.DeskEvent>(620.0,570.0)
+    let root = gallery.desk_port().child("flow").child("labels")
+    let field = plasma.token_target(root,0)
+    workbench_send(mut a,.Tokens(.Edit("mix, bad name, mix")))
+    desktop_step(a,mut w)
+    desktop_input(mut a,mut w,.Focus(field))
+    desktop_input(mut a,mut w,.Key { key: .Enter })
+    assert a.tokens.len() == 3 && a.tokens.draft == ""
+    assert a.tokens.item(1) is .Some(item) && item.error != ""
+    let last = plasma.token_target(root,3)
+    assert std.text.contains(w.a11y.speak(last),"mix, 3 of 3")
+    desktop_input(mut a,mut w,.Key { key: .Up })
+    assert w.focused() == last
+    desktop_input(mut a,mut w,.Key { key: .Left })
+    assert w.focused() == plasma.token_target(root,2)
+    desktop_input(mut a,mut w,.Key { key: .Right })
+    assert w.focused() == last
+    desktop_input(mut a,mut w,.Key { key: .Delete })
+    assert a.tokens.len() == 2 && w.focused() == field
+    assert a.tokens.item(0) is .Some(first) && first.id == 1 && first.value == "mix"
+    assert std.text.contains(w.a11y.speak(plasma.token_target(root,1)),"mix, 1 of 2")
+    workbench_send(mut a,.Tokens(.Remove(3)))
+    assert a.tokens.len() == 2
+    let before = std.perf.heap_allocs()
+    for _ in 0..50u64 { w.invalidate(); desktop_step(a,mut w) }
+    assert std.perf.heap_allocs() == before
+}
+
+test "feed token field rejects an oversized batch intact and ignores disabled actions" {
+    let a = gallery.DeskDemo.new()
+    a.selected = 7
+    let text = ""
+    for _ in 0..65u64 { text.push("one,") }
+    workbench_send(mut a,.Tokens(.Edit(move text)))
+    workbench_send(mut a,.Tokens(.Submit))
+    assert a.tokens.len() == 0 && a.tokens.draft.len == 260 && a.tokens.notice != ""
+    workbench_send(mut a,.Tokens(.Edit("café\r\n東京, ,café")))
+    workbench_send(mut a,.Tokens(.Submit))
+    assert a.tokens.len() == 3 && a.tokens.item(1) is .Some(t) && t.value == "東京"
+    a.tokens.disabled = true
+    workbench_send(mut a,.Tokens(.Remove(1)))
+    workbench_send(mut a,.Tokens(.Edit("other")))
+    assert a.tokens.len() == 3 && a.tokens.draft == ""
+}
+
+test "panes narrow threads preserve a focused draft and return to the selected row" {
+    let a = gallery.DeskDemo.new()
+    let w = ui.Scene.new<gallery.DeskEvent>(1360.0,880.0)
+    let back = ui.key("desktop").child("main").child("header").child("show")
+    let field = gallery.desk_field()
+    let row = gallery.desk_thread(0)
+    desktop_step(a,mut w)
+    desktop_input(mut a,mut w,.Focus(field))
+    assert a.threads[0].draft.input(mut w,field,.Commit { text: "notes" })
+    assert a.threads[0].draft.value() == "notes"
+    desktop_input(mut a,mut w,.Resize { width: 615.0,height: 570.0 })
+    assert w.focused() == field && w.rect_of(row) is .None
+    a.group = false
+    a.query = "unrelated"
+    desktop_input(mut a,mut w,.Focus(back))
+    desktop_input(mut a,mut w,.Key { key: .Space })
+    assert a.browsing && a.query == "" && w.rect_of(field) is .None && w.focused() == row
+    desktop_input(mut a,mut w,.Key { key: .Space })
+    assert !a.browsing && w.focused() == field && a.threads[0].draft.value() == "notes"
+    desktop_input(mut a,mut w,.Focus(back))
+    desktop_input(mut a,mut w,.Key { key: .Space })
+    let query = ui.key("desktop").child("rail").child("query")
+    desktop_input(mut a,mut w,.Focus(query))
+    desktop_input(mut a,mut w,.Commit { text: "keyboard" })
+    let next = gallery.desk_thread(5)
+    assert a.browsing && w.rect_of(next) is .Some
+    desktop_input(mut a,mut w,.Focus(next))
+    assert w.focused() == next
+    desktop_input(mut a,mut w,.Key { key: .Space })
+    assert a.selected == 5 && !a.browsing && w.focused() == field
+    a.query = ""
+    desktop_input(mut a,mut w,.Focus(back))
+    desktop_input(mut a,mut w,.Key { key: .Space })
+    for _ in 0..3u64 {
+        if !a.settle_threads(mut w) { break }
+        desktop_step(a,mut w)
+    }
+    assert w.focused() == next && !a.reveal_thread
+    a.viewport(1360.0,880.0)
+    desktop_input(mut a,mut w,.Resize { width: 1360.0,height: 880.0 })
+    assert !a.browsing && a.selected == 5 && w.focused() == next && w.rect_of(field) is .Some
+    assert a.threads[0].draft.value() == "notes"
+}
+
+test "panes project guides include the seam but stop before the next project" {
+    for density in [plasma.Density.Compact,plasma.Density.Regular] {
+        let a = gallery.DeskDemo.new()
+        a.theme.density = density
+        let w = ui.Scene.new<gallery.DeskEvent>(1360.0,880.0)
+        defer w.close()
+        desktop_step(a,mut w)
+        let port = ui.key("desktop").child("rail").child("threads")
+        for i in 0..5u64 {
+            let guide = port.index(i).child("thread").child("line")
+            let .Some(r) = w.rect_of(guide) else { assert false; return }
+            let .Some(target) = w.rect_of(gallery.desk_thread(i)) else { assert false; return }
+            assert r.w == 1.0 && r.bottom() == target.bottom() && target.y == r.y+4.0
+            if i != 0 && i != 2 {
+                assert w.rect_of(gallery.desk_thread(i-1)) is .Some(prev) && r.y == prev.bottom()
+            }
+        }
+        desktop_input(mut a,mut w,.Activate(port.child("plasma").child("cell").child("target")))
+        assert w.rect_of(port.index(0).child("thread").child("line")) is .None
+        assert w.rect_of(port.index(2).child("thread").child("line")) is .Some
+    }
+}

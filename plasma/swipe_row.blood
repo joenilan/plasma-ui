@@ -1,0 +1,41 @@
+namespace plasma
+
+@derive(Copy, Eq)
+pub enum SwipeAction { None, Tap, Reveal, Close, Scroll(f32) }
+
+/// Keep one active capture per list. The pointer chooses an axis only once.
+/// Scroll distances are cumulative logical points from the original press.
+pub struct SwipeRow {
+    priv drag: DragSession = DragSession {}
+    priv axis: Option<Axis> = .None
+}
+
+pub fn SwipeRow.new() -> SwipeRow { SwipeRow {} }
+pub fn SwipeRow.active(s: SwipeRow, key: u64) -> bool { s.drag.active && s.drag.source == .Some(key) }
+pub fn SwipeRow.cancel(mut s: SwipeRow) { s = SwipeRow.new() }
+
+pub fn SwipeRow.pull(s: SwipeRow, key: u64) -> f32 {
+    if s.active(key) && s.axis is .Some(.Horizontal) { s.drag.origin.x-s.drag.at.x } else { 0.0 }
+}
+
+pub fn SwipeRow.route(mut s: SwipeRow, key: u64, event: DragInput, revision: u64, rtl: bool = false) -> SwipeAction {
+    if key == 0 || event.kind is .Middle || event.kind is .Wheel { return .None }
+    if event.kind is .Press { s.cancel() }
+    else if !s.active(key) { return .None }
+    let origin = s.drag.origin
+    let result = s.drag.route(event,revision,.Some(key),.Some(key))
+    if event.kind is .Press || result is .Cancel { s.axis = .None; return .None }
+    let dx = (origin.x-event.point.x)*(if rtl { -1.0 } else { 1.0 })
+    let dy = origin.y-event.point.y
+    let horizontal = std.f32.abs(dx)
+    let vertical = std.f32.abs(dy)
+    if s.axis is .None && (horizontal >= 7.0 || vertical >= 7.0) {
+        s.axis = .Some(if horizontal > vertical { .Horizontal } else { .Vertical })
+    }
+    let axis = s.axis
+    if event.kind is .Release { s.axis = .None }
+    if axis is .Some(.Vertical) { return .Scroll(dy) }
+    if !(event.kind is .Release) { return .None }
+    if axis is .None { return .Tap }
+    if dx >= 36.0 { .Reveal } else if dx <= -36.0 { .Close } else { .None }
+}

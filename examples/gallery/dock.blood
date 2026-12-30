@@ -29,7 +29,7 @@ pub fn DockDemo.draw<Msg>(d: DockDemo, mut v: ui.View<Msg>, width: f32, p: plasm
     send: fn(DockDemoEvent) -> Msg) {
     let frame = d.layout.frame(width,326.0)
     let root = frame.open(mut v,"dock",d.layout,d.edit,p,|e| send(.Edit(e)))
-    for i in 1u64..8u64 {
+    for i in 1u64..16u64 {
         if move frame.body(mut v,d.layout,i,p) is .Some(groups) {
             let (slot,body,_) = move groups
             let text = match d.layout.selected(i) { 1 => "Main mix   -12 dB",2 => "Voice   -6 dB",_ => "Cue 1   Intro" }

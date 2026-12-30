@@ -65,7 +65,7 @@ fn short_text<Msg>(mut v: ui.View<Msg>, key: str, label: str, width: f32, size: 
 }
 
 priv fn button_face<Msg>(b: Button, mut v: ui.View<Msg>, key: str, name: str, item: str, symbol: str,
-    square: bool, p: Palette, move msg: Msg) {
+    square: bool, p: Palette, move msg: Msg, art: [VectorLine] = []) {
     let m = p.metrics()
     let h = m.height(match b.size {
         .Small => m.control-4.0, .Normal => m.control, .Large => m.control+8.0
@@ -107,7 +107,9 @@ priv fn button_face<Msg>(b: Button, mut v: ui.View<Msg>, key: str, name: str, it
         v.row("face",ui.Box { w: width, h: .Fill, justify: .Center, align: .Center,
             gap: m.gap, pad: ui.Insets.xy(pad,0.0) }) { mut v =>
             v.decorative()
-            if b.glyph is .Some(glyph) && !b.loading {
+            if art.len > 0 && !b.loading {
+                vector_ink(mut v,art,match b.size { .Small => 12.0, .Normal => 16.0, .Large => 20.0 },fg)
+            } else if b.glyph is .Some(glyph) && !b.loading {
                 Icon { glyph,size: 14.0,color: .Some(fg) }.decorative(mut v,"glyph",p)
                 if square { return }
             }
@@ -117,4 +119,10 @@ priv fn button_face<Msg>(b: Button, mut v: ui.View<Msg>, key: str, name: str, it
             else { v.text("label",b.loading_label,text) }
         }
     }
+}
+
+/// A leading application mark with the same label, target and state as render.
+pub fn Button.vector<Msg>(b: Button, mut v: ui.View<Msg>, key: str, label: str, art: [VectorLine], p: Palette, move msg: Msg) {
+    if std.text.trim_start_view(label).len() == 0 { return }
+    button_face(b,mut v,key,label,"",label,false,p,move msg,art)
 }

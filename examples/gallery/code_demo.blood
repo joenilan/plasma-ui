@@ -23,7 +23,7 @@ fn CodeDemo.handle(mut s: CodeDemo, event: CodeDemoEvent) {
     match event { .Block(e) => s.block.handle(e), .Changes(e) => s.changes.handle(e) }
 }
 
-fn CodeDemo.view<Msg>(s: CodeDemo, mut v: ui.View<Msg>, width: f32, p: plasma.Palette,
+fn CodeDemo.view<Msg: std.Storable>(s: CodeDemo, mut v: ui.View<Msg>, width: f32, p: plasma.Palette,
     send: |CodeDemoEvent| -> Msg) {
     let demo = v.open_col("code",ui.Box { w: .Fixed(width),gap: p.metrics().gap })
     let height = p.metrics().control*3.5

@@ -1,5 +1,7 @@
 # Questionnaire
 
+The [workspace example](desktop-example.md#workspace-setup) checks every incoming answer against the current request ID and keeps a failed validation editable.
+
 `Questionnaire` asks one question at a time, checks each answer and ends with a review. Open **Slider & Toggle → More → Questionnaire**, or read the [demo](../examples/gallery/questionnaire.blood).
 
 ```blood

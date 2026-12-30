@@ -1,0 +1,182 @@
+namespace plasma
+
+/// IDs belong to the app. Keep IDs unique for the lifetime of the catalog.
+/// Only six tiles and one preview are drawn, regardless of result count.
+pub struct MediaChoice {
+    id: u64
+    title: str
+    keywords: str = ""
+    favorite: bool = false
+}
+
+pub enum MediaPickEvent {
+    Search(str), Favorites, Star(u64), Page(bool), Preview(u64), Step(u64,i64), Choose(u64), Close
+}
+
+pub struct MediaPicker {
+    priv items: Vec<MediaChoice> = []
+    priv matches: Vec<u64> = []
+    priv active: u64 = 0
+    search_label: str = "Find media"
+    choose_label: str = "Choose"
+    priv filter: str = ""
+    priv favorites: bool = false
+}
+
+pub fn MediaPicker.new() -> MediaPicker { MediaPicker {} }
+pub fn MediaPicker.count(m: MediaPicker) -> u64 { m.matches.len() }
+pub fn MediaPicker.page(m: MediaPicker) -> u64 { m.active/6 }
+pub fn MediaPicker.query(m: MediaPicker) -> str { m.filter.clone() }
+pub fn MediaPicker.only_favorites(m: MediaPicker) -> bool { m.favorites }
+pub fn MediaPicker.visible(m: MediaPicker,i: u64) -> Option<u64> {
+    let first = m.page()*6
+    if i >= 6 || first+i >= m.count() { return .None }
+    .Some(m.items[m.matches[first+i]].id)
+}
+
+pub fn MediaPicker.current(m: MediaPicker) -> Option<u64> { m.visible(m.active%6) }
+pub fn MediaPicker.choice(m: MediaPicker) -> Option<MediaChoice> {
+    if m.active >= m.count() { return .None }
+    .Some(m.items[m.matches[m.active]].clone())
+}
+
+fn MediaChoice.matches(c: MediaChoice,query: str,favorites: bool) -> bool {
+    if favorites && !c.favorite { return false }
+    query.len == 0 || std.text.contains(std.text.lower(c.title),query) || std.text.contains(std.text.lower(c.keywords),query)
+}
+
+pub fn MediaPicker.add(mut m: MediaPicker,move item: MediaChoice) -> bool {
+    if item.id == 0 || item.title.trim().len == 0 { return false }
+    for c in m.items { if c.id == item.id { return false } }
+    if item.matches(std.text.lower(m.filter.trim()),m.favorites) { m.matches.push(m.items.len()) }
+    m.items.push(move item)
+    true
+}
+
+fn MediaPicker.refresh(mut m: MediaPicker) {
+    let old = m.current()
+    let q = std.text.lower(m.filter.trim())
+    m.matches.clear()
+    m.active = 0
+    for i in 0..m.items.len() {
+        let c = m.items[i]
+        if !c.matches(q,m.favorites) { continue }
+        if old == .Some(c.id) { m.active = m.count() }
+        m.matches.push(i)
+    }
+}
+
+pub fn media_tile(root: ui.Id,slot: u64,id: u64) -> ui.Id {
+    root.child("body").child("grid").index(slot/3).index(id).child("pick")
+}
+
+/// Return a chosen ID only for an explicit activation of the current item.
+/// The caller dismisses the panel on a choice or Close and restores focus.
+pub fn MediaPicker.handle<Msg>(mut m: MediaPicker,move event: MediaPickEvent,root: ui.Id,mut cmds: ui.Cmds<Msg>) -> Option<u64> {
+    let focus = false
+    match move event {
+        .Search(text) => { m.filter = move text; m.refresh() }
+        .Favorites => { m.favorites = !m.favorites; m.refresh() }
+        .Star(id) => if m.current() == .Some(id) {
+            let index = m.matches[m.active]
+            m.items[index].favorite = !m.items[index].favorite
+            m.refresh()
+            if m.count() == 0 { cmds.focus(root.child("bar").child("favorites")) }
+        }
+        .Preview(id) => for i in 0..6u64 {
+            if m.visible(i) == .Some(id) { m.active = m.page()*6+i; focus = true; break }
+        }
+        .Step(id,delta) => {
+            let slot = for i in 0..6u64 { if m.visible(i) == .Some(id) { break i } } else { return .None }
+            if delta != -3 && delta != -1 && delta != 1 && delta != 3 { return .None }
+            let next = (m.page()*6+slot).to_i64()+delta
+            if next >= 0 && next.to_u64() < m.count() { m.active = next.to_u64(); focus = true }
+        }
+        .Page(next) => {
+            if next && (m.page()+1)*6 < m.count() { m.active = (m.page()+1)*6; focus = true }
+            if !next && m.page() > 0 { m.active = (m.page()-1)*6; focus = true }
+        }
+        .Choose(id) => if m.current() == .Some(id) { return .Some(id) }
+        .Close => ()
+    }
+    if focus && m.current() is .Some(id) { cmds.focus(media_tile(root,m.active%6,id)) }
+    .None
+}
+
+fn media_picture<Msg>(mut v: ui.View<Msg>,src: Image,w: f32,h: f32,p: Palette) {
+    Image { width: w,height: h,..src }.render(mut v,"art","",p)
+}
+
+/// Supply the inner width (minimum 456 points). The app resolves images by
+/// key. Updating a handle changes no state, order, hit area or focus target.
+pub fn MediaPicker.render<Msg: std.Storable>(m: MediaPicker,mut v: ui.View<Msg>,key: str,width: f32,p: Palette,
+    image: |u64| -> Image,send: |move MediaPickEvent| -> Msg) {
+    let root = v.open_col(key,ui.Box { w: .Fill,gap: 8.0 })
+    defer v.end(move root)
+    let bar = v.open_row("bar",ui.Box { w: .Fill,gap: 6.0,align: .Center })
+    let style = field_style(mut v,p)
+    v.field("search",m.search_label,m.filter,ui.FieldSpec { w: .Fill,h: .Fixed(28.0),style },{ move t => send(.Search(move t)) })
+    if m.current() is .Some(id) { v.on_key(.Down,ui.Mods {},send(.Preview(id))) }
+    Chip { label: "Favorites",selected: m.favorites }.render(mut v,"favorites",p,send(.Favorites))
+    Chip { label: "Close" }.render(mut v,"close",p,send(.Close))
+    v.end(move bar)
+    if m.count() == 0 {
+        typography(mut v,"empty","No matches",.Caption,p)
+        return
+    }
+    let preview = std.num.min<f32>(264.0,width*0.34)
+    let cell = (width-preview-24.0)/3.0
+    let body = v.open_row("body",ui.Box { w: .Fill,gap: 12.0 })
+    let grid = v.open_col("grid",ui.Box { w: .Fill,gap: 6.0 })
+    let label = type_style(mut v,12.0,ui.FACE_MEDIUM,p.text)
+    let tile = v.style(ui.Style { radius: p.tokens.corners.control,clip_children: true,bg: .Some(ink(p.control)) })
+    for row in 0..2u64 {
+        let strip = v.open_row_ix(row,ui.Box { w: .Fill,h: .Fixed(75.0),gap: 6.0 })
+        for col in 0..3u64 {
+            let at = m.page()*6+row*3+col
+            if at >= m.count() { break }
+            let item = m.items[m.matches[at]]
+            let id = item.id
+            let active = m.active == at
+            let stack = v.open_stack_ix(id,ui.Box { w: .Fixed(cell),h: .Fixed(75.0),style: tile })
+            let face = v.open_col("face",ui.Box { w: .Fill,gap: 3.0,align: .Center })
+            v.decorative()
+            media_picture(mut v,image(id),cell,52.0,p)
+            v.text_box("title",item.title,.Fixed(cell-12.0),.Fixed(17.0),label)
+            v.end(move face)
+            let quiet = ui.Color.clear()
+            let hit = v.style(ui.Style { color: .Some(quiet),bg: .Some(quiet),font: ui.Font.sized(0.0,0u8),
+                border: .Some(if active { ink(p.accent) } else { quiet }),border_w: 2.0,pressed_border: .Some(ink(p.focus)),
+                radius: p.tokens.corners.control,focus_for: v.scope_id().child("pick"),pad: ui.Insets.zero() })
+            v.button_box("pick",item.title,.Fill,.Fill,hit,send(.Preview(id)))
+            v.describe(if active { ui.SELECTED | ui.SELECTABLE } else { ui.SELECTABLE },if item.favorite { "Favorite" } else { "" })
+            v.on_key(.Left,ui.Mods {},send(.Step(id,if v.rtl() { 1 } else { -1 })))
+            v.on_key(.Right,ui.Mods {},send(.Step(id,if v.rtl() { -1 } else { 1 })))
+            v.on_key(.Up,ui.Mods {},send(.Step(id,-3)))
+            v.on_key(.Down,ui.Mods {},send(.Step(id,3)))
+            if active { v.on_key(.Enter,ui.Mods {},send(.Choose(id))) }
+            v.end(move stack)
+        }
+        v.end(move strip)
+    }
+    let nav = v.open_row("nav",ui.Box { w: .Fill,align: .Center })
+    Chip { label: "Previous",disabled: m.page() == 0 }.render(mut v,"prev",p,send(.Page(false)))
+    v.spacer("space",.Fill,.Fixed(1.0))
+    v.text("page","${m.page()+1} / ${(m.count()+5)/6}",label)
+    v.spacer("end",.Fill,.Fixed(1.0))
+    Chip { label: "Next",disabled: (m.page()+1)*6 >= m.count() }.render(mut v,"next",p,send(.Page(true)))
+    v.end(move nav)
+    v.end(move grid)
+    let current = m.items[m.matches[m.active]]
+    let side = v.open_col("side",ui.Box { w: .Fixed(preview),gap: 6.0 })
+    media_picture(mut v,image(current.id),preview,125.0,p)
+    v.text_box("title",current.title,.Fill,.Fixed(19.0),label)
+    let actions = v.open_row("actions",ui.Box { w: .Fill,align: .Center })
+    Chip { label: if current.favorite { "★" } else { "☆" },selected: current.favorite,width: 34.0 }.render(mut v,"star",p,send(.Star(current.id)))
+    node_label(mut v,if current.favorite { "Unfavorite " } else { "Favorite " },current.title)
+    v.spacer("fill",.Fill,.Fixed(1.0))
+    Chip { label: m.choose_label.clone(),filled: true,color: .Some(p.accent) }.render(mut v,"use",p,send(.Choose(current.id)))
+    v.end(move actions)
+    v.end(move side)
+    v.end(move body)
+}

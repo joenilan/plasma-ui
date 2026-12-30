@@ -1,0 +1,50 @@
+namespace gallery.tests
+
+test "panes insights DATA-12 interval change distinguishes zero and unavailable" {
+    let s = gallery.PaneInsights {}
+    let cmds = ui.Cmds.new<gallery.PaneStudioEvent>()
+    s.update(.Show,mut cmds)
+    assert s.summary == "Desk   /   12:00–12:08   •   Current 7   •   Up 3"
+    s.update(.Range(0,2),mut cmds)
+    assert s.summary == "Desk   /   12:00–12:02   •   Current 0   •   Down 4"
+    s.update(.Range(0,1),mut cmds)
+    assert s.summary == "Desk   /   12:00–12:01   •   Current unavailable   •   Change unavailable"
+    s.update(.Range(1,2),mut cmds)
+    assert std.text.contains(s.summary,"Current 0   •   Change unavailable")
+}
+
+test "panes insights DATA-13 brush keeps absolute times until reset" {
+    let s = gallery.PaneInsights {}
+    let cmds = ui.Cmds.new<gallery.PaneStudioEvent>()
+    s.update(.Show,mut cmds)
+    s.update(.Recent,mut cmds)
+    assert s.brush.first == 4 && s.brush.last == 8
+    s.update(.Range(5,7),mut cmds)
+    s.update(.Range(7,7),mut cmds)
+    s.update(.Range(5,9),mut cmds)
+    s.update(.Append,mut cmds)
+    assert s.available == 9 && s.brush.first == 5 && s.brush.last == 7 && s.brush.cursor == 5
+    s.update(.Reset,mut cmds)
+    assert s.brush.first == 0 && s.brush.last == 9 && std.text.contains(s.summary,"Current 10")
+}
+
+test "panes insights DATA-14 shared cursor finds nearest visible timestamp per series" {
+    let s = gallery.PaneInsights {}
+    let cmds = ui.Cmds.new<gallery.PaneStudioEvent>()
+    s.update(.Show,mut cmds)
+    s.update(.Pick(5),mut cmds)
+    assert std.text.contains(s.desk,"Cursor 12:05   •   Nearest 9 at 12:04")
+    assert std.text.contains(s.guest,"Cursor 12:05   •   Nearest 1 at 12:05")
+    s.update(.Range(1,2),mut cmds)
+    s.update(.Pick(8),mut cmds)
+    assert s.brush.cursor == 2 && std.text.contains(s.guest,"No readings in range")
+    assert std.text.contains(s.desk,"Nearest 0 at 12:02")
+}
+
+test "panes insights DATA-15 heatmap names missing zero and inclusive high threshold" {
+    let s = gallery.PaneInsights {}
+    assert s.desk_heat[1].level is .Normal && s.desk_heat[1].label == "0"
+    assert s.guest_heat[1].level is .Missing && s.guest_heat[1].detail == "Guest, 12:02, missing"
+    assert s.guest_heat[3].level is .High && s.guest_heat[3].label == "8 !"
+    assert s.guest_heat[3].detail == "Guest, 12:06, 8, high"
+}

@@ -1,0 +1,89 @@
+namespace gallery
+
+@derive(Copy)
+pub enum DeskAlertEvent {
+    Mute, Redact, Send, Cancel, Done(bool), Expired
+}
+
+pub struct PaneAlerts {
+    quiet: bool = true
+    private_mode: bool = true
+    send: bool = false
+    waiting: bool = false
+    stop: bool = false
+    deadline: u64 = 0
+    target: u64 = 0
+    summary: str = ""
+    status: str = "Ready"
+}
+
+/// The shell receives only the public summary. Never pass the private label
+/// to a live region, event description, or OS notification before redaction.
+pub fn PaneWorkspace.alert(mut a: PaneWorkspace,event: DeskAlertEvent,mut cmds: ui.Cmds<PaneStudioEvent>) {
+    match event {
+        .Mute => if !a.alerts.waiting { a.alerts.quiet = !a.alerts.quiet }
+        .Redact => if !a.alerts.waiting {
+            a.alerts.private_mode = !a.alerts.private_mode
+            a.alerts.summary = ""
+        }
+        .Send => if !a.alerts.waiting && !a.alerts.stop {
+            a.alerts.target = 3
+            a.alerts.summary = if a.alerts.private_mode { "Document ready" } else { "Chapters · rehearsal ready" }
+            a.alerts.status = "Sending"
+            a.alerts.send = true
+            a.alerts.waiting = true
+        }
+        .Cancel | .Expired => {
+            a.alerts.stop = a.alerts.waiting
+            a.alerts.send = false
+            a.alerts.waiting = false
+            a.alerts.status = if event is .Cancel { "Canceled" } else { "Alert expired" }
+        }
+        .Done(activate) => {
+            if !a.alerts.waiting { return }
+            a.alerts.waiting = false
+            a.alerts.send = false
+            if !activate { a.alerts.status = "Alert closed"; return }
+            let id = a.alerts.target
+            let found = false
+            for i in 0..a.tabs.count() { if a.tabs.at(i) == id { found = true } }
+            if !found || a.tabs.confirming() != 0 || a.tabs.listing() || a.quick.live() || a.compact || a.board.visible ||
+                a.tabs.floating() is .Some || a.project.visible || a.console.preview.dialog ||
+                (a.script.visible && (!a.console.visible || a.console.mode != 4)) {
+                a.alerts.status = "Target unavailable"
+                return
+            }
+            a.console.visible = false
+            a.script.visible = false
+            a.alerts.status = "Opened document"
+            let _ = a.tabs.handle(.Select(id),pane_tabs(),mut cmds)
+            cmds.focus(plasma.document_tab(pane_tabs(),id))
+        }
+    }
+}
+
+fn pane_alerts(d: PaneAlerts,mut v: ui.View<PaneStudioEvent>,p: plasma.Palette) {
+    let bar = v.open_row("options",ui.Box { w: .Fill,gap: 8.0,align: .Center })
+    plasma.Chip { label: "Quiet",height: 28.0,selected: d.quiet,disabled: d.waiting }.render(mut v,"mute",p,.Alert(.Mute))
+    plasma.Chip { label: "Private",height: 28.0,selected: d.private_mode,disabled: d.waiting }.render(mut v,"private",p,.Alert(.Redact))
+    if d.waiting { pane_chip(mut v,"cancel","Cancel",p,.Alert(.Cancel)) }
+    else { pane_chip(mut v,"send","Send alert",p,.Alert(.Send)) }
+    v.end(move bar)
+    plasma.typography(mut v,"sound",if d.quiet { "Sound muted" } else { "System sound allowed" },.Caption,p)
+    plasma.typography(mut v,"privacy",if d.private_mode { "Document names hidden" } else { "Document names visible" },.Caption,p)
+    if d.summary.len > 0 { plasma.status_dot(mut v,"alert",d.summary,p.accent,p) }
+    plasma.status_dot(mut v,"delivery",d.status,p.text,p)
+    plasma.typography(mut v,"shortcut","F8 toggles quiet mode here",.Caption,p)
+}
+
+/// Resolve a shared accelerator only within the active view. Route before
+/// the window's default key handler but leave text and IME events alone.
+pub fn PaneWorkspace.shortcut(a: PaneWorkspace,focus: ui.Id,composing: bool,key: ui.KeyIn,mods: ui.Mods) -> Option<PaneStudioEvent> {
+    if !(key is .F { n: 8 }) || mods.cmd || mods.ctrl || mods.opt || mods.shift || composing ||
+        !a.console.visible || a.console.preview.dialog || a.quick.live() || a.tabs.confirming() != 0 ||
+        a.companion || focus == console_id() || focus == preview_root().child("filter").child("search") { return .None }
+    if a.console.mode == 4 && !a.alerts.waiting { return .Some(.Alert(.Mute)) }
+    if a.console.mode == 1 { return .Some(.Console(.Pause)) }
+    if a.console.mode == 3 { return .Some(.Console(.Details(true))) }
+    .None
+}

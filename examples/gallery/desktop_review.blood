@@ -1,0 +1,106 @@
+namespace gallery
+
+/// Local review fixture. Each incoming version gets a new immutable ID.
+/// Actions carry the version seen when the card was rendered.
+@derive(Copy)
+pub enum ReviewEvent {
+    Inspect(u64), Cancel(u64), Accept(u64), Replace(u64)
+    Expand, Finish, Reorder, Tool(u64,plasma.ToolEvent)
+}
+
+pub struct ReviewDesk {
+    records: [u64;2] = [41,42]
+    latest: u64 = 42
+    open: Option<u64> = .None
+    accepted: [bool;2] = [false,false]
+    expanded: bool = false
+    reversed: bool = false
+    layout: plasma.ToolCall = plasma.ToolCall { name: "Check layout",status: .Running,input: "Compact and regular rows",output: "Checking both densities…" }
+    contrast: plasma.ToolCall = plasma.ToolCall { name: "Check focus",status: .Done,input: "Keyboard",output: "Focus ring is visible" }
+}
+
+pub fn review_root() -> ui.Id { desk_port().child("flow").child("review") }
+
+fn ReviewDesk.handle(mut d: ReviewDesk,e: ReviewEvent,mut cmds: ui.Cmds<DeskEvent>) {
+    let root = review_root()
+    match e {
+        .Inspect(k) => if (d.records[0] == k || d.records[1] == k) {
+            d.open = .Some(k)
+            cmds.focus(root.child("decision").child("buttons").child("cancel"))
+        }
+        .Cancel(k) => if d.open == .Some(k) {
+            d.open = .None
+            cmds.focus(root.index(k).child("inspect"))
+        }
+        .Accept(k) | .Replace(k) => {
+            if d.open != .Some(k) || (d.records[0] != k && d.records[1] != k) { return }
+            let i = if d.records[0] == k { 0u64 } else { 1u64 }
+            d.open = .None
+            if e is .Replace(_) {
+                d.latest += 1
+                d.records[i] = d.latest
+                d.accepted[i] = false
+            } else { d.accepted[i] = true }
+            let other = d.records[1-i]
+            cmds.focus(root.index(other).child("inspect"))
+        }
+        .Expand => d.expanded = !d.expanded
+        .Finish => {
+            if d.layout.status != .Running { return }
+            d.layout.status = .Done
+            d.layout.output = "Both densities fit"
+            cmds.focus(root.child("batch").child("reorder"))
+        }
+        .Reorder => d.reversed = !d.reversed
+        .Tool(k,event) => if d.expanded {
+            if k == 1 { let _ = d.layout.handle(event) }
+            if k == 2 { let _ = d.contrast.handle(event) }
+        }
+    }
+}
+
+fn ReviewDesk.render(d: ReviewDesk,mut v: ui.View<DeskEvent>,p: plasma.Palette) {
+    let root = v.open_col("review",ui.Box { w: .Fill,gap: 8.0 })
+    for i in 0..2u64 {
+        let key = d.records[i]
+        let row = v.open_row_ix(key,ui.Box { w: .Fill,h: .Fixed(32.0),gap: 8.0,align: .Center })
+        let title = if i == 0 { "Thread sidebar" } else { "Message composer" }
+        workbench_label(mut v,"title",title,p.text,14.0,true)
+        workbench_label(mut v,"version","#${key}",p.muted,12.0)
+        v.spacer("push",.Fill,.Fixed(1.0))
+        if d.accepted[i] { plasma.status_dot(mut v,"status","Approved",p.success,p) }
+        desk_chip(mut v,"inspect","Review",p,.Review(.Inspect(key)),d.open == .Some(key))
+        v.describe_label("Review ${title}")
+        v.end(move row)
+    }
+    if d.open is .Some(k) {
+        let style = plasma.card_style(mut v,p)
+        let approved = if d.records[0] == k { d.accepted[0] } else { d.accepted[1] }
+        let card = v.open_col("decision",ui.Box { gap: 10.0,w: .Fill,pad: ui.Insets.all(12.0),style })
+        workbench_label(mut v,"question",if approved { "Revision #${k} approved" } else { "Approve revision #${k}?" },p.text,14.0,true)
+        let actions = v.open_row("buttons",ui.Box { gap: 8.0,align: .Center })
+        desk_chip(mut v,"cancel","Cancel",p,.Review(.Cancel(k)))
+        desk_chip(mut v,"replace","New revision",p,.Review(.Replace(k)))
+        plasma.Chip { label: "Approve",filled: true,disabled: approved }.render(mut v,"approve",p,.Review(.Accept(k)))
+        v.end(move actions)
+        v.end(move card)
+    }
+    plasma.rule(mut v,"divider",p)
+    let running = d.layout.status == .Running
+    let tools = v.open_row("batch",ui.Box { w: .Fill,gap: 8.0,align: .Center })
+    plasma.status_dot(mut v,"status",if running { "1 of 2 complete" } else { "2 of 2 complete" },if running { p.muted } else { p.success },p)
+    v.spacer("push",.Fill,.Fixed(1.0))
+    if running { desk_chip(mut v,"finish","Finish check",p,.Review(.Finish)) }
+    desk_chip(mut v,"reorder","Reverse order",p,.Review(.Reorder))
+    v.end(move tools)
+    plasma.Collapsible { open: d.expanded }.render(mut v,"checks","Design checks",p,.Review(.Expand),{ mut v =>
+        for i in 0..2u64 {
+            let k = if d.reversed { 2-i } else { i+1 }
+            let item = v.open_col_ix(k,ui.Box { w: .Fill })
+            if k == 1 { d.layout.render(mut v,"task",p,|e| .Review(.Tool(1,e))) }
+            else { d.contrast.render(mut v,"task",p,|e| .Review(.Tool(2,e))) }
+            v.end(move item)
+        }
+    })
+    v.end(move root)
+}

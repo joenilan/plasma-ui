@@ -1,0 +1,107 @@
+namespace plasma
+
+/// Own a UTF-8 buffer by move. Index a bounded window only. The application
+/// can also provide a mapped slice directly to source_page.
+pub struct SourcePage {
+    start: u64
+    end: u64
+    truncated: bool
+    text: str
+}
+
+/// Read from either edge within a 16 KiB byte window. A logical line that
+/// cannot fit is clipped at a code point boundary. Preserve a final empty
+/// line after LF. At the tail, omit a partial first line when possible.
+pub fn source_page(source: str, tail: bool, lines: u64 = 10) -> SourcePage {
+    let count = std.num.max<u64>(1,std.num.min<u64>(lines,100))
+    let a = if tail { source.len.saturating_sub(16384) } else { 0u64 }
+    let b = if tail { source.len } else { std.num.min<u64>(source.len,16384) }
+    while a < b && !source.is_char_boundary(a) { a += 1 }
+    while b > a && !source.is_char_boundary(b) { b -= 1 }
+    let i = if tail { b } else { a }
+    let n = 0u64
+    let cut = false
+    if tail {
+        let first = b
+        while i > a {
+            i -= 1
+            if source.byte(i) == 10 {
+                n += 1
+                first = i+1
+                if n == count { a = first; break }
+            }
+        }
+        if n < count && a > 0 && source.byte(a-1) != 10 {
+            if first < b || n > 0 { a = first }
+            else { cut = true }
+        }
+    } else {
+        let last = a
+        while i < b {
+            if source.byte(i) == 10 {
+                n += 1
+                last = i
+                if n == count { b = last; break }
+            }
+            i += 1
+        }
+        if n < count && b < source.len {
+            if n > 0 { b = last }
+            else { cut = true }
+        }
+        if b > a && b < source.len && source.byte(b-1) == 13 && source.byte(b) == 10 { b -= 1 }
+    }
+    SourcePage { start: a,end: b,truncated: cut,text: source[a..b].clone() }
+}
+
+pub struct PagedEditor {
+    priv source: str = ""
+    views: Vec<Editor> = []
+    start: u64 = 0
+    end: u64 = 0
+    truncated: bool = false
+    tail: bool = false
+    priv lines: u64
+}
+
+pub fn PagedEditor.open(move source: str, lines: u64 = 10) -> PagedEditor {
+    let s = PagedEditor { lines: std.num.max<u64>(1,std.num.min<u64>(lines,100)) }
+    if source.len <= EDITOR_BYTES {
+        s.end = source.len
+        if move Editor.new(move source,4,s.lines) is .Some(editor) { s.views.push(move editor) }
+    } else {
+        s.source = move source
+        s.jump(false)
+    }
+    move s
+}
+
+pub fn PagedEditor.large(s: PagedEditor) -> bool { s.source.len > 0 }
+
+pub fn PagedEditor.jump(mut s: PagedEditor,tail: bool) {
+    if !s.large() {
+        let target = if tail { s.views[0].line_count() } else { 1u64 }
+        let _ = s.views[0].go_to(target)
+        return
+    }
+    let page = source_page(s.source,tail,s.lines)
+    s.start = page.start
+    s.end = page.end
+    s.tail = tail
+    s.truncated = page.truncated
+    let text = page.text.clone()
+    if move Editor.new(move text,4,s.lines) is .Some(editor) {
+        editor.set_read_only(true)
+        if tail {
+            let last = editor.line_count()
+            let _ = editor.go_to(last)
+        }
+        s.views.clear()
+        s.views.push(move editor)
+    }
+}
+
+
+pub fn PagedEditor.handle(mut s: PagedEditor,event: EditorEvent) {
+    s.views[0].handle(event)
+}

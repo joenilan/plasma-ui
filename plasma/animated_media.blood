@@ -1,0 +1,74 @@
+namespace plasma
+
+@derive(Copy)
+pub struct MediaFrame { source: ImageSource, duration_ns: u64 }
+
+/// One immutable timeline for all instances sharing the same window's
+/// uploaded frames. The application retains and releases the image handles.
+/// Give each replacement a fresh, nonzero key.
+pub struct FrameTrack {
+    priv key: u64 = 0
+    priv start: u64 = 0
+    priv sources: Vec<ImageSource> = []
+    priv ends: Vec<u64> = []
+    priv total: u64 = 0
+}
+
+pub fn FrameTrack.new(key: u64,start_ns: u64,frames: [MediaFrame]) -> Option<FrameTrack> {
+    if key == 0 || frames.len == 0 { return .None }
+    let t = FrameTrack { key,start: start_ns }
+    for f in frames {
+        if !f.source.valid() || f.duration_ns == 0 || f.duration_ns > std.u64.MAX-t.total { return .None }
+        t.total += f.duration_ns
+        t.sources.push(f.source)
+        t.ends.push(t.total)
+    }
+    .Some(move t)
+}
+
+/// Keep only a cursor per mounted instance. A hidden instance holds no timer.
+@derive(Copy)
+pub struct MediaCursor {
+    priv key: u64 = 0
+    priv index: u64 = 0
+    priv due: u64 = 0
+}
+
+pub fn MediaCursor.wakeup(c: MediaCursor) -> ui.Wakeup {
+    if c.due == 0 { .Idle } else { .At { deadline_ns: c.due } }
+}
+
+pub fn MediaCursor.source(c: MediaCursor,track: FrameTrack) -> Option<ImageSource> {
+    if c.key == 0 || c.key != track.key || c.index >= track.sources.len() { return .None }
+    .Some(track.sources[c.index])
+}
+
+/// Supply the tile bounds and its effective clip in the same coordinates.
+/// Use an empty clip when hidden. Invalidate this pane only on true. The
+/// shared epoch keeps reappearing tiles synchronized without catch-up work.
+pub fn MediaCursor.advance(mut c: MediaCursor,track: FrameTrack,now_ns: u64,tile: ui.Rect,clip: ui.Rect,reduced: bool) -> bool {
+    if track.total == 0 || !(tile.w > 0.0 && tile.h > 0.0 && clip.w > 0.0 && clip.h > 0.0 &&
+        tile.x < clip.right() && tile.right() > clip.x && tile.y < clip.bottom() && tile.bottom() > clip.y) {
+        c = MediaCursor {}
+        return false
+    }
+    let at = 0u64
+    c.due = 0
+    if !reduced && track.sources.len() > 1 {
+        let phase = now_ns.saturating_sub(track.start)%track.total
+        let hi = track.ends.len()
+        while at < hi {
+            let mid = at+(hi-at)/2
+            if track.ends[mid] <= phase { at = mid+1 } else { hi = mid }
+        }
+        let base = std.num.max<u64>(now_ns,track.start)
+        let delta = track.ends[at]-phase
+        if delta <= std.u64.MAX-base { c.due = base+delta }
+    }
+    let changed = c.key != track.key || c.index != at
+    c.key = track.key
+    c.index = at
+    changed
+}
+
+pub fn MediaCursor.new() -> MediaCursor { MediaCursor {} }

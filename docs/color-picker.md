@@ -1,5 +1,7 @@
 # Color picker
 
+The working tree also supports a [color wheel and named swatches](components/appearance.md#wheel-and-swatches) on the same model.
+
 Place the inline picker in a panel or popover that can spare its `width`, 352 points by default and never less than 280. The host owns the color and draft fields. Forward accepted events to `handle`, read `value()` for the latest valid RGBA color and call `set` to replace it. Pass eight distinct RGB swatches and the opaque background under the chosen color. Call `against` when that background changes.
 
 The [gallery example](../examples/gallery/color_picker.blood) uses this message flow, exercised in the [headless tests](../examples/gallery/color_picker_tests.blood).

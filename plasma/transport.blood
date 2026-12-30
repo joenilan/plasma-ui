@@ -1,0 +1,68 @@
+namespace plasma
+
+/// Durations, positions, trims and keyframes all use the caller's clock ticks.
+@derive(Copy)
+pub struct ClipSpan {
+    track: u64
+    start: u64
+    stop: u64
+    marker: u64
+}
+
+pub fn ClipSpan.trim(mut c: ClipSpan,start: u64,stop: u64,limit: u64) -> bool {
+    if start >= stop || stop > limit { return false }
+    c.start = start
+    c.stop = stop
+    c.marker = std.num.clamp<u64>(c.marker,start,stop)
+    true
+}
+
+pub fn snap_time(tick: u64,step: u64,end: u64) -> u64 {
+    if step == 0 { return std.num.min<u64>(tick,end) }
+    let start = tick-tick%step
+    if start >= end { return end }
+    if tick-start < step-step/2 { return start }
+    start+std.num.min<u64>(step,end-start)
+}
+
+@derive(Copy)
+pub struct Transport {
+    source: u64 = 0
+    position: u64 = 0
+    duration: Option<u64> = .None
+    buffered: u64 = 0
+    pending: Option<u64> = .None
+    ticket: u64 = 0
+}
+
+pub fn Transport.load(mut t: Transport,id: u64,duration: Option<u64>) {
+    t.ticket += 1
+    t.source = id
+    t.position = 0
+    t.duration = duration
+    t.buffered = 0
+    t.pending = .None
+}
+
+pub fn Transport.sync(mut t: Transport,source: u64,at: u64,buffered: u64) {
+    if source != t.source { return }
+    let limit = t.duration ?? std.u64.MAX
+    t.position = std.num.min<u64>(at,limit)
+    t.buffered = std.num.min<u64>(buffered,limit)
+}
+
+pub fn Transport.seek(mut t: Transport,at: u64) -> Option<u64> {
+    let limit = t.duration?
+    if at > limit || limit == 0 { return .None }
+    t.ticket += 1
+    t.pending = .Some(at)
+    .Some(t.ticket)
+}
+
+pub fn Transport.settle(mut t: Transport,ticket: u64,accepted: bool) -> bool {
+    let .Some(at) = t.pending else { return false }
+    if ticket != t.ticket { return false }
+    if accepted { t.position = at }
+    t.pending = .None
+    true
+}

@@ -1,0 +1,143 @@
+namespace gallery
+
+const PROMPT_CUES: [str;7] = ["Welcome back.","Today we visit the studio.","Start with the desk.","Check both channels.",
+    "Bring up the guest.","Thank the audience.","End of script."]
+const INPUT_TITLES: [str;3] = ["Desk","Guest","Slides"]
+
+fn choice_chart() -> plasma.Chart {
+    plasma.Chart.prepare("Next segment",.Pie,"",["Weight"],[
+        plasma.ChartSample { label: "Interview",values: [.Some(plasma.ChartValue { close: 5.0 }),.None,.None] },
+        plasma.ChartSample { label: "News",values: [.Some(plasma.ChartValue { close: 3.0 }),.None,.None] },
+        plasma.ChartSample { label: "Music",values: [.Some(plasma.ChartValue { close: 2.0 }),.None,.None] }])
+}
+
+fn desk_strip() -> plasma.MixerStrip {
+    let strip = plasma.MixerStrip {}
+    let _ = strip.sample(0.86,0.71)
+    let _ = strip.sample(0.59,0.42)
+    move strip
+}
+
+pub struct PaneBroadcast {
+    visible: bool = false
+    strip: plasma.MixerStrip = desk_strip()
+    program: plasma.ProgramSwitch = plasma.ProgramSwitch { selected: 2,preview: 1 }
+    routing: str = ""
+    clock: plasma.ProgramClock = plasma.ProgramClock {}
+    now: u64 = 0
+    remaining: bool = false
+    time: str = ""
+    top: u64 = 0
+    large: bool = false
+    fast: bool = false
+    chart: plasma.Chart = choice_chart()
+    outcome: u64 = 0
+    selected: u64 = 0
+}
+
+@derive(Copy)
+pub enum BroadcastEvent {
+    Show,Back,Gain(u64,f32),External,Mute,Select,Prepare,Take,Ack(bool),
+    Play,Tick(u64),Mode,Size,Speed,Cue,Explore(plasma.ChartEvent),Outcome(u64)
+}
+
+pub fn PaneBroadcast.update(mut s: PaneBroadcast,move e: BroadcastEvent,mut cmds: ui.Cmds<PaneStudioEvent>) {
+    if !s.visible && !(e is .Show) { return }
+    match move e {
+        .Show => {
+            s.visible = true
+            cmds.focus(plasma.slider_id(ui.key("studio").child("broadcast").child("body").child("mixer").child("levels").index(s.strip.revision).child("fader")))
+        }
+        .Back => { s.visible = false; s.clock.run(s.now,false) }
+        .Gain(id,value) => s.strip.set(id,value,false)
+        .External => { s.strip.set(s.strip.revision,80.0,true); let _ = s.strip.sample(0.44,0.82) }
+        .Mute => s.strip.muted = !s.strip.muted
+        .Select => s.program.selected = (s.program.selected+1)%3
+        .Prepare => s.program.preview = s.program.selected
+        .Take => { let _ = s.program.request() }
+        .Ack(old) => {
+            let n = s.program.generation
+            if n > 0 { let _ = s.program.reply(if old { n-1 } else { n },true) }
+        }
+        .Play => s.clock.run(s.now,!s.clock.running)
+        .Tick(seconds) => {
+            if seconds > 3600 { return }
+            s.now += seconds
+            s.clock.advance(s.now)
+            if s.clock.running { s.top = std.num.min<u64>(6,s.top+seconds*(if s.fast { 2 } else { 1 })) }
+        }
+        .Mode => s.remaining = !s.remaining
+        .Size => s.large = !s.large
+        .Speed => s.fast = !s.fast
+        .Cue => s.top = 3
+        .Explore(event) => if s.chart.pick(event) is .Some(i) { s.selected = i }
+        .Outcome(i) => if i < s.chart.count() { s.outcome = i; s.selected = i }
+    }
+    let program = s.program
+    let suffix = if program.pending is .Some { "   •   Pending" } else { "" }
+    s.routing = "Selected ${INPUT_TITLES[program.selected]}   /   Preview ${INPUT_TITLES[program.preview]}   /   Live ${INPUT_TITLES[program.live]}${suffix}"
+    s.time = if s.remaining { "${s.clock.remaining(60)} s remaining" } else { "${s.clock.elapsed} s elapsed" }
+}
+
+fn pane_broadcast(s: PaneBroadcast,mut v: ui.View<PaneStudioEvent>,p: plasma.Palette) {
+    let root = v.open_col("broadcast",ui.Box { w: .Fill,h: .Fill,pad: ui.Insets.all(16.0),gap: 10.0,
+        style: v.style(ui.Style { bg: .Some(plasma.ink(p.background)) }) })
+    v.key(.Escape,ui.Mods {},.Broadcast(.Back))
+    v.key(.F { n: 6 },ui.Mods {},.Broadcast(.External))
+    let bar = v.open_row("bar",ui.Box { w: .Fill,align: .Center,gap: 12.0 })
+    plasma.status_dot(mut v,"title","CONTROL DESK",p.accent,p)
+    plasma.typography(mut v,"routing",s.routing,.Body,p)
+    pane_chip(mut v,"back","Back",p,.Broadcast(.Back))
+    v.end(move bar)
+    let sources = v.open_row("sources",ui.Box { gap: 8.0 })
+    pane_chip(mut v,"select","Next source",p,.Broadcast(.Select))
+    pane_chip(mut v,"prepare","Prepare",p,.Broadcast(.Prepare))
+    pane_chip(mut v,"take","Take",p,.Broadcast(.Take))
+    pane_chip(mut v,"late","Late reply",p,.Broadcast(.Ack(true)),s.program.generation < 2)
+    pane_chip(mut v,"accept","Confirm take",p,.Broadcast(.Ack(false)),s.program.pending is .None)
+    v.end(move sources)
+    plasma.rule(mut v,"divider",p)
+    let body = v.open_row("body",ui.Box { w: .Fill,gap: 20.0 })
+    let mixer = v.open_col("mixer",ui.Box { w: .Fixed(114.0),gap: 8.0,align: .Center })
+    plasma.typography(mut v,"header","DESK   /   L   R",.Caption,p)
+    let rev = s.strip.revision
+    s.strip.draw(mut v,"levels","Desk gain",p,{ gain => .Broadcast(.Gain(rev,gain)) })
+    plasma.typography(mut v,"gain",s.strip.value,.Body,p)
+    pane_chip(mut v,"mute",if s.strip.muted { "Unmute" } else { "Mute" },p,.Broadcast(.Mute))
+    pane_chip(mut v,"external","F6 · External",p,.Broadcast(.External))
+    v.end(move mixer)
+    let script = v.open_col("script",ui.Box { w: .Fill,gap: 10.0 })
+    plasma.status_dot(mut v,"clock",s.time,p.success,p)
+    let timer = v.open_row("timer",ui.Box { gap: 8.0 })
+    pane_chip(mut v,"play",if s.clock.running { "Pause" } else { "Resume" },p,.Broadcast(.Play))
+    pane_chip(mut v,"mode",if s.remaining { "Elapsed" } else { "Countdown" },p,.Broadcast(.Mode))
+    pane_chip(mut v,"advance","+1 s",p,.Broadcast(.Tick(1)))
+    pane_chip(mut v,"suspend","+30 s",p,.Broadcast(.Tick(30)))
+    v.end(move timer)
+    let options = v.open_row("options",ui.Box { gap: 8.0 })
+    pane_chip(mut v,"size",if s.large { "Smaller" } else { "Larger" },p,.Broadcast(.Size))
+    pane_chip(mut v,"speed",if s.fast { "1× speed" } else { "2× speed" },p,.Broadcast(.Speed))
+    pane_chip(mut v,"cue","Channel cue",p,.Broadcast(.Cue))
+    v.end(move options)
+    let lines = v.open_col("lines",ui.Box { w: .Fill,h: .Fixed(156.0),pad: ui.Insets.all(12.0),gap: 10.0,
+        style: v.style(ui.Style { bg: .Some(plasma.ink(p.surface)),radius: p.tokens.corners.row,clip_children: true }) })
+    for i in s.top..std.num.min<u64>(7,s.top+4) {
+        let line = v.open_col_ix(i,ui.Box { w: .Fill })
+        let font = plasma.type_style(mut v,if s.large { 21.0 } else { 16.0 },ui.FACE_MEDIUM,if i == s.top { p.accent } else { p.text })
+        v.text_box("cue",PROMPT_CUES[i],.Fill,.Hug,font)
+        v.end(move line)
+    }
+    v.end(move lines)
+    plasma.typography(mut v,"help","Advance the offline clock with +1 s or +30 s.",.Caption,p)
+    v.end(move script)
+    if v.width() >= 800.0 {
+        let chart = v.open_col("segments",ui.Box { w: .Fixed(282.0),gap: 6.0 })
+        s.chart.draw(mut v,"wheel",282.0,s.selected,false,p,{ e => .Broadcast(.Explore(e)) })
+        let names = ["Outcome · Interview","Outcome · News","Outcome · Music"]
+        plasma.status_dot(mut v,"result",names[s.outcome],p.success,p)
+        pane_chip(mut v,"next","Next outcome",p,.Broadcast(.Outcome((s.outcome+1)%3)))
+        v.end(move chart)
+    }
+    v.end(move body)
+    v.end(move root)
+}

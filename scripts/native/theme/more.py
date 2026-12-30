@@ -206,6 +206,11 @@ def toolbar(p, capture):
     p.h.control('Escape')
     p.absent('Mixer')
     p.focused('View')
+    # The binding belongs to the logical command even when Loop is in More.
+    for _ in range(2):
+        p.h.control('Ctrl+Shift+l')
+        p.at('Loop', Atspi.Role.LABEL)
+        p.focused('View')
     p.click('Use vertical toolbar')
     p.at('Use horizontal toolbar')
     p.click('Mute', box)
@@ -1143,12 +1148,27 @@ def text_view(p, capture):
     p.click('Mix guide, link 1', Atspi.Role.LINK)
     p.at('https://example.org/mix', label)
     capture('link')
-    # Copy a heading by keyboard through the private clipboard.
+    # Check native pointer capture and the exact X11 clipboard, including
+    # table separators and the visible label of a link crossed by the drag.
+    first = Atspi.Component.get_extents(p.at('Leave room for peaks.', label), Atspi.CoordType.WINDOW)
+    last = Atspi.Component.get_extents(p.at('gain = -6', label), Atspi.CoordType.WINDOW)
+    a = (first.x+1, first.y+first.height//2)
+    z = (last.x+last.width-2, last.y+last.height//2)
+    expected = "Leave room for peaks.\nTrack\tPeak\nVoice\t-6 dB\nMix guide\ngain = -6"
+    p.h.control(*a, *z)
+    capture('across')
+    p.h.control('Ctrl+c')
+    p.h.control('held', expected)
+    # Change the clipboard before the reverse drag to catch a missed copy.
     p.click('Sound check', Atspi.Role.HEADING)
     p.h.control('Ctrl+a')
     capture('selected')
     p.h.control('Ctrl+c')
     p.at('Copied', label)
+    p.h.control('held', 'Sound check')
+    p.h.control(*z, *a)
+    p.h.control('Ctrl+c')
+    p.h.control('held', expected)
 
 
 def say_text_view(p, say):

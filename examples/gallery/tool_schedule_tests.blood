@@ -1,0 +1,43 @@
+namespace gallery.tests
+
+test "panes schedule DATA-09 keeps the civil date through locale and zone warnings" {
+    let s = gallery.PaneSchedule {}
+    let cmds = ui.Cmds.new<gallery.PaneStudioEvent>()
+    let day = plasma.CalendarDay { year: 2024,month: 11,day: 3 }
+    s.update(.Show,mut cmds)
+    assert s.visible && s.date_label == "November 3, 2024" && s.notice == "Ambiguous · EDT or EST"
+    s.update(.Locale,mut cmds)
+    assert s.date_label == "3 November 2024" && s.start.start.date() == .Some(day)
+    assert s.clock.value() == .Some(5400) && s.notice == "Ambiguous · EDT or EST"
+    s.update(.Time(.Step(.Hour,true)),mut cmds)
+    assert s.notice == "Unavailable · maintenance" && s.clock.value() == .Some(9000)
+    s.update(.Time(.Step(.Hour,true)),mut cmds)
+    assert s.notice == "Available" && s.start.start.date() == .Some(day)
+    s.update(.Day(true),mut cmds)
+    s.update(.Locale,mut cmds)
+    assert s.date_label == "November 4, 2024" && s.clock.value() == .Some(12600)
+    s.update(.Back,mut cmds)
+    assert !s.visible
+}
+
+test "panes schedule DATA-10 edits weekdays and exclusions without dropping invalid occurrences" {
+    let s = gallery.PaneSchedule {}
+    let cmds = ui.Cmds.new<gallery.PaneStudioEvent>()
+    let closed = plasma.CalendarDay { year: 2024,month: 11,day: 10 }
+    let monday = plasma.CalendarDay { year: 2024,month: 11,day: 4 }
+    s.update(.Show,mut cmds)
+    s.update(.Time(.Step(.Hour,false)),mut cmds)
+    s.update(.Repeat(.Weekday(0)),mut cmds)
+    assert s.weekly.selected(0) && s.weekly.selected(6)
+    assert s.preview[0] == "November 4, 2024 at 00:30" && s.conflict[1]
+    assert s.preview[1] == "November 10, 2024 at 00:30 · Unavailable · studio closed"
+    s.update(.Repeat(.Except(closed)),mut cmds)
+    assert s.weekly.excluded(closed) && !s.conflict[1] && s.preview[1] == "November 11, 2024 at 00:30"
+    s.update(.Repeat(.Except(monday)),mut cmds)
+    s.update(.Repeat(.Except(closed)),mut cmds)
+    assert s.weekly.excluded(monday) && !s.weekly.excluded(closed) && s.conflict[0]
+    assert s.clock.value() == .Some(1800) && s.weekly.selected(0) && s.weekly.selected(6)
+    s.update(.Repeat(.Weekday(0)),mut cmds)
+    s.update(.Repeat(.Weekday(6)),mut cmds)
+    assert s.preview[0] == "No upcoming dates" && s.preview[1].len == 0
+}

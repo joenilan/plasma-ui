@@ -310,8 +310,7 @@ pub fn CommandPages.render<Msg>(c: CommandPages, mut v: ui.View<Msg>, root: Root
     v.describe_heading()
     v.end(move header)
     let search = v.open_row("search",ui.Box { h: .Fixed(h+10.0),pad: ui.Insets.all(5.0) })
-    let base = v.lookup_style(field_style(mut v,p))
-    let style = v.style(ui.Style { focus_for: c.filter_id(),..base })
+    let style = field_style(mut v,p)
     v.field("filter",c.frame.page.prompt,c.frame.query,ui.FieldSpec { style,h: .Fixed(h) },
         { move text => send(CommandPageEvent { owner,revision,action: .Edit(move text) }) })
     v.describe(ui.EXPANDED,"")

@@ -1,0 +1,77 @@
+namespace plasma
+
+/// Monday is bit zero, matching DateRules. Exceptions are civil dates and
+/// survive changes to the selected weekdays, locale and local time.
+pub struct Recurrence {
+    priv days: u8 = 0
+    priv exceptions: Vec<CalendarDay> = []
+}
+
+@derive(Copy, Eq)
+pub enum RecurrenceEvent { Weekday(u64), Except(CalendarDay) }
+
+pub fn Recurrence.selected(r: Recurrence,i: u64) -> bool {
+    i < 7 && (r.days & (1u8 << i.to_u8())) != 0
+}
+
+pub fn Recurrence.excluded(r: Recurrence,d: CalendarDay) -> bool {
+    for i in 0..r.exceptions.len() { if r.exceptions[i] == d { return true } }
+    false
+}
+
+pub fn Recurrence.edit(mut r: Recurrence,e: RecurrenceEvent) {
+    match e {
+        .Weekday(i) => if i < 7 {
+            let bit = 1u8 << i.to_u8()
+            if r.selected(i) { r.days -= bit } else { r.days += bit }
+        }
+        .Except(d) => if d.valid() {
+            let n = r.exceptions.len()
+            for i in 0..n {
+                if r.exceptions[i] != d { continue }
+                for j in i+1..n { r.exceptions[j-1] = r.exceptions[j] }
+                r.exceptions.truncate(n-1)
+                return
+            }
+            r.exceptions.push(d)
+        }
+    }
+}
+
+/// Strictly after the given day. The app decides whether a candidate's
+/// wall time exists, is ambiguous or conflicts with another appointment.
+pub fn Recurrence.after(r: Recurrence,d: CalendarDay) -> Option<CalendarDay> {
+    if !d.valid() || r.days == 0 { return .None }
+    let rules = DateRules { disabled_weekdays: 127u8-r.days }
+    let day = d
+    // Each complete week contains a match unless an exception consumes it.
+    for _ in 0..(r.exceptions.len()+1)*7 {
+        let next = by_days(day,1,true)
+        if next == day { return .None }
+        day = next
+        if rules.allows(day) && !r.excluded(day) { return .Some(day) }
+    }
+    .None
+}
+
+priv const WEEKLY_NAMES: [str;7] = ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"]
+
+pub fn Recurrence.render<Msg>(r: Recurrence,mut v: ui.View<Msg>,key: str,p: Palette,send: |RecurrenceEvent| -> Msg) {
+    let row = v.open_row(key,ui.Box { w: .Fill,align: .Center,gap: p.tokens.space.tight })
+    for i in 0..7u64 {
+        let active = r.selected(i)
+        Chip { label: WEEKLY_NAMES[i].clone(),selected: active,filled: true,height: 28.0,
+            color: .Some(if active { p.accent } else { p.muted }) }.render(mut v,WEEKLY_NAMES[i],p,send(.Weekday(i)))
+        v.describe(if active { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE },"Repeat weekly")
+    }
+    v.end(move row)
+}
+
+pub fn Recurrence.exception<Msg>(r: Recurrence,mut v: ui.View<Msg>,key: str,target: CalendarDay,
+    label: str,p: Palette,send: |RecurrenceEvent| -> Msg) {
+    let skip = r.excluded(target)
+    Chip { label: if skip { "Restore date" } else { "Skip date" },filled: true,height: 28.0,
+        disabled: !target.valid() }.render(mut v,key,p,send(.Except(target)))
+    if target.valid() { v.describe(0u8,label) }
+}
+pub fn Recurrence.new() -> Recurrence { Recurrence {} }

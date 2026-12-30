@@ -1,0 +1,95 @@
+namespace gallery
+
+pub struct PaneRules {
+    visible: bool = false
+    binding: plasma.BindingCapture = plasma.BindingCapture {}
+    rules: plasma.RuleSet = plasma.RuleSet {}
+    bank: plasma.ParameterBank = plasma.ParameterBank {}
+    notice: str = ""
+}
+@derive(Copy)
+pub enum RulesEvent {
+    Show, Back, Learn, Capture(u64), CancelCapture, Operator(u64), Bounds(u64,bool), Move(u64,bool), Preset(u64), Adjust(u64), Restore
+}
+pub fn rules_root() -> ui.Id { ui.key("studio").child("rules") }
+pub fn rules_row(id: u64) -> ui.Id { rules_root().child("rows").index(id).child("operator") }
+
+pub fn PaneRules.update(mut s: PaneRules,move e: RulesEvent,mut cmds: ui.Cmds<PaneStudioEvent>) {
+    if e is .Show { s.visible = true; cmds.focus(rules_root().child("bar").child("back")); return }
+    if !s.visible { return }
+    match move e {
+        .Show => {}
+        .Back => { s.binding.cancel(); s.visible = false }
+        .Learn => { s.binding.begin(); s.notice = "Waiting for a control" }
+        .Capture(id) => {
+            if s.binding.receive(id) { s.notice = "Control saved" }
+            else if s.binding.collision { s.notice = "Control already assigned" }
+        }
+        .CancelCapture => { s.binding.cancel(); s.notice = "Capture canceled"; cmds.focus(rules_root().child("binding").child("learn")) }
+        .Operator(id) => {
+            let i = s.rules.index(id)
+            if i < 2 { s.rules.operator(id,if s.rules.rows[i].op is .Above { .Between } else { .Above }) }
+        }
+        .Bounds(id,invalid) => { if invalid { s.rules.bounds(id,40,10) } else { s.rules.bounds(id,10,40) } }
+        .Move(id,up) => if s.rules.move_by(id,up) { cmds.focus(rules_row(id)) }
+        .Preset(id) => s.bank.choose(id)
+        .Adjust(i) => if i < 2 { s.bank.set(i,if s.bank.overridden(i) { s.bank.default_at(i) } else { 60 }) }
+        .Restore => { s.bank.restore(); s.notice = "Parameters restored" }
+    }
+}
+
+fn rules_chip(mut v: ui.View<PaneStudioEvent>,key: str,label: str,p: plasma.Palette,move msg: PaneStudioEvent,disabled: bool = false) {
+    pane_chip(mut v,key,label,p,move msg,disabled)
+}
+
+fn pane_rules(s: PaneRules,mut v: ui.View<PaneStudioEvent>,p: plasma.Palette) {
+    let root = v.open_col("rules",ui.Box { w: .Fill,h: .Fill,pad: ui.Insets.all(16.0),gap: 8.0,
+        style: v.style(ui.Style { bg: .Some(plasma.ink(p.background)) }) })
+    v.key(.Escape,ui.Mods {},if s.binding.learning { .Rules(.CancelCapture) } else { .Rules(.Back) })
+    let bar = v.open_row("bar",ui.Box { w: .Fill,h: .Fixed(30.0),gap: 10.0,align: .Center })
+    plasma.status_dot(mut v,"title","RULES AND PARAMETERS",p.accent,p)
+    v.spacer("space",.Fill,.Fixed(1.0))
+    rules_chip(mut v,"back","Back",p,.Rules(.Back))
+    v.end(move bar)
+    let binding = v.open_row("binding",ui.Box { w: .Fill,h: .Fixed(34.0),gap: 8.0,align: .Center })
+    plasma.typography(mut v,"label","Control binding",.Body,p)
+    plasma.typography(mut v,"saved",if s.binding.saved == 1 { "Saved: Control 1" } else { "Saved: Control 3" },.Caption,p)
+    rules_chip(mut v,"learn","Learn",p,.Rules(.Learn),s.binding.learning)
+    if s.binding.learning {
+        rules_chip(mut v,"collision","Control 2 (in use)",p,.Rules(.Capture(2)))
+        rules_chip(mut v,"accept","Control 3",p,.Rules(.Capture(3)))
+        rules_chip(mut v,"cancel","Cancel",p,.Rules(.CancelCapture))
+    }
+    v.end(move binding)
+    if s.notice.len > 0 { plasma.typography(mut v,"notice",s.notice,.Caption,p) }
+    else { plasma.typography(mut v,"notice","Select Learn to capture an external control",.Caption,p) }
+    let rows = v.open_col("rows",ui.Box { w: .Fill,gap: 6.0 })
+    for r in s.rules.rows {
+        let row = v.open_row_ix(r.id,ui.Box { w: .Fill,h: .Fixed(34.0),gap: 8.0,align: .Center })
+        plasma.typography(mut v,"name",if r.id == 101 { "Rule 101" } else { "Rule 202" },.Body,p)
+        rules_chip(mut v,"operator",if r.op is .Above { "Above" } else { "Between" },p,.Rules(.Operator(r.id)))
+        v.describe(0u8,if r.id == 101 { "Operator for rule 101" } else { "Operator for rule 202" })
+        v.on_key(.Up,ui.Mods { opt: true },.Rules(.Move(r.id,true)))
+        v.on_key(.Down,ui.Mods { opt: true },.Rules(.Move(r.id,false)))
+        if r.op is .Between {
+            rules_chip(mut v,"bounds",if !r.valid() { "Range: 40 to 10" } else if r.low == 30 { "Range: 30 to 40" } else if r.high == 20 { "Range: 10 to 20" } else { "Range: 10 to 40" },p,.Rules(.Bounds(r.id,r.valid())))
+            plasma.status_dot(mut v,"validation",if r.valid() { "Valid" } else { "Minimum must be below maximum" },if r.valid() { p.success } else { p.warning },p)
+        } else { plasma.typography(mut v,"threshold",if r.id == 101 { "Threshold: 10" } else { "Threshold: 30" },.Caption,p) }
+        rules_chip(mut v,"up","Up",p,.Rules(.Move(r.id,true)))
+        rules_chip(mut v,"down","Down",p,.Rules(.Move(r.id,false)))
+        v.end(move row)
+    }
+    v.end(move rows)
+    let presets = v.open_row("presets",ui.Box { w: .Fill,h: .Fixed(34.0),gap: 8.0,align: .Center })
+    plasma.typography(mut v,"title","Parameter bank",.Body,p)
+    plasma.Chip { label: "Neutral",selected: s.bank.preset == 0 }.render(mut v,"neutral",p,.Rules(.Preset(0)))
+    plasma.Chip { label: "Broadcast",selected: s.bank.preset == 1 }.render(mut v,"broadcast",p,.Rules(.Preset(1)))
+    rules_chip(mut v,"restore","Restore group",p,.Rules(.Restore))
+    v.end(move presets)
+    let values = v.open_row("values",ui.Box { w: .Fill,h: .Fixed(34.0),gap: 8.0,align: .Center })
+    rules_chip(mut v,"gain",if s.bank.overridden(0) { "Gain: 60 (override)" } else if s.bank.preset == 0 { "Gain: 50" } else { "Gain: 75" },p,.Rules(.Adjust(0)))
+    rules_chip(mut v,"mix",if s.bank.overridden(1) { "Mix: 60 (override)" } else if s.bank.preset == 0 { "Mix: 50" } else { "Mix: 25" },p,.Rules(.Adjust(1)))
+    v.end(move values)
+    plasma.typography(mut v,"help","Alt+Up or Alt+Down moves a focused rule. Controls are simulated offline.",.Caption,p)
+    v.end(move root)
+}

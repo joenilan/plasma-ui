@@ -2,10 +2,13 @@
 
 This guide targets [Plasma 0.2.0](consumer.md#verified-git-dependency) on [Blood 0.0.26](getting-started.md#blood-0026). Input Overlay uses an [earlier local snapshot](consumer.md#next-pin-for-input-overlay) of 0.2.0. Check the file hashes before relying on this workspace's newer APIs. Its last Git pin was 0.1.0.
 
+For the new working-tree APIs, see the [desktop example and API contracts](desktop-example.md#reusable-apis). These additions are outside the tagged package. The [desktop gallery](desktop-example.md#color-and-layout) uses the same theme colors as the standard gallery. Applications can customize their local palette independently.
+
 | Library area | Source files |
 | --- | --- |
 | Appearance | [aspect ratio](../plasma/aspect_ratio.blood), [button group](../plasma/button_group.blood), [button](../plasma/button.blood), [card](../plasma/card.blood), [controls](../plasma/controls.blood), [density](../plasma/density.blood), [direction](../plasma/direction.blood), [grid layout](../plasma/grid_layout.blood), [group box](../plasma/group_box.blood), [icon](../plasma/icon.blood), [layout](../plasma/layout.blood), [separator](../plasma/separator.blood), [theme](../plasma/theme.blood), [tokens](../plasma/tokens.blood), [transition](../plasma/transition.blood), [typography](../plasma/typography.blood), [visually hidden](../plasma/visually_hidden.blood) |
 | Content and inputs | [accordion](../plasma/accordion.blood), [activity](../plasma/activity.blood), [attachment](../plasma/attachment.blood), [avatar](../plasma/avatar.blood), [badge](../plasma/badge.blood), [breadcrumb](../plasma/breadcrumb.blood), [calendar](../plasma/calendar.blood), [carousel](../plasma/carousel.blood), [chart](../plasma/chart.blood), [check selection](../plasma/check_selection.blood), [code block](../plasma/code_block.blood), [collapsible](../plasma/collapsible.blood), [color picker](../plasma/color_picker.blood), [color value](../plasma/color_value.blood), [combobox](../plasma/combobox.blood), [copy button](../plasma/copy_button.blood), [date range](../plasma/date_range.blood), [date](../plasma/date.blood), [description list](../plasma/description_list.blood), [diff](../plasma/diff.blood), [drag](../plasma/drag.blood), [editable](../plasma/editable.blood), [empty](../plasma/empty.blood), [field](../plasma/field.blood), [file tree](../plasma/file_tree.blood), [form](../plasma/form.blood), [forms](../plasma/forms.blood), [history](../plasma/history.blood), [image](../plasma/image.blood), [inline alert](../plasma/inline_alert.blood), [input group](../plasma/input_group.blood), [input OTP](../plasma/input_otp.blood), [input](../plasma/input.blood), [item](../plasma/item.blood), [kbd](../plasma/kbd.blood), [keyboard drag](../plasma/keyboard_drag.blood), [label](../plasma/label.blood), [level](../plasma/level.blood), [link](../plasma/link.blood), [list](../plasma/list.blood), [loading clock](../plasma/loading_clock.blood), [localization](../plasma/localization.blood), [message scroller](../plasma/message_scroller.blood), [message](../plasma/message.blood), [number input](../plasma/number_input.blood), [pagination](../plasma/pagination.blood), [password](../plasma/password.blood), [plot](../plasma/plot.blood), [progress](../plasma/progress.blood), [questionnaire](../plasma/questionnaire.blood), [radio](../plasma/radio.blood), [range slider](../plasma/range_slider.blood), [rating](../plasma/rating.blood), [resizable](../plasma/resizable.blood), [scroll area](../plasma/scroll_area.blood), [scroll fade](../plasma/scroll_fade.blood), [scrollbar](../plasma/scrollbar.blood), [select menu](../plasma/select_menu.blood), [selection](../plasma/selection.blood), [settings row](../plasma/settings_row.blood), [settings](../plasma/settings.blood), [shimmer](../plasma/shimmer.blood), [skeleton](../plasma/skeleton.blood), [slider](../plasma/slider.blood), [spinner](../plasma/spinner.blood), [status bar](../plasma/status_bar.blood), [stepper](../plasma/stepper.blood), [switch](../plasma/switch.blood), [table](../plasma/table.blood), [tag](../plasma/tag.blood), [text selection](../plasma/text_selection.blood), [textarea](../plasma/textarea.blood), [time entry](../plasma/time_entry.blood), [toggle group](../plasma/toggle_group.blood), [toggle](../plasma/toggle.blood), [tree](../plasma/tree.blood), [virtual list](../plasma/virtual_list.blood) |
+| Desktop example | [surfaces](../plasma/desktop_surface.blood), [composer](../plasma/haiwire_composer.blood), [interactive rows](../plasma/interactive_rows.blood), [grid edits](../plasma/grid_edits.blood), [routing](../plasma/routing.blood), [studio](../plasma/studio.blood) |
 | Focus and host | [announcements](../plasma/announcements.blood), [focus](../plasma/focus.blood), [keyboard](../plasma/keyboard.blood), [root](../plasma/root.blood), [schedule](../plasma/schedule.blood), [scopes](../plasma/scopes.blood), [slot](../plasma/slot.blood) |
 | Navigation | [menubar](../plasma/menubar.blood), [nav stack](../plasma/nav_stack.blood), [navigation menu](../plasma/navigation_menu.blood), [sidebar](../plasma/sidebar.blood), [toolbar](../plasma/toolbar.blood) |
 | Layers | [alert](../plasma/alert.blood), [command](../plasma/command.blood), [dialog](../plasma/dialog.blood), [dialog surface](../plasma/dialog_surface.blood), [drawer](../plasma/drawer.blood), [hover card](../plasma/hover_card.blood), [layer](../plasma/layer.blood), [menu](../plasma/menu.blood), [placement](../plasma/placement.blood), [popover](../plasma/popover.blood), [popup](../plasma/popup.blood), [portal](../plasma/portal.blood), [sheet](../plasma/sheet.blood), [shortcut sheet](../plasma/shortcut_sheet.blood), [stack](../plasma/stack.blood), [toast](../plasma/toast.blood), [toast queue](../plasma/toast_queue.blood), [tooltip](../plasma/tooltip.blood) |
@@ -739,6 +742,10 @@ if !(event is .Silent) {
 
 For another host, immediately handle `.Polite`, `.Assertive` or `.Silent`. Call `observe` once per change because it consumes the event. This helper keeps only the last message. A new long string may allocate when retained. The stock Linux host disables accessibility delivery. See the [independent client evidence](semantics.md#external-client).
 
+## Interactive message rows
+
+Use [`VirtualList.actions`](virtual-list.md#limits) with [`MessageLine.render`](desktop-example.md#interactive-history) and independently keyed controls. Call [`node_label`](../plasma/controls.blood) immediately after rendering a leaf or opening a container. Supply a name and optional suffix, including the desired separator. The suffix can carry the logical position without allocating a combined string. Blood 0.0.25 ignores the label mark. Retain meaningful visible text. On Linux the [desktop launcher](../examples/desktop/main.blood) enables the bridge for named scroll panes and focus recovery.
+
 ## Optional Linux screen-reader bridge
 
 The local [`plasma.atspi` package](../linux/atspi/package.blood) uses the public Blood 0.0.25 host ABI. It owns ATK registration for a standalone Linux application. Use one UI thread and a single application name across all windows. A process that already owns ATK or runs another GLib main loop needs separate integration. Plasma controls remain platform independent.
@@ -843,7 +850,7 @@ if plasma.tab_nav(mut focus,mut cmds,group,strip,labels.len(),selected,disabled,
 
 Both `group_entry` calls are needed: without the second, Shift+Tab from after the set returns to the last focused tab rather than the selected one. Pass `.directed(dir)` whenever the view is right to left, or the arrows run the wrong way.
 
-`tab_panel` takes no focus of its own. A panel with nothing to focus needs a Tab stop given by the caller, or Tab passes straight over it. It is a group named after its tab. Pass the ID of the strip, the same one `tab_nav` takes, so a screen reader can follow a tab to its panel. To name the strip itself, call `v.describe_label("Project sections")` right after `tabs` or `tabs_with`.
+`tab_panel` takes no focus of its own. A panel with nothing to focus needs a Tab stop given by the caller, or Tab passes straight over it. On Blood 0.0.26 it is a group named after its tab. Pass the ID of the strip, the same one `tab_nav` takes, so a screen reader can follow a tab to its panel. To name the strip itself, call `v.describe_label("Project sections")` right after `tabs` or `tabs_with`. Blood 0.0.25 has no `describe_label` call and ignores the group label mark. Omit the call on that version and give the panel content a visible heading if it needs one.
 
 | Input | Behavior |
 | --- | --- |
@@ -1026,6 +1033,8 @@ Pass a stable key, accessible name and current `f32` value. Supply the formatted
 Keep a `ScrollArea` in state, forward its events to `handle` and call `settle` after every scene step. See [Scroll Area](scroll-area.md), [Scrollbar](scrollbar.md) and [Scroll Fade](scroll-fade.md).
 
 ## Navigation and workspaces
+
+Use [`Bar.bind_tools` and `Bar.shortcut_pick`](toolbar.md#shortcuts-and-overflow) for shortcuts that follow tools into More. `Shortcut.keycap(.Linux)` converts a captured Blood event for physical key labels.
 
 `Toolbar` and `Menubar` share the `Bar` model. See [Toolbar and Menubar](toolbar.md). `Sidebar`, `NavStack` and `NavigationMenu` report the requested destination and leave page content to the application. See [Sidebar](sidebar.md), [Nav Stack](nav-stack.md) and [Navigation Menu](navigation-menu.md). `resizable` splits a workspace into panes and `status_bar` adds a row of readouts. See [Resizable](resizable.md) and [Status Bar](status-bar.md).
 
@@ -1240,6 +1249,51 @@ The limits are 1–8,192 UTF-8 bytes without embedded NUL, 6–128 pt type, 0.5�
 
 The [keyboard primitives](../plasma/keyboard.blood) provide one remembered Tab stop for a contiguous group of actionable controls. A [gallery example](../examples/gallery/keyboard.blood) uses them with a tool strip. Use one `plasma.RovingFocus {}` per group in application state. Keep the application's committed selection separate from its `cursor`. The cursor remembers where the next Tab entry lands. The host owns the actual keyboard focus.
 
+### Spatial navigation and document boards
+
+The [document board](desktop-example.md#document-board) combines six independently usable APIs.
+
+- [`Masonry.new(width, minimum, gap, limit)`](../plasma/spatial.blood) packs up to 16 columns. Push positive heights in reading order. Mount the returned rectangles with `open_tile` inside a stack. Repack on resize. The caller supplies stable keys and the stack height.
+- [`spatial_next`](../plasma/spatial.blood) takes visible rectangles, a nonzero source key and a physical direction. Zero means there is no destination. Feed the result to `SpatialFocus.step` with the source device and a monotonic nanosecond timestamp. It ignores stale events and matching directions from the other device within 45 ms. Restore checks the remembered key against the current enabled tiles.
+- [`Tour.begin`](../plasma/tour.blood) takes an origin ID, ordered keys and available tiles. Recompute `tip` on every layout. If a target disappears, advance. Call `end` on Escape or exhaustion to restore the origin.
+- [`page_dots`](../plasma/page_dots.blood) takes nonempty spoken names and a zero-based page. Set the active page and focus `page_dot(row, index)` on selection. Left and Right follow the surrounding direction.
+- [`ActionFan.render`](../plasma/action_fan.blood) mounts last in a viewport-sized stack. Reserve 192 points of width and 72 plus 42 points of height per item. Pass Escape to `.Close` and handle the returned action index. Keep the ordered labels stable while open.
+- [`Button.vector`](../plasma/button.blood) takes an accessible label and [`VectorLine`](../plasma/icon.blood) segments in a 16 by 16 view box. Invalid segments are skipped. Small, normal and large buttons draw at 12, 16 and 20 points before window scaling. The standard button resolves contrast, disabled and loading states.
+
+### Source connections
+
+[Connection](../plasma/connection.blood) binds a stable source to an account. Store the token returned by `retry` with the request and call `finish` on completion. Use `identify` when the account changes and `disconnect` on loss. Feed `press` the original token, sequence number and down state. Dispatch the app command only on acceptance. See the [synthetic source picker](desktop-example.md#source-connections).
+
+The optional [X11 tray](../linux/desktop/tray.blood) takes the window and palette colors in `request_tray`. Check `tray_attached` for the asynchronous result and drain `take_tray` on host events. Adjust minimum sizes before `compact_window` or `expand_window`. Keep a fallback entry point like the [shortcut](desktop-example.md#compact-window).
+
+### Notification actions
+
+Use the optional [Linux alert host](platform.md#linux-notification-actions) on the window thread. Provide an already-redacted summary to `send_alert`, poll only while waiting, and call `stop_alert` at timeout or teardown. [The example](desktop-example.md#desktop-alerts) checks the current document set again before restoring a tab and routes F8 by focus and active pane.
+
+### External surfaces
+
+The staged Linux [preview functions](../linux/desktop/preview.blood) expose one XEmbed socket per X11 window. After layout call `preview_slot` with the logical content rectangle. Zero signals no support. Provide the ID to your guest and check `preview_ready`. Request entry with `preview_focus` and drain `preview_move` for Tab traversal. Call `preview_cover` before dialogs and `preview_close` before teardown. See the [offline guest](desktop-example.md#external-preview).
+
+### Terminal cells
+
+[TerminalGrid](../plasma/terminal_grid.blood) takes application-owned rows of `TerminalCell` with optional foreground and background. Append one grapheme at a time with a width of one or two columns. Map the selection and cursor by row and cell index. Keep these indices and `top` in range when replacing the screen. Supply a blank cell for a cursor after the prompt. `terminal_columns` reports how many columns fit. Resize clips rather than reflowing lines.
+
+Call `handle` for pointer and key messages, `input` for focused text, and `settle` after layout for the IME rectangle. The app forwards committed text to the emulator and writes `selected_text` to the clipboard. See [Console](desktop-example.md#console) for keyboard selection, independent log filtering and finalized caption announcements.
+
+### Reviewing changes
+
+Create a [DiffReview](../plasma/diff_review.blood) for a stable file ID, revision and owned `Diff`. The default choice is pending. Set `choose` to original or incoming and attach an optional `comment` to the current hunk. Navigation and layout changes retain notes. `result` only returns text when all choices are resolved and both file ID and revision match. Replace the entire review for new content. The caller must check the revision atomically at write time. Try the [project example](desktop-example.md#project-review).
+
+### Editing scripts
+
+See [Editor](components/editor.md) for read-only paging, prepared caret maps, revision-bound batch replacements, findings, folds and history. The [script example](desktop-example.md#script-editor) combines the model with native text input and the window's font metrics.
+
+### Inbox interactions
+
+[SwipeRow](../plasma/swipe_row.blood) takes absolute pointer coordinates from `drag_input`, a stable nonzero row key and the current list revision. Pass motion and release while `active(key)` is true. The first seven points of travel determine the axis. The horizontal reveal threshold is 36 points. Supply `rtl` to reverse the gesture. Vertical movement returns cumulative scroll displacement from the press. Cancel on teardown.
+
+The [inbox example](desktop-example.md#notification-inbox) shows how to keep long-lived messages separate from an expiring `ToastQueue`. Route refresh messages from related regions through one [AnnouncementBatch](../plasma/announcement_batch.blood). Include its `wakeup` when polling and consume `take` after publishing the scene. Validation bypasses the 350 ms settling interval. Only the latest pending status and latest pending error are kept. Clear the batch on exit. Never include private data in this stream.
+
 ### Roving focus
 
 1. Define a `plasma.KeyGroup` with the live IDs immediately before and after the group. Supply an ordered slice of `plasma.FocusTarget` values in logical order, each with a unique ID and the same disabled state as its control. When a list changes, supply the current order. Use [FocusScopes.repair](#focus-management) for the separate case where the currently focused control disappears during a mutation.
@@ -1360,7 +1414,7 @@ Do not call `v.describe` with text on a `v.field`. Blood 0.0.25 then uses that t
 
 The highlight moves while focus stays in the field, and Orca does not repeat a note that changes there. Announce `s.palette.announcement(commands,spec,words)` as a [live announcement](#live-announcements) as well. It is empty when the palette is closed.
 
-For results that arrive later, or commands that open further pages, use [`CommandPages`](components/command-pages.md).
+For results that arrive later, or commands that open further pages, use [`CommandPages`](components/command-pages.md). See [quick open](desktop-example.md#quick-open) for a workspace that combines document search, views and commands.
 
 ## Overlay examples
 
@@ -1430,13 +1484,34 @@ Blood does not scroll to a control that gains focus, and Tab skips a control tha
 
 ## Desktop building blocks
 
+[ArtCamera](../plasma/artwork.blood) stores the world point at the viewport center. Pass local coordinates to `world` and the same viewport to `screen`. For a split comparison, stack three-row bands with the same camera. Each band fits the 128 triangles Blood allows in one canvas, including a pixel split at the divider. Use textures for larger images.
+
+[TransformBox](../plasma/transform_box.blood) measures rotation in radians. Store a press snapshot, call `hit` using the current world point and scale, then call `adjust` on the snapshot for each move. The last three arguments enable cropping, aspect lock and movement snapping in that order. Apply `crop` as normalized source coordinates. Cancel restores both shape and camera.
+
+[PatchBay](../plasma/patch.blood) allows one incoming connection per destination. Call `preview` with the output first and recheck both ports with `commit`. On a disconnect call `remove` even if the user has only previewed a route. Audio processing and device discovery belong to the host.
+
+[WorkItem, UpdateFlow and LaunchGate](../plasma/operations.blood) consume application events. [ProgramClock, ProgramSwitch and MixerStrip](../plasma/broadcast.blood) accept external timestamps, acknowledged source changes and validated stereo frames. [Transport and ClipSpan](../plasma/transport.blood) share a caller-selected time unit. Keep the pending seek separate from confirmed playback until `settle`.
+
+Open [Studio tools](desktop-example.md#studio-tools) with Ctrl+G in Documents.
+[TreeGrid](../plasma/tree_grid.blood) takes unique nonzero row keys in parent-first order. Use `GridPreferences` to store width, order and sort in application preferences. Supply validated `CellEdit` entries to `apply`. To reject a batch pass the same entries and `true`. The operation refuses stale values and duplicate cells before changing anything.
+[Recurrence](../plasma/recurrence.blood) uses Monday as day zero. `after` excludes its argument. [TimeBrush](../plasma/insights.blood) uses absolute integer ticks and resolves ties toward the earlier sample. [EventTimeline](../plasma/events.blood) keeps expansion by group ID.
+
 - [`FileDrop`](components/item-transfer.md#external-files) validates local file offers. Use application-owned Browse for keyboard access.
 - [`Bridge.take_value()`](slider.md#numeric-requests) delivers Linux reader writes to application state. Use `slider_value` for a regular slider or range thumb.
 - [`plasma.desktop.Platform.read(window)`](platform.md) checks window capabilities. `WindowLife` tracks visibility, close decisions and display changes. `Bar.native_menu` exports a menu snapshot for hosts with an installer. The gallery keeps the in-window Menubar.
 - [`Speech.new()`](speech.md) manages explicit permission, dictation, playback progress and cancellation. Use `speech.controls` with application messages. The example uses an offline provider.
+- [`DocumentTabs`](components/dock.md#document-tabs) renders one document group with pinning, unsaved state, overflow and close confirmation. [`DockLayout.undock` and `redock`](components/dock.md#detach-and-return) use one outstanding `DockTicket` per layout.
 - [`DockLayout`](components/dock.md) arranges panels in tabs and splits that people can move, and saves the layout.
 - [`Editor`](components/editor.md) edits code with highlighting, folding, search and undo.
-- [`TextView`](components/text-view.md) shows Markdown or HTML that people can select and copy.
+- [`TextView`](components/text-view.md) supports cross-block selection, streamed Markdown, inline pictures and themed badges. [`FrameTrack` and `MediaCursor`](components/text-view.md#inline-content) schedule shared frames by visible pane.
+- [`DocumentMap`](desktop-example.md#interactive-history) groups search hits by row. Use `VirtualList.bookmark` and `restore_position` to return after a preview.
+- The [workspace setup example](desktop-example.md#workspace-setup) combines form validation, a conditional account step and a request-scoped questionnaire. These examples live in the gallery.
+- [`FontPicker`, `ColorPicker.render_wheel` and `PathPicker`](components/appearance.md) preview the current face, edit named color samples and load child branches on demand.
+- [`AttachmentBatch` and `Textarea.inspect_paste`](components/desktop-input.md#files-and-delayed-paste) separate draft edits from the application’s transfer decisions.
+- [`MediaPicker`](components/desktop-input.md#picking-media) paginates searchable favorites and preserves active tile identity.
+- [`HoldButton` and `NumberScrub`](components/desktop-input.md#confirmation-and-numbers) support cancelable pointer gestures and keyboard alternatives.
+- [`DataGrid.property` and `PropertyField`](components/desktop-input.md#editing-several-rows) snapshot the selected values for an atomic, validated edit.
+- [`TokenField`](components/token-field.md) validates delimited values on submit, with stable IDs for duplicate labels.
 - [`TitleBar`](components/title-bar.md) draws a title and window buttons. The optional Linux host handles window requests. Keep the system bar if the host cannot switch decorations.
 
 ## Calendar
