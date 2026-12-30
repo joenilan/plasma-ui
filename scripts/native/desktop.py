@@ -295,6 +295,44 @@ finally:
     print("AT-SPI account presentation verified", "revealed" if revealed else "concealed")
 
 
+def exercise_route_reader():
+    """Start on Microphone → Live after the pointer toggle."""
+    from atspi.speech import Speech
+
+    reader = Speech()
+
+    def hear(key, *expected):
+        reader.read()
+        type_keys([key])
+        deadline = time.monotonic() + 2
+        spoken = []
+        while time.monotonic() < deadline:
+            spoken.extend(reader.read())
+            if all(word in spoken for word in expected):
+                print("Routing", key, spoken)
+                return
+            sync(.05)
+        raise RuntimeError(f"Route announcement after {key}: expected {expected}, heard {spoken}")
+
+    try:
+        hear("Tab", "Microphone → Record", "check box not checked.")
+        hear("space", "checked")
+        hear("space", "not checked")
+        for state in ("offline", "online"):
+            click(403, 285)  # Disconnect or reconnect Music.
+            click(1210, 142)  # Last switch before the Music row.
+            if state == "offline":
+                hear("Tab", "Voice chat → Live", "check box checked.")
+            else:
+                hear("Tab", "Music → Live", "check box not checked.")
+                hear("Tab", "Music → Record", "check box checked.")
+            # Use a fresh client for each snapshot to exclude cached state.
+            subprocess.run(["python3", "-B", "scripts/native/atspi/routes.py", state],
+                           check=True, timeout=5)
+    finally:
+        reader.log.close()
+
+
 def exercise_setup(window):
     size = (570, 470)
     click(120, 770)
@@ -481,6 +519,8 @@ def exercise(process):
     matrix = capture("routing")
     click(563, 144)
     changed(matrix, capture("toggled"), (490, 127, 658, 161))
+    if os.getenv("PLASMA_PRIVATE_ATSPI") == "1":
+        exercise_route_reader()
     click(99, 383)
     studio = capture("studio")
     # Scrub the label with a captured pointer. Escape rolls back a live preview.
