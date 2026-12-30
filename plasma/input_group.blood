@@ -22,7 +22,7 @@ pub fn InputGroup.render<Msg>(group: InputGroup, mut v: ui.View<Msg>, key: str, 
     let spec = group.editor
     let m = p.metrics()
     let color = if spec.disabled { p.disabled_ink() } else { p.muted }
-    let edge = if spec.invalid { p.error } else if spec.disabled { p.outline } else { p.field_edge }
+    let edge = if spec.invalid { p.error } else if spec.disabled { p.disabled_edge() } else { p.field_edge }
     let frame = v.style(ui.Style { bg: .Some(ink(p.control)),radius: p.tokens.corners.control,
         border: .Some(ink(edge)),border_w: p.tokens.interaction.stroke })
     let root = v.open_row(key,ui.Box { w: spec.width,gap: m.stack,align: .Center,

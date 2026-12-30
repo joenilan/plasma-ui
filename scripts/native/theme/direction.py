@@ -134,7 +134,7 @@ def measure(h, baseline):
                 start = sample()
                 for _ in range(10):
                     for rtl in (False,True):
-                        h.sp.run([h.home/"control","Plasma UI","space"],check=True)
+                        h.sp.run([h.home/"control","Plasma UI for Blood","space"],check=True)
                         selected(rtl)
                 h.drain(.18)
                 _,ticks,changed,errors,_,_,allocs,amount = [b-a for a,b in zip(start,sample())]

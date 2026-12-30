@@ -5,7 +5,7 @@ Input Overlay consumes Plasma from the `blood/` directory on the `blood` branch 
 | Check | Where to run it | What it verifies |
 | --- | --- | --- |
 | `./scripts/test-package` | Plasma root | Blood resolves the exact Git revision (HEAD by default) and checks its matching gallery. Add `HEAD --native` to build and run it. |
-| `./scripts/test-overlay` | Plasma root | The overlay builds and runs against local 0.2.0 in a temporary workspace. The consumer checkout stays unchanged. |
+| `./scripts/test-overlay` | Plasma root | The overlay builds and runs against local Plasma UI for Blood 0.3.0 in a temporary workspace. The consumer checkout stays unchanged. |
 | `./run.sh --build` then `tests/private.sh` | Input Overlay's `blood/` directory | The app builds and runs its private demo with its verified local 0.2.0 snapshot. |
 
 To exercise the workspace dependency in the local linked worktree, run the following commands.
@@ -72,9 +72,9 @@ The separate native build uses the locked ABI, color, GPU, motion and UI package
 
 ### Next pin for Input Overlay
 
-**Target Plasma 0.2.0.** The overlay stays on Blood 0.0.25, and this workspace uses 0.0.26. The [candidate check](plasma-0.2.0-candidate.md#blood-0025-compatibility-warning) found two incompatible calls in `412460a` on 0.0.25. Keep the existing snapshot until the proposed Git revision passes a full consumer check. The overlay adopted an earlier snapshot of this Plasma version as a local workspace member. Upgrading Plasma’s toolchain does not refresh that snapshot. Its last Git pin was 0.1.0 at `1771878ac298af335713c837e619cc9ba0d2c393`. The [tested 0.2.0 revision](#verified-git-dependency) is available for a separate consumer migration. The overlay's lock covers external packages. Its checksums separately identify Plasma.
+**Plasma UI for Blood 0.3.0 targets Blood 0.0.28.** The working-tree test uses the consumer’s toolchain in a temporary copy. Keep the existing dependency until the overlay lead approves a verified Git revision.
 
-1. Run `./scripts/test-package 83417068f1538f90747603e361b09aa798187ba3 --native` in Plasma. Check the resolved version, commit and subtree hash.
+1. Run `./scripts/test-package v0.3.0 --native` in Plasma. Check the resolved version, commit and subtree hash.
 2. With the overlay lead, change the dependency in `app/package.blood` to a Git source with the approved full revision and `path: "plasma"`. Remove the local workspace member. Replace the launcher's snapshot bootstrap with a frozen fetch and verification of the Git source. Keep the version check and direct UI grant.
 3. Use the same `BLOOD_PKG_OFFICIAL_REPO` for all commands. Run `blood pkg lock`, inspect `blood pkg info plasma` and the lock diff, then test a fresh checkout without a pre-existing snapshot. Run `./run.sh --check`, `./run.sh --test`, `./run.sh --build` and `tests/private.sh` in the consumer.
 
@@ -97,9 +97,9 @@ The installed `blood guide packages` documents Git tag, branch and revision sele
 
 ## Native link boundary
 
-### Current Blood 0.0.26 workspace
+### Current Blood 0.0.28 workspace
 
-The [launcher script](../scripts/blood-env) reads the compiler version from [workspace.blood](../workspace.blood) and requires the SDK checkout to match `5e39bf1df33b6f948a10ad29dc8060682bf0233d`. See the [checks and source changes](getting-started.md#blood-0026).
+The [launcher script](../scripts/blood-env) selects the newest installed compiler unless overridden and checks the SDK against the resolver lock. See [updating Blood](gallery.md#updating-blood).
 
 The gallery is now a library with a `gallery.run()` function. [`examples/launcher`](../examples/launcher/main.blood) provides its host services, because 0.0.26 refuses them from a package that others depend on. The drag and accessible examples still start themselves. The [overlay check](../scripts/test-overlay) uses the consumer's own pinned compiler.
 

@@ -40,7 +40,7 @@ Chat first failed 9 of 9 windows on a busy machine. The reply had wrapped to a s
 
 ## Reproduce
 
-Run these under the shared Blood lock. Build with `scripts/native/build accessible`, then run `scripts/native/theme/check` with `--more`, `--more-speech`, `--menus` and `--menus-speech`. For the timings run `scripts/native/build more` and execute `build/native/more` three times.
+Run these under the shared Blood lock. Build with `scripts/native/build accessible`, then run `scripts/native/theme/check` with `--more`, `--more-speech`, `--menus` and `--menus-speech`. Each `--more` theme opens eight windows at once so every page fits the 180 second limit. Name pages after `--more-dark` to check just those. For the timings run `scripts/native/build more` and execute `build/native/more` three times.
 
 ## Compatibility
 

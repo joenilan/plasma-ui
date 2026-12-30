@@ -77,8 +77,7 @@ pub fn ActionFan.render<Msg>(f: ActionFan,mut v: ui.View<Msg>,key: str,name: str
     if f.open { fan_keys(mut v,0,labels.len,send) }
     let icon = v.open_row("symbol",ui.Box { w: .Fill,h: .Fill,align: .Center,justify: .Center })
     v.decorative()
-    let style_icon = type_style(mut v,22.0,ui.FACE_MEDIUM,p.active_thumb)
-    v.text("mark",if f.open { "×" } else { "+" },style_icon)
+    Icon { glyph: if f.open { .Close } else { .Plus },size: 18.0,color: .Some(p.active_thumb) }.decorative(mut v,"mark",p)
     v.end(move icon)
     v.end(move anchor)
     v.end(move root)

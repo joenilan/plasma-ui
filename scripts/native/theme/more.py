@@ -327,6 +327,15 @@ def navigation(p, capture):
     p.click('Browse')
     p.at('All albums')
     assert p.has('Browse', opened)
+    if p.narrow:
+        def bounds(name):
+            return Atspi.Component.get_extents(p.at(name), Atspi.CoordType.WINDOW)
+
+        left, right = bounds('All albums'), bounds('All tracks')
+        assert left.y == right.y and left.x + left.width < right.x
+        assert left.y + left.height < bounds('Replace with albums').y
+        last = bounds('Recent tracks')
+        assert last.height >= 24 and last.y + last.height <= 448
     capture('panel')
     p.h.control('Escape')
     p.absent('All albums')
@@ -933,6 +942,10 @@ def chart(p, capture):
         capture(stage)
         p.click('Next chart')
     p.at('Daily levels', plot)
+    # Blood shows focus only when it arrives from the keyboard.
+    p.h.control('Tab')
+    p.focused('Daily levels', plot)
+    capture('focus')
 
 
 def say_chart(p, say):
@@ -1091,6 +1104,10 @@ def title_bar(p, capture):
     p.click('Swap control sides')
     capture('swapped')
     p.click('Swap control sides')
+    assert Atspi.Component.grab_focus(p.at('Minimize window'))
+    p.h.control('Tab')
+    p.focused('Maximize window')
+    capture('focus')
     p.click('Full screen', toggle)
     p.at('Full screen', label)
     p.click('Full screen', toggle)

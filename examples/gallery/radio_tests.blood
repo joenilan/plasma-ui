@@ -72,6 +72,12 @@ test "radio entry restores selection and arrows select across disabled options i
             let a = w.rect_of(first) ?? ui.Rect.zero()
             let c = w.rect_of(last) ?? ui.Rect.zero()
             assert a.w >= 24.0 && a.h >= 24.0 && c.w >= 24.0 && c.h >= 24.0
+            let face = root.child("options").child("a").child("face")
+            let ring = w.rect_of(face.child("ring")) ?? ui.Rect.zero()
+            let label = w.rect_of(face.child("label")) ?? ui.Rect.zero()
+            assert ring.w == 16.0 && label.w > 0.0
+            if rtl { assert ring.right() == a.right()-6.0 && label.x >= a.x+6.0 }
+            else { assert ring.x == a.x+6.0 && label.right() <= a.right()-6.0 }
             if axis is .Vertical { assert a.bottom() <= c.y }
             else if rtl { assert c.right() <= a.x }
             else { assert a.right() <= c.x }

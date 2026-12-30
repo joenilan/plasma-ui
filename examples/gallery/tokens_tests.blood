@@ -10,7 +10,8 @@ test "default tokens preserve standalone palettes, named themes and explicit col
         assert t.elevation.card.alpha == 0.0 && t.elevation.dialog.alpha == 0.0 && t.elevation.scrim == 0.52
         assert t.interaction.stroke == 1.0 && t.interaction.selected_mix == 0.12
         assert t.interaction.hover_mix == 0.06 && t.interaction.notice_mix == 0.07
-        assert p.disabled_ink() == p.muted
+        // High contrast mutes text only slightly, so disabled text has its own gray.
+        assert p.disabled_ink() == (if p.background == 0u32 { 0x8f8f98u32 } else { p.muted })
     }
 }
 

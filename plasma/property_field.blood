@@ -69,7 +69,7 @@ pub fn PropertyField.render<Msg>(f: PropertyField,mut v: ui.View<Msg>,key: str,t
     typography(mut v,"count","${f.count()} selected",.Caption,p)
     v.end(move top)
     let row = v.open_row("line",ui.Box { w: .Fill,gap: 8.0,align: .Center })
-    let style = field_style(mut v,p)
+    let style = hinted_field_style(mut v,f.draft.len == 0,p)
     v.field("value",title,f.draft,ui.FieldSpec { w: .Fill,h: .Fixed(p.metrics().control),style },{ move text => send(.Edit(move text)) })
     node_label(mut v,title,", ${status}")
     if f.dirty { v.on_key(.Enter,ui.Mods {},send(.Apply)) }

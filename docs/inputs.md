@@ -4,6 +4,8 @@ Open **Text field → Inputs** in the [gallery](../examples/gallery/inputs.blood
 
 ## Field and label
 
+In Plasma’s input, labeled field and textarea controls, an empty editor uses the palette’s muted ink for the hint. Entering a value restores normal text contrast. The caret keeps the text color and disabled inputs keep their disabled ink. A hint can disappear while typing, so give the field a persistent label.
+
 Keep a `ui.TextField` in application state and apply accepted changes with `apply_change`. Choose a nonempty label and a stable editor key. Call `Field.id(root)` with the ID of the field container to obtain the focus target. The same ID survives help, validation, density and enabled-state changes. A nonempty error sets invalid state. Required is a visible and semantic indication. The application enforces the rule.
 
 ```blood

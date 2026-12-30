@@ -4,7 +4,9 @@ This is a short record of changes that affect Blood applications. The [activity 
 
 ## Unreleased
 
-See the [0.2.0 Blood candidate](docs/plasma-0.2.0-candidate.md) for the exact revision, rollback instructions and platform checks.
+## 0.3.0 · 2026-12-30
+
+This Blood release brings the desktop controls, Linux accessibility improvements, visual updates and redraw optimizations together. The [earlier candidate](docs/plasma-0.2.0-candidate.md) remains a historical reference. Windows, macOS and physical hardware were not verified for 0.3.0.
 
 ### Added
 
@@ -57,7 +59,7 @@ See the [0.2.0 Blood candidate](docs/plasma-0.2.0-candidate.md) for the exact re
 - [Component guides](docs/components/) with examples that are compiled by `./scripts/check-guides`.
 - [Alert Dialog](docs/alert-dialog.md) supports an explicit decision, cancellation during work, failure and retry. Focus enters on Cancel. Empty or whitespace-only labels are rejected.
 - [Tabs](docs/api.md#tabs), horizontal or vertical, as one Tab stop or many. On Linux a screen reader hears a tab list, and each tab leads to its panel.
-- The [MIT License](LICENSE) now covers Plasma UI. Dependencies keep their own licenses.
+- The [MIT License](LICENSE) now covers Plasma UI for Blood. Dependencies keep their own licenses.
 - The [Windows starter guide](docs/getting-started.md#prepare-windows) covers prerequisites and the first window, with measured results and limits.
 - [Agent steps](docs/agent-steps.md): Task, Plan, Tool with approval, Queue, Reasoning and Chain of Thought.
 - [Results](docs/results.md): Stack Trace, Test Results, Terminal output, Subagent and Trace.
@@ -83,6 +85,22 @@ See the [0.2.0 Blood candidate](docs/plasma-0.2.0-candidate.md) for the exact re
 
 ### Fixed
 
+- Reduced warm redraw work and allocations across data-heavy controls: `TerminalGrid` coalesces contiguous 1-column printable ASCII runs sharing styling while keeping cursor, wide-grapheme and non-ASCII cells individual; `DataGrid` replaces per-cell column scans with a running visible-column counter and lazily caches cell styles; `Editor`, `CodeBlock`, `routing_matrix`, `VirtualList`, `calendar`, `select` and `DocumentMap` lazily hoist loop-invariant styles; `ColorPicker` precomputes its checkerboard pair and uses `canvas_static` (along with `select`'s arrow); `Scope` and focused `VirtualList` format long accessibility values without warm heap allocations using `std.text.write_decimal`; and unavailable `routing_matrix` cells now use `Palette.tab_off_ink()` to match disabled chips and status items.
+- Buttons have one cyan focus edge. Only filled buttons, whose edge would not show, keep Blood's outer ring. Everything else follows the same rule, including trees, tables, data grids, the editor, the terminal, tasks, stack traces and [one-time codes](docs/otp.md). Disabled buttons lose their fill and keep an outline.
+- Empty search, date, time, token and property fields mute their hints, so a hint no longer looks like a value. Narrow time segments no longer show a cut-off name.
+- Close, add, remove, month arrow and overflow symbols are drawn as [vector icons](docs/icon.md) and stay centered in any font. Grid layout has a corner grip that mirrors in right-to-left layouts.
+- [Charts](docs/components/chart.md) and `TimeBrush.plot` now show keyboard focus. Blood paints no border on a bare canvas, so they never had one. Carousel slides and title bar buttons use the same cyan edge. A [Range Slider](docs/range-slider.md) outlines only the thumb being moved, not half the rail. Toolbar links are underlined only as far as their text.
+- Title bar buttons, attachment and token actions and the desktop example draw their symbols as icons, with spoken names. Set `Chip.glyph` to do the same in your app. It shows the same hover, selected and focus marks as a text chip. `node_label` now names a control made of several nodes as a whole.
+- Disabled controls look disabled in high contrast. Their text is a mid gray, and fields, selects and sliders use a fainter edge from the new `Palette.disabled_edge()`. A disabled switch is an outline with a gray knob in every theme. Disabled chips and status items fade.
+- The current cell of a data grid has a neutral border at rest. It turns cyan only while the grid has keyboard focus. Task rows have a small inset, so their icons stay clear of the edge.
+- [Scroll edges](docs/scroll-fade.md) use hairlines beside the content. Actions in alerts, toasts and empty states fit their labels.
+- Vertical tabs keep the selection mark clear of keyboard focus. Radio buttons have more room inside the focus border. The narrow Navigation demo reserves room for the open panel, and the Menus demo keeps its buttons in place as the status changes.
+- Empty inputs and textareas show a quieter hint. Switch labels have more room beside the focus ring, and data grid headers use one continuous band with space before the sort arrow.
+- Studio tools are grouped by task. The overlay designer uses pressed toggles, mixer labels line up with the meters, and the clip timeline shows times beside the sliders. The optional `fit_width` argument on `TreeGrid.render` lets columns share spare width without changing preferences.
+- Fixed dark backgrounds behind channel names in light mode. Tree grid headings now align with their values. Studio tools use outlined cards, muted disabled actions and aligned preference and layer columns. The schedule keeps the date and time zone together.
+- The Studio launcher switches the Documents theme and remembers its own spacing until the window closes. Escape returns to Tools or, at narrow widths, Quick open. Tree branches, heatmap warnings and the overlay canvas have clearer keyboard focus.
+- [Studio tools](docs/desktop-example.md#studio-tools) now keep the heatmap, label coordinates and expanded session log visible at 540 × 400. The control room stacks actions below status, and the control desk offers a separate segment chart when it cannot fit beside the mixer. `TimeBrush.plot` accepts an optional height.
+
 - The optional [Linux text host](docs/text.md#shared-linux-layout) resolves missing glyphs and lays out mixed-direction labels and editable fields in visual order.
 
 - With the Linux bridge, tables report their size, rows, cells and column headers, and Orca speaks every move between similar rows.
@@ -93,10 +111,14 @@ See the [0.2.0 Blood candidate](docs/plasma-0.2.0-candidate.md) for the exact re
 
 ### Compatibility
 
-- The package reports 0.2.0. The [starter](docs/getting-started.md) follows a branch. Keep the resolved revision in your lockfile when comparing builds.
-- Blood 0.0.26 is the workspace toolchain, for the library, gallery, examples and Linux packages. See the [checks and changes](docs/getting-started.md#blood-0026) and the [Windows notes](docs/getting-started.md#what-is-proven-on-windows).
-- Input Overlay uses an earlier snapshot on Blood 0.0.25. See the [0.0.25 compatibility warning](docs/plasma-0.2.0-candidate.md#blood-0025-compatibility-warning) before changing a pin.
+- `QuietStyle.transparent` now defaults to `true`, so `.Quiet` buttons show the surface behind them. Set it to `false` where a quiet button needs an opaque fill over other content.
+- The high contrast palette now sets `tokens.interaction.disabled_text`. An app that replaces `tokens` there should carry the value over.
+- `plasma.Glyph` has seven more variants (`Left`, `Right`, `Plus`, `Minus`, `More`, `Minimize` and `Maximize`), so an exhaustive `match` on it needs them or a `_` arm.
+- Replace `box.adjust(grip, start, at, crop, aspect, snap)` with `box.adjust(grip, start, at, plasma.TransformOptions { crop, aspect, snap })`. Omit the options for an unconstrained drag.
+- The [starter](docs/getting-started.md) follows a branch. Use the Git tag `v0.3.0` to select this release and commit the resolver lockfile with your application.
+- Blood 0.0.28 is the tested compiler. The workspace leaves compiler selection open. See [updating Blood](docs/gallery.md#updating-blood) for the lockfile and Linux SDK steps.
+- Input Overlay compatibility covers a temporary workspace on Blood 0.0.26. Its dependency selection is separate.
 - `plasma.Locale` has six more variants, so an exhaustive `match` on it needs them or a `_` arm. Calendar days are now named “February 29, 2024” in US English instead of “29 February 2024”.
 - The gallery's entry is now `launcher.main`. `./run.sh` is unchanged.
 
-This entry covers changes on `main` since [2bd92e4](https://github.com/zomlit/plasma-ui/commit/2bd92e4). Unreleased entries do not establish a release date or a compatibility guarantee.
+This entry covers development since [2bd92e4](https://github.com/zomlit/plasma-ui/commit/2bd92e4). The API remains experimental.

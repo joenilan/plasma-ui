@@ -19,6 +19,26 @@ priv fn menu_step(mut w: ui.Scene<gallery.Msg>, mut s: gallery.State) {
     }
 }
 
+test "menu feedback stays on one line without moving narrow toolbar buttons" {
+    for compact in [false,true] {
+        let w = ui.Scene.new<gallery.Msg>(480.0,470.0)
+        let s = menus(0,compact)
+        let top = gallery.sample_id(1).child("heading")
+        menu_step(mut w,mut s)
+        let edit = w.rect_of(gallery.menu_opener(EDIT)) ?? ui.Rect.zero()
+        for note in ["Saved","Save as template","Opened Meeting notes"] {
+            s.menus.note = note.clone()
+            w.invalidate()
+            menu_step(mut w,mut s)
+            let title = w.rect_of(top.child("buttons")) ?? ui.Rect.zero()
+            let status = w.rect_of(top.child("chosen")) ?? ui.Rect.zero()
+            assert status.x > title.right() && status.right() <= 480.0
+            assert status.h > 0.0 && status.h < 24.0 && status.bottom() < edit.y
+            assert w.rect_of(gallery.menu_opener(EDIT)) is .Some(next) && next.y == edit.y
+        }
+    }
+}
+
 priv fn menu_input(mut w: ui.Scene<gallery.Msg>, mut s: gallery.State, ev: ui.Input) {
     w.input_with(mut s,ev,gallery.draw,gallery.on)
     gallery.settle_menus(mut s,mut w)

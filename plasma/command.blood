@@ -329,8 +329,8 @@ priv fn CommandPalette.speech(c: CommandPalette, commands: [Command], at: u64, w
 priv fn CommandPalette.filter<Msg>(c: CommandPalette, mut v: ui.View<Msg>, owner: FocusScope, spec: CommandSpec,
     p: Palette, send: |move CommandEvent| -> Msg) {
     let pad = p.tokens.space.related
-    let style = v.style(ui.Style { font: ui.Font.sized(p.tokens.type_scale.title,ui.FACE_REGULAR),color: .Some(ink(p.text)),
-        bg: .Some(ink(p.surface)),radius: p.tokens.corners.control,pad: ui.Insets.xy(pad+p.tokens.space.inline_gap,0.0) })
+    let style = v.style(ui.Style { font: ui.Font.sized(p.tokens.type_scale.title,ui.FACE_REGULAR),color: .Some(ink(if c.query.len == 0 { p.muted } else { p.text })),
+        caret_ink: .Some(ink(p.text)),bg: .Some(ink(p.surface)),radius: p.tokens.corners.control,pad: ui.Insets.xy(pad+p.tokens.space.inline_gap,0.0) })
     v.field("filter",spec.filter,c.query,ui.FieldSpec { style,h: .Fixed(p.metrics().control) },
         { move text => send(CommandEvent { owner,act: .Query(move text) }) })
     // A description on a Blood 0.0.25 field replaces the length it selects by, so link a note.

@@ -1,4 +1,4 @@
-# Contributing to Plasma UI
+# Contributing to Plasma UI for Blood
 
 Start with a task you can repeat in the [gallery](README.md#build-and-run-the-example). A good report can be as small as a key sequence, the control that had focus, and where focus went.
 

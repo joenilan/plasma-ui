@@ -22,7 +22,7 @@ pub fn Empty.render<Msg>(state: Empty, mut v: ui.View<Msg>, key: str, p: Palette
     typography(mut v,"title",state.title,.Heading,p)
     typography(mut v,"guidance",state.guidance,.Body,p)
     if std.text.trim_start_view(state.action).len() > 0 {
-        let spec = ButtonSpec { kind: .Primary, width: .Fill, disabled: state.disabled }
+        let spec = ButtonSpec { kind: .Primary, disabled: state.disabled }
         button_with(mut v,"action",state.action,spec,p,move action)
     }
 }

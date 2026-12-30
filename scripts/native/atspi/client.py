@@ -117,7 +117,7 @@ def action_checks():
     while True:
         drain(.25)
         apps = (desktop.get_child_at_index(i) for i in range(desktop.get_child_count()))
-        root = next((x for x in apps if x and x.get_name() == 'Plasma UI'), None)
+        root = next((x for x in apps if x and x.get_name() == 'Plasma UI for Blood'), None)
         if root and root.get_child_count():
             break
         assert time.monotonic() < until, 'Private gallery did not register'
@@ -294,8 +294,8 @@ def check(step):
         assert len(announcements) == (0 if step == 'selected' else 1), announcements
         return
     applications = [desktop.get_child_at_index(i) for i in range(desktop.get_child_count())]
-    app = next((x for x in applications if x and x.get_name() == 'Plasma UI'), None)
-    assert app, f'No Plasma UI application in {[x.get_name() for x in applications if x]}'
+    app = next((x for x in applications if x and x.get_name() == 'Plasma UI for Blood'), None)
+    assert app, f'No Plasma UI for Blood application in {[x.get_name() for x in applications if x]}'
     assert app.get_role() == Atspi.Role.APPLICATION
     nodes = list(tree(app))
     if step in ('moved', 'filtered', 'picked'):

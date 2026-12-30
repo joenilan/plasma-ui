@@ -161,7 +161,7 @@ priv fn resize_handle<Msg>(mut v: ui.View<Msg>, a: Pane, b: Pane, i: u64, name: 
     let stack = v.open_stack("handle",ui.Box { w: if vertical { .Fill } else { .Fixed(hit) },
         h: if vertical { .Fixed(hit) } else { .Fill },align: .Center,justify: .Center })
     defer v.end(move stack)
-    let style = v.style(ui.Style { focus_for: v.scope_id().child("action"),..action })
+    let style = v.style(action)
     v.button_box("action",name,.Fill,.Fill,style,send(i,.Toggle))
     v.describe_u64(0u8,a.size.to_u64())
     v.describe_range(a.size,lower_stop(a,b),a.size+b.size-lower_stop(b,a),true,true)

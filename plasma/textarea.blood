@@ -119,7 +119,7 @@ pub fn textarea<Msg>(mut v: ui.View<Msg>, key: str, label: str, state: Textarea,
     let high = std.num.max<u64>(low,size.max_rows)
     let rows = std.num.min<u64>(high,std.num.max<u64>(low,size.rows))
     let height = textarea_height(p,rows)
-    let style = field_style(mut v,p)
+    let style = hinted_field_style(mut v,state.committed.len == 0 && state.composed.len == 0,p)
     let node = v.decl.len()
     let h: ui.Sizing = if size.auto_grow { .Hug } else { .Fixed(height) }
     v.editor_in_styled(key,label,.Fill,h,style,state.document,state.pane)

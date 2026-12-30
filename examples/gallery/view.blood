@@ -29,16 +29,16 @@ fn workspace_layout(width: f32, scale: f32, p: plasma.Palette) -> WorkspaceLayou
 }
 
 fn navigation(s: State, mut v: ui.View<Msg>, p: plasma.Palette, rail: f32) {
-    let logo = plasma.type_style(mut v,p.tokens.type_scale.title,ui.FACE_SEMIBOLD,p.text)
+    let logo = plasma.type_style(mut v,if rail < 170.0 { 11.0 } else { 12.0 },ui.FACE_SEMIBOLD,p.text)
     let section = plasma.type_style(mut v,p.tokens.type_scale.caption,ui.FACE_MEDIUM,p.muted)
     let label = plasma.type_style(mut v,p.tokens.type_scale.body,ui.FACE_REGULAR,p.muted)
-    let search = plasma.field_style(mut v,p)
+    let search = plasma.hinted_field_style(mut v,s.query.len == 0,p)
     let m = p.metrics()
     let narrow = v.width() < NARROW
     v.col("sidebar",ui.Box { w: .Fixed(rail), h: .Fill, pad: ui.Insets.xy(7.0,0.0) }) { mut v =>
         v.row("brand",ui.Box { h: .Fixed(40.0), gap: p.tokens.space.inline_gap, align: .Center, pad: ui.Insets.xy(6.0,0.0) }) { mut v =>
-            icon(mut v,99,p.accent)
-            v.text("title","Plasma UI",logo)
+            if rail >= 170.0 { icon(mut v,99,p.accent) }
+            v.text("title","Plasma UI for Blood",logo)
         }
         v.field("query","Filter components",s.query,ui.FieldSpec { h: .Fixed(m.control), style: search },{ move q => .Query(move q) })
         // The editor stays live. Only the page list and its static icons can be replayed.
@@ -50,13 +50,15 @@ fn navigation(s: State, mut v: ui.View<Msg>, p: plasma.Palette, rail: f32) {
         let both = spare >= 36.0
         let available = (room-heading.to_f32()*(if both { 2.0f32 } else { 1.0f32 }))/count
         let row = std.num.max<f32>(plasma.MIN_TARGET,std.num.min<f32>(available,m.control)).to_u32()
-        let rev = ui.Stamp.stamp(((s.page,s.effective().index(),s.accent),s.icons,(row,narrow,heading),ui.Stamp.stamp(s.query)))
+        let rev = ui.Stamp.stamp(((s.page,s.effective().index(),s.accent),s.icons,(row,narrow,heading,s.more.shown()),ui.Stamp.stamp(s.query)))
         v.col_rev("pages",rev,ui.Box {}) { mut v =>
             let h = row.to_f32()
             let left = if !s.icons { 9.0f32 } else if narrow { 25.0f32 } else { 29.0f32 }
             let normal = tab_style(mut v,p,h,left,false)
             let selected = tab_style(mut v,p,h,left,true)
-            let found = false
+            let rows = 0u64
+            let shown = s.more.shown()
+            let direct = shown != 0 && more_matches(s.more.page,s.query)
             for n in 0..(SLIDER+1) {
                 let i = if n == 0 { 0u64 } else if n == 1 { OVERLAY } else if n >= FOCUS { n } else { n-1 }
                 if i == 0 || i == 1 {
@@ -67,8 +69,8 @@ fn navigation(s: State, mut v: ui.View<Msg>, p: plasma.Palette, rail: f32) {
                     } else if i == 0 && s.query.len > 0 { v.spacer("gap",.Fill,.Fixed(10.0)) }
                 }
                 if !s.matches(i) { continue }
-                found = true
-                let active = s.page == i
+                rows += 1
+                let active = s.page == i && !(i == SLIDER && direct)
                 let style = if active { selected } else { normal }
                 v.stack_at("tab",i,ui.Box { h: .Fixed(h) }) { mut v =>
                     let name = if narrow && i == MANAGEMENT { "Focus manager" } else if narrow && i == KEYBOARD { "Keyboard" } else { title(i) }
@@ -82,7 +84,20 @@ fn navigation(s: State, mut v: ui.View<Msg>, p: plasma.Palette, rail: f32) {
                     }
                 }
             }
-            if !found { v.text("empty","No matches",label) }
+            // Name the components that live behind Slider & Toggle. The list has
+            // no scroll, so stop at the number of rows that always fit.
+            for i in 0..MORE_PAGES.len {
+                if rows > SLIDER { break }
+                let page = MORE_PAGES[i]
+                if !more_matches(page,s.query) { continue }
+                rows += 1
+                let active = shown == i+1
+                v.stack_at("component",i,ui.Box { h: .Fixed(h) }) { mut v =>
+                    v.button_box("target",more_title(page),.Fill,.Fill,if active { selected } else { normal },.Component(page))
+                    v.describe(if active { ui.SELECTED | ui.SELECTABLE } else { ui.SELECTABLE },"")
+                }
+            }
+            if rows == 0 { v.text("empty","No matches",label) }
         }
     }
 }
@@ -317,9 +332,9 @@ priv fn workspace(s: State, mut v: ui.View<Msg>, p: plasma.Palette) {
         if s.footer {
             plasma.rule(mut v,"foot-line",p)
             v.row("status",ui.Box { h: .Fixed(21.0),pad: ui.Insets.xy(14.0,0.0),align: .Center }) { mut v =>
-                v.text("version","Plasma UI  0.2.0",footer)
+                v.text("version","Plasma UI for Blood  0.3.0",footer)
                 v.space()
-                v.text("toolchain","Blood 0.0.26",footer)
+                v.text("toolchain","Blood 0.0.28",footer)
             }
         }
     }

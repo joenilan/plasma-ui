@@ -64,15 +64,15 @@ fn pane_settings(s: PaneSettings,mut v: ui.View<PaneStudioEvent>,p: plasma.Palet
     pane_chip(mut v,"back","Back",p,.Settings(.Back))
     v.end(move bar)
     if s.selected == 3 {
-        let style = plasma.field_style(mut v,p)
+        let style = plasma.hinted_field_style(mut v,s.query.len == 0,p)
         v.field("search","Search sections, keywords or dependencies",s.query,ui.FieldSpec { w: .Fill,h: .Fixed(34.0),style },{ move text => .Settings(.Search(move text)) })
         let found = false
         for i in 0..3u64 {
             if !s.results[i] { continue }
             found = true
             let row = v.open_row_ix(i,ui.Box { w: .Fill,gap: 16.0,align: .Center })
-            pane_chip(mut v,"reveal",SETTING_NAMES[i],p,.Settings(.Reveal(i)))
-            plasma.typography(mut v,"path",SETTING_PATHS[i],.Body,p)
+            pane_chip(mut v,"reveal",SETTING_NAMES[i],p,.Settings(.Reveal(i)),false,136.0)
+            plasma.typography(mut v,"path",SETTING_PATHS[i],.Caption,p)
             v.end(move row)
         }
         if !found { plasma.typography(mut v,"empty","No settings found",.Body,p) }
@@ -84,8 +84,10 @@ fn pane_settings(s: PaneSettings,mut v: ui.View<PaneStudioEvent>,p: plasma.Palet
         if s.selected < 2 {
             for i in 0..2u64 {
                 let row = v.open_row_ix(i,ui.Box { w: .Fill,gap: 12.0,align: .Center })
+                let name = v.open_row("name",ui.Box { w: .Fixed(136.0),align: .Center })
                 plasma.status_dot(mut v,"label",SETTING_NAMES[i],if i == s.selected { p.accent } else { p.muted },p)
-                pane_chip(mut v,"toggle",if s.enabled[i] { "Disable" } else { "Enable" },p,.Settings(.Toggle(i)),!s.unlocked(i))
+                v.end(move name)
+                pane_chip(mut v,"toggle",if s.enabled[i] { "Disable" } else { "Enable" },p,.Settings(.Toggle(i)),!s.unlocked(i),76.0)
                 if !s.unlocked(i) { plasma.typography(mut v,"why","Requires input device",.Caption,p) }
                 v.end(move row)
             }
@@ -95,9 +97,8 @@ fn pane_settings(s: PaneSettings,mut v: ui.View<PaneStudioEvent>,p: plasma.Palet
             pane_chip(mut v,"high","Preview contrast",p,.Settings(.Preview(false)))
             pane_chip(mut v,"cancel","Cancel preview",p,.Settings(.Cancel))
             v.end(move options)
-            let q = if s.draft.mode is .Some { s.preview(plasma.Theme {}) } else { p }
-            let preview = v.open_col("sample",ui.Box { w: .Fill,gap: 12.0,pad: ui.Insets.all(18.0),
-                style: v.style(ui.Style { bg: .Some(plasma.ink(q.surface)),radius: q.tokens.corners.row }) })
+            let q = if s.draft.mode is .Some { s.preview(plasma.Theme { density: p.density }) } else { p }
+            let preview = v.open_col("sample",ui.Box { w: .Fill,gap: 12.0,pad: pane_card_inset(q,18.0,18.0),style: v.style(pane_card(q)) })
             plasma.status_dot(mut v,"label",if s.draft.mode is .None { "Current theme" } else if s.draft.mode is .Some(.Light) { "Light preview" } else { "Contrast preview" },q.accent,q)
             plasma.typography(mut v,"text","Studio microphone   /   Input 1",.Body,q)
             plasma.typography(mut v,"help","This sample inherits its own palette.",.Caption,q)

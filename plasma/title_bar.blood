@@ -94,26 +94,16 @@ priv fn title_button<Msg>(mut v: ui.View<Msg>, key: str, name: str, request: Tit
     } else { ink(p.hover) }
     let style = v.style(ui.Style { hover_bg: .Some(hover),bg: .Some(ui.Color.clear()),
         radius: p.tokens.corners.control,color: .Some(ui.Color.clear()),font: ui.Font.sized(0.0,0u8),
-        focus_for: if b.disabled { ui.Id.none() } else { button_id(v.scope_id()) } })
+        border_w: p.tokens.interaction.stroke,border: .Some(ui.Color.clear()),pressed_border: .Some(ink(p.focus)) })
     v.button_box("control",name,.Fill,.Fill,style,send(.Request(request)))
     if b.disabled { v.describe(ui.DISABLED,"") }
     let face = v.open_row("face",ui.Box { w: .Fill,h: .Fill,align: .Center,justify: .Center })
     defer v.end(move face)
     v.decorative()
-    if request is .Close | .Restore {
-        Icon { glyph: if request is .Close { .Close } else { .Copy },color: .Some(fg) }.decorative(mut v,"symbol",p)
-    } else {
-        let pen = ui.canvas.StrokeStyle { width: 1.3,ink: ink(fg),caps: ui.CAP_ROUND }
-        v.canvas_static("symbol",ui.Size { w: 16.0,h: 16.0 }) { mut c =>
-            c.line(ui.canvas.Pt.new(3.5,12.5),ui.canvas.Pt.new(12.5,12.5),pen)
-            if request is .Maximize {
-                c.line(ui.canvas.Pt.new(3.5,12.5),ui.canvas.Pt.new(3.5,3.5),pen)
-                c.line(ui.canvas.Pt.new(3.5,3.5),ui.canvas.Pt.new(12.5,3.5),pen)
-                c.line(ui.canvas.Pt.new(12.5,3.5),ui.canvas.Pt.new(12.5,12.5),pen)
-            }
-        }
-        v.decorative()
+    let glyph: Glyph = match request {
+        .Close => .Close, .Restore => .Copy, .Maximize => .Maximize, _ => .Minimize
     }
+    Icon { glyph,color: .Some(fg) }.decorative(mut v,"symbol",p)
 }
 
 priv fn TitleBar.buttons<Msg>(b: TitleBar, mut v: ui.View<Msg>, p: Palette, send: |TitleEvent| -> Msg) {
@@ -130,7 +120,8 @@ priv fn TitleBar.buttons<Msg>(b: TitleBar, mut v: ui.View<Msg>, p: Palette, send
 priv fn TitleBar.caption<Msg>(b: TitleBar, mut v: ui.View<Msg>, title: str, width: f32,
     p: Palette, send: |TitleEvent| -> Msg) {
     let fg = if b.active { p.text } else { p.muted }
-    let style = v.style(ui.Style { focus_for: v.scope_id().child("caption") })
+    let style = v.style(ui.Style { border: .Some(ui.Color.clear()),border_w: p.tokens.interaction.stroke,pressed_border: .Some(ink(p.focus)),
+        radius: p.tokens.corners.control })
     let area = v.open_row("caption",ui.Box { style,w: .Fill,h: .Fill,align: .Center,gap: 6.0 })
     Icon { glyph: b.icon,color: .Some(fg) }.decorative(mut v,"icon",p)
     crumb_text(mut v,title,width-24.0,fg,p)

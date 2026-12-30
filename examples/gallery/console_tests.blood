@@ -77,3 +77,74 @@ test "panes preview hands focus to the dialog and restores its trigger" {
     panes_key(mut a,mut w,.Key { key: .Escape,mods: ui.Mods {} })
     assert !a.console.preview.dialog && w.focused() == trigger
 }
+
+priv fn decl_text_of(d: ui.engine.Decl, id: ui.Id) -> str {
+    let .Some(ix) = d.find(id) else { return "" }
+    let i = ix.to_u64()
+    let a = d.text_at[i].to_u64()
+    let n = d.text_len[i].to_u64()
+    std.text.from_utf8_lossy(d.bytes.view_of()[a..a+n])
+}
+
+test "panes terminal coalesced runs preserve cursor ime rect wide cells and selection" {
+    let a = gallery.PaneWorkspace {}
+    let cmds = ui.Cmds.new<gallery.PaneStudioEvent>()
+    let w = ui.Scene.new<gallery.PaneStudioEvent>(800.0,480.0)
+    defer w.close()
+    a.script.visible = true
+    a.console.update(.Show,mut cmds)
+    let id = gallery.console_id()
+    // Select cells 2..6 ("udio") on row 9 ("studio > ") and color cells 2..4 ("om") on row 7 ("room tone").
+    a.console.grid.select(plasma.TerminalPoint { row: 9,cell: 2 },false)
+    a.console.grid.select(plasma.TerminalPoint { row: 9,cell: 6 },true)
+    a.console.grid.rows[7].cells[2].foreground = .Some(0x91d7ba)
+    a.console.grid.rows[7].cells[3].foreground = .Some(0x91d7ba)
+    a.console.grid.rows[7].cells[2].background = .Some(0x20222a)
+    a.console.grid.rows[7].cells[3].background = .Some(0x20222a)
+    render_pane(a,mut w)
+    panes_key(mut a,mut w,.Focus(id))
+    assert w.focused() == id
+    let .Some(body) = w.rect_of(id) else { assert false; return }
+    // Verify selection split row 9 ("studio > ") into exact coalesced runs + individual cursor at cell 8.
+    let d = w.slab.v.decl
+    assert decl_text_of(d,id.index(9).index(0).child("glyph")) == "st"
+    assert decl_text_of(d,id.index(9).index(2).child("glyph")) == "udio"
+    assert decl_text_of(d,id.index(9).index(6).child("glyph")) == " >"
+    assert decl_text_of(d,id.index(9).index(8).child("glyph")) == " "
+    let .Some(u0) = d.find(id.index(9).index(0)) else { assert false; return }
+    let .Some(s2) = d.find(id.index(9).index(2)) else { assert false; return }
+    assert d.style[u0.to_u64()] != d.style[s2.to_u64()]
+    // Verify custom fg/bg split row 7 ("room tone") at exact color boundaries.
+    assert decl_text_of(d,id.index(7).index(0).child("glyph")) == "ro"
+    assert decl_text_of(d,id.index(7).index(2).child("glyph")) == "om"
+    assert decl_text_of(d,id.index(7).index(4).child("glyph")) == " tone"
+    let .Some(r0) = d.find(id.index(7).index(0)) else { assert false; return }
+    let .Some(r2) = d.find(id.index(7).index(2)) else { assert false; return }
+    assert d.style[r0.to_u64()] != d.style[r2.to_u64()]
+    // Verify cursor horizontal x independently from body.x + 8.0 (padding) + 8 * cell_w.
+    let .Some(c1) = w.rect_of(id.index(9).index(8)) else { assert false; return }
+    let cell_w = c1.w
+    assert cell_w > 0.0 && c1.h > 0.0
+    assert std.f32.abs(c1.x - (body.x + 8.0 + 8.0 * cell_w)) < 0.05
+    a.console.grid.settle(mut w,id)
+    assert w.slab.shown.ime_cursor.active != 0
+    assert std.f32.abs(w.slab.shown.ime_cursor.x - (body.x + 8.0 + 8.0 * cell_w)) < 0.05
+    assert w.slab.shown.ime_cursor.w == cell_w
+    // Move cursor after wide emoji on row 8 ("mix 🎧 ready": 4 ASCII + 2-col emoji + 1 space = 7 cols).
+    a.console.grid.cursor = plasma.TerminalPoint { row: 8,cell: 6 }
+    w.invalidate()
+    render_pane(a,mut w)
+    let .Some(emoji) = w.rect_of(id.index(8).index(4)) else { assert false; return }
+    let .Some(after) = w.rect_of(id.index(8).index(6)) else { assert false; return }
+    assert std.f32.abs(emoji.w - 2.0 * cell_w) < 0.05
+    assert std.f32.abs(after.x - (body.x + 8.0 + 7.0 * cell_w)) < 0.05
+    a.console.grid.settle(mut w,id)
+    assert w.slab.shown.ime_cursor.active != 0
+    assert std.f32.abs(w.slab.shown.ime_cursor.x - (body.x + 8.0 + 7.0 * cell_w)) < 0.05
+    // Active composition renders in the cursor slot without losing its anchor.
+    assert a.console.grid.input(.Preedit { text: "に" }) is .None
+    w.invalidate()
+    render_pane(a,mut w)
+    let .Some(comp) = w.rect_of(id.index(8).index(6)) else { assert false; return }
+    assert comp.x == after.x && comp.w > after.w
+}

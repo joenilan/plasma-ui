@@ -44,7 +44,7 @@ Showing the digits makes them readable by a screen reader and by Copy. `reset` o
 
 ## Limits
 
-- The active slot has Blood's focus ring but not the cyan inner edge. Blood 0.0.25 tells a view nothing about focus, and only the focused node itself can change its edge.
+- The active slot has the palette's `focus` edge while the keyboard is in the field. Blood tells a view nothing about focus, so the slot carries a layer with the field's ID, which Blood colors for it.
 - Input methods stay off here when the host calls [`direct_input`](ime.md#host-loop). Without it, text being composed is not drawn.
 - Codes with letters are not supported.
 - Slots read left to right in every layout direction.

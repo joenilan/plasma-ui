@@ -19,6 +19,7 @@ pub struct PaneTransport {
     zoom: bool = false
     tracks: [plasma.ClipSpan;2] = [plasma.ClipSpan { track: 1,start: 0,stop: 50,marker: 30 },
         plasma.ClipSpan { track: 2,start: 10,stop: 60,marker: 40 }]
+    intervals: [str;2] = ["",""]
     summary: str = ""
     position: str = ""
     rejected: bool = false
@@ -59,12 +60,22 @@ pub fn PaneTransport.update(mut s: PaneTransport,move e: TransportEvent,mut cmds
         .Trim(i,a,b) => if i < 2 { let _ = s.tracks[i].trim(plasma.snap_time(a,5,60),plasma.snap_time(b,5,60),60) }
         .Marker(i,t) => if i < 2 { s.tracks[i].marker = std.num.clamp<u64>(plasma.snap_time(t,5,60),s.tracks[i].start,s.tracks[i].stop) }
     }
+    for i in 0..2u64 {
+        let clip = s.tracks[i]
+        s.intervals[i] = "${clip.start}–${clip.stop} s"
+    }
     let m = s.media
     let at = m.pending ?? m.position
     s.position = "${at} s"
     let state = if m.duration is .None { "Duration unknown" } else if m.pending is .Some { "Seek pending" } else if s.rejected { "Seek rejected" } else { "60 s" }
     s.summary = "${VIDEO_NAMES[m.source]}   •   ${m.position} s   /   ${state}   •   ${m.buffered} s buffered"
 
+}
+
+fn clip_readout(mut v: ui.View<PaneStudioEvent>,text: str,p: plasma.Palette) {
+    let readout = v.open_row("readout",ui.Box { w: .Fixed(80.0),justify: .End })
+    plasma.typography(mut v,"time",text,.Caption,p,.Hug)
+    v.end(move readout)
 }
 
 fn pane_transport(s: PaneTransport,mut v: ui.View<PaneStudioEvent>,p: plasma.Palette) {
@@ -89,8 +100,7 @@ fn pane_transport(s: PaneTransport,mut v: ui.View<PaneStudioEvent>,p: plasma.Pal
         let videos = v.open_row("videos",ui.Box { w: .Fill,gap: 12.0 })
         for j in 0..3u64 {
             let i = if s.reverse { 2-j } else { j }
-            let tile = v.open_col_ix(i,ui.Box { w: .Fill,gap: 10.0,pad: ui.Insets.all(10.0),
-                style: v.style(ui.Style { bg: .Some(plasma.ink(p.surface)),radius: p.tokens.corners.row }) })
+            let tile = v.open_col_ix(i,ui.Box { w: .Fill,gap: 10.0,pad: pane_card_inset(p,10.0,10.0),style: v.style(pane_card(p)) })
             if s.artwork {
                 let width = (v.width()-116.0)/3.0
                 v.canvas_static("cover",ui.Size { w: width,h: 100.0 }) { mut c =>
@@ -110,31 +120,36 @@ fn pane_transport(s: PaneTransport,mut v: ui.View<PaneStudioEvent>,p: plasma.Pal
     } else if s.media.duration is .Some {
         let at = s.media.pending ?? s.media.position
         let width = v.width()-164.0
-        let length = if s.zoom { width } else { width*0.7 }
+        // Give all three kinds of rail the same endpoints. Zoom uses the
+        // readout gutter for finer pointer control without changing time.
+        let length = if s.zoom { width } else { width-80.0 }
         let spec = plasma.SliderSpec { length,max: 60.0,step: 5.0 }
         let seek = v.open_row("seek",ui.Box { align: .Center })
         plasma.typography(mut v,"label","Playhead",.Body,p,.Fixed(116.0))
         plasma.slider(mut v,"time","Scrub",at.to_f32(),s.position,spec,p,{ t => .Transport(.Seek(t.to_u64())) })
+        if !s.zoom { clip_readout(mut v,s.position,p) }
         v.end(move seek)
         let replies = v.open_row("reply",ui.Box { align: .Center,gap: 8.0 })
-        plasma.typography(mut v,"at",s.position,.Body,p,.Fixed(108.0))
+        if s.zoom { plasma.typography(mut v,"at",s.position,.Body,p,.Fixed(108.0)) }
+        else { v.spacer("indent",.Fixed(108.0),.Fixed(1.0)) }
         pane_chip(mut v,"ok","Accept seek",p,.Transport(.Reply(s.media.ticket,true)),s.media.pending is .None)
         pane_chip(mut v,"no","Reject seek",p,.Transport(.Reply(s.media.ticket,false)),s.media.pending is .None)
         v.end(move replies)
         for i in 0..2u64 {
             let clip = s.tracks[i]
-            let track = v.open_col_ix(i,ui.Box { w: .Fill,gap: 8.0,pad: ui.Insets.all(8.0),
-                style: v.style(ui.Style { bg: .Some(plasma.ink(p.surface)),radius: p.tokens.corners.row }) })
+            let track = v.open_col_ix(i,ui.Box { w: .Fill,gap: 8.0,pad: ui.Insets.xy(8.0,7.0),style: v.style(pane_card(p)) })
             let trim = v.open_row("trim",ui.Box { align: .Center })
             plasma.typography(mut v,"label",if i == 0 { "Video" } else { "Audio" },.Body,p,.Fixed(108.0))
             plasma.range_slider(mut v,"range",plasma.RangeThumb { label: if i == 0 { "Video in" } else { "Audio in" },formatted: TIME_STOPS[clip.start/5].clone(),value: clip.start.to_f32() },
                 plasma.RangeThumb { label: if i == 0 { "Video out" } else { "Audio out" },formatted: TIME_STOPS[clip.stop/5].clone(),value: clip.stop.to_f32() },5.0,spec,p,
                 { a,b => .Transport(.Trim(i,a.to_u64(),b.to_u64())) })
+            if !s.zoom { clip_readout(mut v,s.intervals[i],p) }
             v.end(move trim)
             let key = v.open_row("key",ui.Box { align: .Center })
             plasma.typography(mut v,"label","Keyframe",.Caption,p,.Fixed(108.0))
             plasma.slider(mut v,"marker",if i == 0 { "Video marker" } else { "Audio marker" },clip.marker.to_f32(),TIME_STOPS[clip.marker/5],spec,p,
                 { t => .Transport(.Marker(i,t.to_u64())) })
+            if !s.zoom { clip_readout(mut v,TIME_STOPS[clip.marker/5],p) }
             v.end(move key)
             v.end(move track)
         }

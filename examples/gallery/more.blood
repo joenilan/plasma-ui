@@ -97,6 +97,17 @@ fn more_title(page: MorePage) -> str {
     }
  }
 
+// One-based so zero can mean that no component is open.
+fn MoreDemo.shown(d: MoreDemo) -> u64 {
+    if d.active { for i in 0..MORE_PAGES.len { if MORE_PAGES[i] == d.page { return i+1 } } }
+    0
+}
+
+fn more_matches(page: MorePage, query: str) -> bool {
+    let q = std.text.ascii_lower_str(query.trim())
+    q.len > 0 && std.text.contains(std.text.ascii_lower_str(more_title(page)),q)
+}
+
 fn MoreDemo.handle(mut d: MoreDemo, mut root: plasma.RootView, p: plasma.Palette, move event: MoreEvent, mut cmds: ui.Cmds<Msg>) {
     if !d.active {
         if event is .Show { d.active = true; cmds.focus(more_entry(.Sections)) }
@@ -383,7 +394,8 @@ fn settle_code(mut s: State, now: u64, write: |str| -> bool) -> bool {
 
 priv fn nav_send(e: NavigationMsg) -> Msg { .More(.Nav(e)) }
 priv fn nav_layout(width: f32) -> NavigationLayout {
-    NavigationLayout { host: more_root().child("nav"),width,height: DESK_HEIGHT }
+    // Leave both page actions and their focus borders in view below the panel.
+    NavigationLayout { host: more_root().child("nav"),width,height: if width < 400.0 { 364.0 } else { DESK_HEIGHT } }
 }
 
 fn State.shows_nav(s: State) -> bool { s.page == SLIDER && s.more.active && s.more.page == .Nav }

@@ -121,9 +121,10 @@ pub fn Carousel.controls<Msg>(c: Carousel, mut v: ui.View<Msg>, p: Palette, send
     let rtl = v.rtl()
     let h = p.metrics().control
     let nav = v.open_row("nav",ui.Box { gap: 8.0,align: .Center,justify: .Center })
-    Button { focus: .Strong,disabled: !c.can_step(false) }.icon(mut v,"previous","Previous slide",if rtl { "›" } else { "‹" },p,send(.Previous))
-    let ring = v.style(ui.Style { focus_for: v.scope_id().child("markers"),radius: p.tokens.corners.control })
-    let markers = v.open_row("markers",ui.Box { w: .Hug,h: .Fixed(h),style: ring })
+    Button { disabled: !c.can_step(false) }.icon(mut v,"previous","Previous slide",if rtl { "›" } else { "‹" },p,send(.Previous))
+    let edge = v.style(ui.Style { border_w: p.tokens.interaction.stroke,border: .Some(ui.Color.clear()),
+        pressed_border: .Some(ink(p.focus)),radius: p.tokens.corners.control })
+    let markers = v.open_row("markers",ui.Box { w: .Hug,h: .Fixed(h),style: edge })
     for i in 0..n {
         let cell = v.open_col_ix(c.keys[i],ui.Box { w: .Fixed(28.0),h: .Fill,align: .Center,justify: .Center })
         let on = i == c.at
@@ -144,11 +145,11 @@ pub fn Carousel.controls<Msg>(c: Carousel, mut v: ui.View<Msg>, p: Palette, send
         }
         .Pass
     }
-    Button { focus: .Strong,disabled: !c.can_step(true) }.icon(mut v,"next","Next slide",if rtl { "‹" } else { "›" },p,send(.Next))
+    Button { disabled: !c.can_step(true) }.icon(mut v,"next","Next slide",if rtl { "‹" } else { "›" },p,send(.Next))
     v.end(move nav)
     if c.period != 0 {
         let row = v.open_row("playback",ui.Box { justify: .Center })
-        Button { focus: .Strong,disabled: c.reduced || !c.can_step(true) }.render_for(mut v,"toggle",
+        Button { disabled: c.reduced || !c.can_step(true) }.render_for(mut v,"toggle",
             if c.playing { "Pause" } else { "Play" },"slideshow",p,send(.Toggle))
         v.end(move row)
     }

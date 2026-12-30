@@ -191,10 +191,12 @@ pub fn Bar.render<Msg>(b: Bar, mut v: ui.View<Msg>, s: BarState, count: u64, p: 
         let text = type_style(mut v,p.tokens.type_scale.body,ui.FACE_MEDIUM,fg)
         v.col(if link { "plasma-link-face" } else { "face" },ui.Box { h: .Fill,align: .Center,justify: .Center }) { mut v =>
             v.decorative()
-            if i == n { v.text("label","…",text) }
-            else if !b.menus && b.faces[i].icon.len > 0 { v.text("label",b.faces[i].icon,text) }
+            let symbol = if i == n { "…" } else if b.menus { "" } else { b.faces[i].icon }
+            if symbol_glyph(symbol) is .Some(glyph) { Icon { glyph,size: 14.0,color: .Some(fg) }.decorative(mut v,"label",p) }
+            else if symbol.len > 0 { v.text("label",symbol,text) }
             else { v.text("label",b.items[i].label,text) }
-            if link { v.rect("underline",ui.Box { w: .Fixed(w-p.tokens.space.inset),h: .Fixed(p.tokens.interaction.stroke),
+            if link { v.rect("underline",ui.Box { w: .Fixed(std.num.min<f32>(w-p.tokens.space.inset,
+                v.measure_text(b.items[i].label,ui.Font.sized(p.tokens.type_scale.body,ui.FACE_MEDIUM)))),h: .Fixed(p.tokens.interaction.stroke),
                 style: v.style(ui.Style { bg: .Some(ink(fg)) }) }) }
         }
     }

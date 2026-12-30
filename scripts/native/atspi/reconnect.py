@@ -29,6 +29,6 @@ if __name__ == '__main__':
     Atspi.init()
     desktop = Atspi.get_desktop(0)
     apps = [desktop.get_child_at_index(i) for i in range(desktop.get_child_count())]
-    gallery, = [app for app in apps if app and app.get_name() == 'Plasma UI']
+    gallery, = [app for app in apps if app and app.get_name() == 'Plasma UI for Blood']
     print(snapshot(gallery))
     Atspi.exit()

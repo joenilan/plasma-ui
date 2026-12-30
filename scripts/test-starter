@@ -59,7 +59,7 @@ def main():
     if 'namespace demo' not in demo or manifest.count('branch: "main"') != 1:
         raise ValueError("unrecognized starter")
     manifest = manifest.replace('branch: "main"', f'rev: "{rev}"')
-    env = dict(os.environ, BLOOD_TOOLCHAIN="0.0.26", BLOOD_TOOLCHAIN_AUTO="0")
+    env = dict(os.environ, BLOOD_TOOLCHAIN_AUTO="0")
     with tempfile.TemporaryDirectory() as td:
         root = Path(td)
         app = root / "demo"

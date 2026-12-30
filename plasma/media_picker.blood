@@ -114,7 +114,7 @@ pub fn MediaPicker.render<Msg: std.Storable>(m: MediaPicker,mut v: ui.View<Msg>,
     let root = v.open_col(key,ui.Box { w: .Fill,gap: 8.0 })
     defer v.end(move root)
     let bar = v.open_row("bar",ui.Box { w: .Fill,gap: 6.0,align: .Center })
-    let style = field_style(mut v,p)
+    let style = hinted_field_style(mut v,m.filter.len == 0,p)
     v.field("search",m.search_label,m.filter,ui.FieldSpec { w: .Fill,h: .Fixed(28.0),style },{ move t => send(.Search(move t)) })
     if m.current() is .Some(id) { v.on_key(.Down,ui.Mods {},send(.Preview(id))) }
     Chip { label: "Favorites",selected: m.favorites }.render(mut v,"favorites",p,send(.Favorites))
@@ -147,7 +147,7 @@ pub fn MediaPicker.render<Msg: std.Storable>(m: MediaPicker,mut v: ui.View<Msg>,
             let quiet = ui.Color.clear()
             let hit = v.style(ui.Style { color: .Some(quiet),bg: .Some(quiet),font: ui.Font.sized(0.0,0u8),
                 border: .Some(if active { ink(p.accent) } else { quiet }),border_w: 2.0,pressed_border: .Some(ink(p.focus)),
-                radius: p.tokens.corners.control,focus_for: v.scope_id().child("pick"),pad: ui.Insets.zero() })
+                radius: p.tokens.corners.control,pad: ui.Insets.zero() })
             v.button_box("pick",item.title,.Fill,.Fill,hit,send(.Preview(id)))
             v.describe(if active { ui.SELECTED | ui.SELECTABLE } else { ui.SELECTABLE },if item.favorite { "Favorite" } else { "" })
             v.on_key(.Left,ui.Mods {},send(.Step(id,if v.rtl() { 1 } else { -1 })))

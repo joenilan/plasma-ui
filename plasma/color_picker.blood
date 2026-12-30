@@ -226,7 +226,7 @@ priv fn ColorPicker.surface<Msg>(s: ColorPicker, mut v: ui.View<Msg>, p: Palette
             .Some(send(.Plane { saturation: if rtl { 1.0-x } else { x },value: 1.0-y }))
         })
     }
-    v.canvas("gradient",ui.Size { w: width,h: PICKER_HEIGHT }) { mut c,_ => picker_surface(mut c,hsv,width,rtl) }
+    v.canvas_static("gradient",ui.Size { w: width,h: PICKER_HEIGHT }) { mut c => picker_surface(mut c,hsv,width,rtl) }
     v.decorative()
 }
 
@@ -247,7 +247,7 @@ priv fn ColorPicker.swatches<Msg>(s: ColorPicker, mut v: ui.View<Msg>, p: Palett
             .Some(send(.Swatch(if rtl { 7-i } else { i })))
         })
     }
-    v.canvas("colors",ui.Size { w: width,h }) { mut c,_ =>
+    v.canvas_static("colors",ui.Size { w: width,h }) { mut c =>
         let pitch = width/8.0
         for i in 0..8u64 {
             let x = (if rtl { 7-i } else { i }).to_f32()*pitch
@@ -263,10 +263,13 @@ priv fn ColorPicker.summary<Msg>(s: ColorPicker, mut v: ui.View<Msg>, p: Palette
     let row = v.open_row("preview",ui.Box { align: .Center,gap: p.metrics().gap })
     defer v.end(move row)
     let color = s.color
-    v.canvas("checker",ui.Size { w: 72.0,h: 24.0 }) { mut c,_ =>
+    v.canvas_static("checker",ui.Size { w: 72.0,h: 24.0 }) { mut c =>
+        let fg = ink(color.packed())
+        let alpha = color.a.to_u64().to_f32()/255.0
+        let even = ui.Color.over_srgb(ink(p.surface),fg,alpha)
+        let odd = ui.Color.over_srgb(ink(p.muted),fg,alpha)
         for i in 0..48u64 {
-            let base = if (i+i/12)%2 == 0 { p.surface } else { p.muted }
-            let fill = ui.Color.over_srgb(ink(base),ink(color.packed()),color.a.to_u64().to_f32()/255.0)
+            let fill = if (i+i/12)%2 == 0 { even } else { odd }
             picker_block(mut c,(i%12).to_f32()*6.0,(i/12).to_f32()*6.0,6.0,6.0,fill)
         }
     }
@@ -395,7 +398,7 @@ pub fn ColorPicker.render_wheel<Msg>(s: ColorPicker,mut v: ui.View<Msg>,key: str
             .Some(send(.Point((ev.x-ev.rect.x-ev.rect.w*0.5)/88.0,(ev.y-ev.rect.y-ev.rect.h*0.5)/88.0)))
         })
     }
-    v.canvas("spectrum",ui.Size { w: span,h: 200.0 }) { mut c,_ => draw_wheel(mut c,hsv,ui.canvas.Pt.new(span*0.5,100.0)) }
+    v.canvas_static("spectrum",ui.Size { w: span,h: 200.0 }) { mut c => draw_wheel(mut c,hsv,ui.canvas.Pt.new(span*0.5,100.0)) }
     v.decorative()
     v.end(move disk)
     let text = type_style(mut v,p.tokens.type_scale.body,ui.FACE_REGULAR,if s.disabled { p.disabled_ink() } else { p.text })

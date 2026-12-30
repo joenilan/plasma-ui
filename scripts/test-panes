@@ -2,14 +2,28 @@
 # Run under the shared Blood lock. No input ever goes to the caller's display.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+sessions=(default)
+if [[ ${1:-} == --appearance ]]; then
+    sessions=({dark,light,contrast}-{regular,compact})
+    if [[ -n ${2:-} ]]; then
+        [[ $2 =~ ^(dark|light|contrast)-(regular|compact)$ ]] || { echo "Invalid Studio appearance" >&2; exit 2; }
+        sessions=("$2")
+    fi
+fi
 ./run.sh --panes --build
 mkdir -p build/panes-check
-tmp=$(mktemp -d)
-trap 'rm -r -- "$tmp"' EXIT
-export HOME="$tmp" XDG_CONFIG_HOME="$tmp" XDG_CACHE_HOME="$tmp" XDG_RUNTIME_DIR="$tmp"
-unset WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS DISPLAY AT_SPI_BUS_ADDRESS NO_AT_BRIDGE XAUTHORITY PLASMA_PRIVATE_ATSPI PLASMA_ORCA
-export PLASMA_PRIVATE_XVFB=1 XDG_SESSION_TYPE=x11 GSETTINGS_BACKEND=memory GIO_USE_VFS=local
-export PLASMA_PRIVATE_ATSPI=1
-if [[ ${1:-} == --reader ]]; then export PLASMA_ORCA=1; fi
-if [[ ${1:-} == --workbench ]]; then export PLASMA_ORCA=1 PLASMA_WORKBENCH=1 PLASMA_PANES_TIMEOUT=390s; fi
-xvfb-run -a -s '-screen 0 1780x850x24 -nolisten tcp' dbus-run-session -- scripts/native/atspi/session --panes
+for variant in "${sessions[@]}"; do (
+    tmp=$(mktemp -d)
+    trap 'rm -r -- "$tmp"' EXIT
+    export HOME="$tmp" XDG_CONFIG_HOME="$tmp" XDG_CACHE_HOME="$tmp" XDG_RUNTIME_DIR="$tmp"
+    unset WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS DISPLAY AT_SPI_BUS_ADDRESS NO_AT_BRIDGE XAUTHORITY PLASMA_PRIVATE_ATSPI PLASMA_ORCA PLASMA_WORKBENCH PLASMA_STUDIO_APPEARANCE
+    export PLASMA_PRIVATE_XVFB=1 XDG_SESSION_TYPE=x11 GSETTINGS_BACKEND=memory GIO_USE_VFS=local
+    export PLASMA_PRIVATE_ATSPI=1
+    if [[ ${1:-} == --reader ]]; then export PLASMA_ORCA=1; fi
+    if [[ ${1:-} == --workbench ]]; then export PLASMA_ORCA=1 PLASMA_WORKBENCH=1 PLASMA_PANES_TIMEOUT=390s; fi
+    if [[ ${1:-} == --appearance ]]; then
+        echo "Checking Studio $variant"
+        export PLASMA_STUDIO_APPEARANCE="$variant" PLASMA_TOOL=narrow PLASMA_WORKBENCH=1 PLASMA_ORCA=1
+    fi
+    xvfb-run -a -s '-screen 0 1780x850x24 -nolisten tcp' dbus-run-session -- scripts/native/atspi/session --panes
+); done

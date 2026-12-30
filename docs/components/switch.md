@@ -18,7 +18,7 @@ pub fn draw(mut v: ui.View<Msg>, auto: bool, locked: bool, p: plasma.Palette) {
 
 ## API and states
 
-`switch_row` takes a key, label, detail, `SwitchSpec`, palette and message. `checked` and `disabled` default to false. `height` defaults to `0.0`, which follows density. A positive height respects the [minimum for the row](../../plasma/density.blood). `position` is an optional `f32` and defaults to `.None`. `setting_row` takes a detail and optional availability. For an inline switch with sizes and label placement, use the [standalone switch](../switch.md). Update the Boolean on `.Flip` and draw again. `setting` omits the detail and uses an enabled switch.
+`switch_row` takes a key, label, detail, `SwitchSpec`, palette and message. `checked` and `disabled` default to false. `height` defaults to `0.0`, which follows density. A positive height respects the [minimum for the row](../../plasma/density.blood). `position` is an optional `f32` and defaults to `.None`. `setting_row` takes a detail and optional availability. For an inline switch with sizes and label placement, use the [standalone switch](../switch.md). Update the Boolean on `.Flip` and draw again. `setting` omits the detail and uses an enabled switch. A disabled switch is an outlined rail with a gray knob and no fill, in every theme. The knob still shows whether it is on.
 
 `SwitchSpec.position` controls only the knob position. The value is clamped to `0.0` through `1.0` and moves the knob across its 12-point travel. A nonfinite value falls back to the checked endpoint. Omitting the position moves the knob straight to the checked endpoint. `checked` always controls the accessible value, colors and interaction.
 

@@ -35,7 +35,7 @@ pub fn update(mut b: plasma.TitleBar, e: plasma.TitleEvent) -> bool {
 
 ## API and states
 
-`TitleBarCaps` lists what your window can really do. A button appears only when its capability is on. With `native: true`, the default, nothing is drawn and the system keeps its own bar.
+`TitleBarCaps` lists what your window can really do. A button appears only when its capability is on. Buttons use the shared [icons](../icon.md) and the palette's focus edge. With `native: true`, the default, nothing is drawn and the system keeps its own bar.
 
 | Request | Sent when |
 | --- | --- |

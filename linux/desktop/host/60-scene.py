@@ -17,7 +17,9 @@ edit('authority/contract.blood', 'pub struct GlyphStop { byte: u64, x: f32 }',
      'pub struct GlyphStop { byte: u64, x: f32, leading: f32 = -1.0, trailing: f32 = -1.0 }')
 edit('view.blood', '    field_stops: Vec<ui.authority.GlyphStop>',
      '@MARK@\n    run_scratch: ui.engine.RunScratch = ui.engine.RunScratch {}')
-edit('step.blood', '    provide { LiveHostText(text) } { w.step_finish_ops(mut shell, NoText {}, ctx) }',
+# Supply caller stops before Blood 0.0.28 syncs its field cache. The SDK
+# preserves these runs and fills the remaining unshaped fields itself.
+edit('step.blood', '    provide { LiveHostText(text) } {',
      '''    if ctx.kind is ui.engine.FrameKind.Rebuild { cause: _ } {
         prepare_scene_runs(mut w.slab.v,text.handle)
     }

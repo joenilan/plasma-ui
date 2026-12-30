@@ -163,7 +163,7 @@ def resize_pair(h, boundary):
 
     def edits():
         for width,expected in zip(widths,ends):
-            h.sp.run([h.home/"control","Plasma UI","resize",str(width),"470"],check=True)
+            h.sp.run([h.home/"control","Plasma UI for Blood","resize",str(width),"470"],check=True)
             h.until(lambda: h.grab(box).tobytes()==expected,f"rendered at {width}")
     edits()
     return edits

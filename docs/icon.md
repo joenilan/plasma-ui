@@ -2,8 +2,9 @@
 
 [Icon](../plasma/icon.blood) draws a square, passive Blood canvas. Choose
 `Camera`, `Mic`, `Music`, `Headphones`, `Arrow`, `Check`, `Close`, `Alert`,
-`Monitor`, `Sliders`, `Copy`, `Menu`, `Up` or `Down` from `plasma.Glyph`. The enum makes unknown glyphs a
-compile-time error.
+`Monitor`, `Sliders`, `Copy`, `Menu`, `Up`, `Down`, `Left`, `Right`, `Plus`,
+`Minus`, `More`, `Minimize` or `Maximize` from `plasma.Glyph`. The enum makes
+unknown glyphs a compile-time error.
 
 ```blood
 let next = plasma.Icon { glyph: .Arrow, rtl: rtl }

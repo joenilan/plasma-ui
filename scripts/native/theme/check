@@ -13,6 +13,36 @@ if [[ ${1:-} == --tabs || ${1:-} == --number || ${1:-} == --otp || ${1:-} == --p
     done
     exit 0
 fi
+# One window cannot visit every page within the session's 180 s limit, so
+# split them. Name pages after the flag to check only those.
+if [[ ${1:-} =~ ^--more-(dark|light|contrast)$ && $# == 1 ]]; then
+    groups=("Accordion,Range Slider,Color Picker,Rating,Pagination,Breadcrumb"
+        "Stepper,Scroll Area,Status Bar,Toolbar,Tree"
+        "Virtual List,Workspace,Navigation,Code & Diff,Conversation"
+        "Agent Steps,Results,Prompt,Chat,Settings"
+        "Carousel,Questionnaire,Grid Layout,Time Field,Select"
+        "Combobox,Date Picker,Chart,Drag & Drop,Title Bar"
+        "Dock,Text View,Editor,Command Pages"
+        "Data Table,Platform,Speech,File Drop")
+    # A page added to more.py but not listed here must fail, not go unchecked.
+    python3 - "${groups[@]}" <<'PAGES'
+import pathlib, re, sys
+source = pathlib.Path("scripts/native/theme/more.py").read_text()
+table = source[source.index("PAGES = {"):]
+have = re.findall(r"'([^']+)': \(", table[:table.index("}")])
+listed = [page for group in sys.argv[1:] for page in group.split(",")]
+assert have and sorted(have) == sorted(listed), set(have) ^ set(listed)
+PAGES
+    jobs=()
+    for i in "${!groups[@]}"; do
+        IFS=, read -ra pages <<<"${groups[$i]}"
+        PLASMA_SERVER=$((${PLASMA_SERVER:-99}+12*i)) scripts/native/theme/check "$1" "${pages[@]}" &
+        jobs+=($!)
+    done
+    failed=0
+    for job in "${jobs[@]}"; do wait "$job" || failed=1; done
+    exit $failed
+fi
 if [[ ${1:-} == --portal || ${1:-} == --toggle || ${1:-} == --layer || ${1:-} == --stack || ${1:-} == --placement || ${1:-} == --popup || ${1:-} == --popover || ${1:-} == --dialog || ${1:-} == --alert ]]; then
     mode=$1
     shift

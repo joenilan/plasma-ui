@@ -22,14 +22,16 @@ top level, use `cmds.focus(plasma.button_id(ui.key("actions").child("save")))`.
   pointer press released over the target send the supplied message.
 - Normal focus uses the palette's pressed border. Strong adds Blood's keyboard
   focus ring. Both use the same native button and target bounds.
-- Disabled and loading actions are dimmed and skip focus and activation.
+- Disabled and loading actions lose their fill, keep an outline and skip focus
+  and activation. Quiet actions have no outline.
   Loading keeps the original accessible name and exposes `loading_label` as
   the value. Empty or ASCII-whitespace-only loading text falls back to
   `"Working"`. Text buttons display that value and may change width.
-- Icon buttons take a localized action name and a single literal text glyph.
-  Empty or ASCII-whitespace-only names omit the entire control. The glyph is
-  decorative and becomes a static ellipsis during loading. Choose a glyph
-  supported by the host font.
+- Icon buttons take a localized action name and a single literal symbol. Empty
+  or ASCII-whitespace-only names omit the entire control. `×`, `+`, `−`, `‹`,
+  `›` and `…` are drawn as [vector icons](icon.md). Other symbols are text and
+  need a glyph in the host font. The symbol is decorative and becomes a static
+  ellipsis during loading.
 
 - Set `glyph` to a [vector icon](icon.md) to lead a label or replace the text
   glyph of an icon button. It is hidden during loading.

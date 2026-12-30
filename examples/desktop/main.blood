@@ -8,12 +8,12 @@ pub fn main() -> u8 {
 fn run_desktop() -> u8 needs { ui.WindowHost,plasma.desktop.WindowHost,plasma.atspi.Host } {
     let a = gallery.DeskDemo.new()
     if a.threads.len() != 10 { return 3 }
-    let window = ui.Window.open(1360.0,880.0,"Plasma · Desktop",ui.tokens.Theme.Dark,ui.SurfaceMode.Standard {})
+    let window = ui.Window.open(1360.0,880.0,"Plasma UI for Blood · Desktop",ui.tokens.Theme.Dark,ui.SurfaceMode.Standard {})
     if !window.is_open() { return 2 }
     defer window.close()
     defer a.shelf.close(mut window)
     defer a.artwork.close(mut window)
-    let bridge = plasma.atspi.Bridge.open(window,"Plasma Desktop","Plasma · Desktop")
+    let bridge = plasma.atspi.Bridge.open(window,"Plasma UI for Blood Desktop","Plasma UI for Blood · Desktop")
     defer bridge.close()
     let _ = window.set_min_size(570.0,470.0)
     let scene = ui.Scene.new<gallery.DeskEvent>(1360.0,880.0)

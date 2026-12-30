@@ -126,11 +126,11 @@ pub fn AttachmentBatch.render<Msg>(b: AttachmentBatch,mut v: ui.View<Msg>,key: s
                 node_label(mut v,"Retry ",entry.label)
             }
         }
-        Chip { label: "↑",width: 28.0,disabled: i == 0 }.render(mut v,"up",p,send(.Earlier(t)))
+        Chip { label: "Up",glyph: .Some(.Up),width: 28.0,disabled: i == 0 }.render(mut v,"up",p,send(.Earlier(t)))
         node_label(mut v,"Move earlier ",entry.label)
-        Chip { label: "↓",width: 28.0,disabled: i+1 == b.len() }.render(mut v,"down",p,send(.Later(t)))
+        Chip { label: "Down",glyph: .Some(.Down),width: 28.0,disabled: i+1 == b.len() }.render(mut v,"down",p,send(.Later(t)))
         node_label(mut v,"Move later ",entry.label)
-        Chip { label: "×",width: 28.0,filled: true }.render(mut v,"remove",p,send(.Remove(t)))
+        Chip { label: "Remove",glyph: .Some(.Close),width: 28.0,filled: true }.render(mut v,"remove",p,send(.Remove(t)))
         node_label(mut v,"Remove ",entry.label)
         v.end(move row)
     }

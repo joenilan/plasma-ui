@@ -93,7 +93,7 @@ pub fn DateFields.edit(mut f: DateFields, move e: DateEdit) {
 
 priv fn segment_input<Msg>(mut v: ui.View<Msg>, key: str, label: str, value: str, part: DatePart,
     p: Palette, send: |move DateEdit| -> Msg) {
-    let style = field_style(mut v,p)
+    let style = hinted_field_style(mut v,value.len == 0,p)
     let width = if part is .Year { 70.0f32 } else { 48.0f32 }
     v.field(key,label,value,ui.FieldSpec { w: .Fixed(width),h: .Fixed(p.metrics().control),style },
         { move t => send(.Text(part,move t)) })

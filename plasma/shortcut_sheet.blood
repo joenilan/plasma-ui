@@ -64,7 +64,7 @@ pub fn shortcut_rows<Msg>(mut v: ui.View<Msg>, p: Palette, entries: [ShortcutEnt
 @inline
 pub fn ShortcutSheet.search<Msg>(sheet: ShortcutSheet, mut v: ui.View<Msg>, p: Palette, query: str, edit: |move str| -> Msg) {
     v.spacer("filter-gap",.Fill,.Fixed(p.tokens.space.mini))
-    let style = field_style(mut v,p)
+    let style = hinted_field_style(mut v,query.len == 0,p)
     v.field("filter",sheet.filter,query,ui.FieldSpec { style, h: .Fixed(p.metrics().control) },
         { move text => edit(move text) })
 }

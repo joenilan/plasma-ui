@@ -58,6 +58,25 @@ pub fn begin_move(w: ui.Window, at: ui.canvas.Pt) -> WindowResult needs { Window
     send_window(w,1,at.x,at.y)
 }
 
+@derive(Copy, Eq, Show)
+pub enum WindowEdge { Top, Bottom, Left, Right, TopLeft, TopRight, BottomLeft, BottomRight }
+
+/// Whether the staged compositor host supports client-initiated resizing.
+/// Native edge resizing is supported on this surface, even before a pointer connects.
+pub fn resize_ready(w: ui.Window) -> bool needs { WindowHost } {
+    w.host_handle() != 0 && (WindowHost.window_caps(w.host_handle()) & 2048) != 0
+}
+
+/// Request a native Wayland resize during a pointer press. The compositor
+/// owns the drag. Other hosts and maximized windows return Unavailable.
+pub fn begin_resize(w: ui.Window, edge: WindowEdge, at: ui.canvas.Pt) -> WindowResult needs { WindowHost } {
+    let code = match edge {
+        .Top => 1u32, .Bottom => 2u32, .Left => 4u32, .Right => 8u32,
+        .TopLeft => 5u32, .TopRight => 9u32, .BottomLeft => 6u32, .BottomRight => 10u32
+    }
+    send_window(w,2048+code,at.x,at.y)
+}
+
 pub fn minimize(w: ui.Window) -> WindowResult needs { WindowHost } {
     send_window(w,2,0.0,0.0)
 }

@@ -486,6 +486,10 @@ fn desk_chip(mut v: ui.View<DeskEvent>, key: str, label: str, p: plasma.Palette,
     plasma.Chip { label: label.clone(),selected: on }.render(mut v,key,p,move e)
 }
 
+fn desk_mark(mut v: ui.View<DeskEvent>, key: str, name: str, glyph: plasma.Glyph, p: plasma.Palette, move e: DeskEvent) {
+    plasma.Chip { label: name.clone(),glyph: .Some(glyph) }.render(mut v,key,p,move e)
+}
+
 fn desk_accent(mut v: ui.View<DeskEvent>,theme: plasma.Theme,p: plasma.Palette) {
     let names = ["Lilac","Blue","Mint","Amber","Rose"]
     plasma.Chip { label: names[theme.accent.index()].clone(),color: .Some(p.accent) }.render(mut v,"accent",p,.Accent)
@@ -495,14 +499,14 @@ fn desk_accent(mut v: ui.View<DeskEvent>,theme: plasma.Theme,p: plasma.Palette) 
 fn desk_rail(a: DeskDemo, mut v: ui.View<DeskEvent>, width: f32, p: plasma.Palette, s: plasma.DesktopSurfaces) {
     let rail = v.open_col("rail",ui.Box { w: .Fixed(width),h: .Fill,pad: ui.Insets.xy(10.0,0.0),gap: 6.0 })
     let logo = v.open_row("brand",ui.Box { h: .Fixed(38.0),gap: 9.0,align: .Center,pad: ui.Insets.xy(7.0,0.0) })
-    workbench_label(mut v,"logo","//",p.accent,19.0,true)
-    workbench_label(mut v,"name","Plasma",p.text,15.0,true)
-    workbench_label(mut v,"mode","STUDIO",p.warning,10.0,true)
+    if width >= 270.0 { workbench_label(mut v,"logo","//",p.accent,19.0,true) }
+    workbench_label(mut v,"name","Plasma UI for Blood",p.text,if width >= 270.0 { 14.0 } else { 11.0 },true)
+    if width >= 320.0 { workbench_label(mut v,"mode","STUDIO",p.warning,10.0,true) }
     v.spacer("push",.Fill,.Fixed(1.0))
-    if v.width() <= 820.0 { desk_chip(mut v,"resume","Resume ›",p,.Pick(a.selected)) }
+    if v.width() <= 820.0 { desk_chip(mut v,"resume","Resume",p,.Pick(a.selected)) }
     else { desk_chip(mut v,"hide","Hide",p,.Rail) }
     v.end(move logo)
-    let search = plasma.field_style(mut v,p)
+    let search = plasma.hinted_field_style(mut v,a.query.len == 0,p)
     v.field("query","Search threads",a.query,ui.FieldSpec { h: .Fixed(29.0),style: search },{ move t => .Query(move t) })
     let port = v.open_scroll("threads",ui.Box { w: .Fill,h: .Fill })
     let matching = std.text.lower(a.query)
@@ -511,7 +515,7 @@ fn desk_rail(a: DeskDemo, mut v: ui.View<DeskEvent>, width: f32, p: plasma.Palet
         if i == 0 || i == 2 {
             let first = i == 0
             let expanded = if first { a.group } else { a.studio }
-            let group = plasma.RailItem { title: if first { "Plasma UI" } else { "Podcast Studio" },
+            let group = plasma.RailItem { title: if first { "Plasma UI for Blood" } else { "Podcast Studio" },
                 detail: if first { "2 minutes ago" } else { "1 hour ago" },mark: if first { "PL" } else { "PS" },
                 group: true,expanded,gap_before: if first { 0.0 } else { 4.0 },tint: .Some(if first { p.accent } else { p.warning }),trailing: if first { "2" } else { "3" } }
             if matching.len == 0 {
@@ -795,12 +799,12 @@ pub fn desk_draw(a: DeskDemo, mut v: ui.View<DeskEvent>) {
     if side > 0.0 { desk_rail(a,mut v,side,p,surfaces) }
     let main = v.open_col("main",ui.Box { w: .Fill,h: .Fill })
     let header = v.open_row("header",ui.Box { w: .Fill,h: .Fixed(42.0),gap: 4.0,align: .Center })
-    if side == 0.0 { desk_chip(mut v,"show",if v.width() > 820.0 { "Projects" } else { "‹ Threads" },p,if v.width() > 820.0 { .Rail } else { .Threads }) }
-    desk_chip(mut v,"previous","‹",p,.Back)
-    desk_chip(mut v,"next","›",p,.Forward)
+    if side == 0.0 { desk_chip(mut v,"show",if v.width() > 820.0 { "Projects" } else { "Threads" },p,if v.width() > 820.0 { .Rail } else { .Threads }) }
+    desk_mark(mut v,"previous","Previous thread",.Left,p,.Back)
+    desk_mark(mut v,"next","Next thread",.Right,p,.Forward)
     if width > 700.0 {
-        workbench_label(mut v,"path","plasma-ui    ›",p.muted,13.0)
-        v.spacer("gap",.Fixed(6.0),.Fixed(1.0))
+        workbench_label(mut v,"path","plasma-ui",p.muted,13.0)
+        plasma.Icon { glyph: .Right,size: 12.0,color: .Some(p.muted) }.decorative(mut v,"path-mark",p)
     }
     let strong = plasma.type_style(mut v,14.0,ui.FACE_MEDIUM,p.text)
     v.text_box("title",DESK_NAMES[a.selected],.Fill,.Fixed(19.0),strong)
@@ -809,9 +813,9 @@ pub fn desk_draw(a: DeskDemo, mut v: ui.View<DeskEvent>) {
         desk_chip(mut v,"audio","Studio",p,.Pick(2))
     }
     if side < 250.0 { desk_accent(mut v,a.theme,p) }
-    desk_chip(mut v,"min","−",p,.Minimize)
-    desk_chip(mut v,"max","□",p,.Maximize)
-    desk_chip(mut v,"close","×",p,.Quit)
+    desk_mark(mut v,"min","Minimize window",.Minimize,p,.Minimize)
+    desk_mark(mut v,"max","Maximize window",.Maximize,p,.Maximize)
+    desk_mark(mut v,"close","Close window",.Close,p,.Quit)
     v.end(move header)
     let panel = v.open_col("pane",ui.Box { w: .Fill,h: .Fill,style: v.style(surfaces.pane.style()) })
     if a.selected == 9 { a.setup.render(mut v,width,p) }

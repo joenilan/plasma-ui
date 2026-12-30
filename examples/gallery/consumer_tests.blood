@@ -528,3 +528,29 @@ test "the single canvas fits both gallery widths and keeps activity values reada
         }
     }
 }
+
+test "the sidebar filter opens a component behind Slider & Toggle in one step" {
+    let s = gallery.State {}
+    let w = ui.Scene.new<gallery.Msg>(780.0,470.0)
+    let sh = ui.FakeShell {}
+    let pages = ui.key("shell").child("root").child("workspace").child("sidebar").child("pages")
+    let _ = w.step_with(s,mut sh,ui.OutlineText {},gallery.draw)
+    ui.dispatch_with(mut w,mut s,.Query("Rating"),gallery.draw,gallery.on)
+    let _ = w.step_with(s,mut sh,ui.OutlineText {},gallery.draw)
+    let rating = pages.child("component").index(3).child("target")
+    assert w.a11y.node(pages.child("component").index(0).child("target")) is .None
+    let r = w.rect_of(rating) ?? ui.Rect.zero()
+    assert r.h >= plasma.MIN_TARGET && r.bottom() <= 470.0
+    let x = r.x+r.w*0.5
+    let y = r.y+r.h*0.5
+    w.input_with(mut s,.Down { x,y },gallery.draw,gallery.on)
+    w.input_with(mut s,.Up { x,y },gallery.draw,gallery.on)
+    let _ = w.step_with(s,mut sh,ui.OutlineText {},gallery.draw)
+    assert s.page == gallery.SLIDER && std.text.contains(w.a11y.speak(rating),"selected")
+    // One selected entry at a time, and broad queries still fit the window.
+    assert !std.text.contains(w.a11y.speak(pages.child("tab").index(gallery.SLIDER).child("target")),"selected")
+    ui.dispatch_with(mut w,mut s,.Query("a"),gallery.draw,gallery.on)
+    let _ = w.step_with(s,mut sh,ui.OutlineText {},gallery.draw)
+    let list = w.rect_of(pages) ?? ui.Rect.zero()
+    assert list.h > 0.0 && list.bottom() <= 470.0
+}

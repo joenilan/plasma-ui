@@ -1,6 +1,6 @@
 static void bar_init(LinuxShell *s) {
     // Older xdg-shell versions assume every capability.
-    s->bar = (PlasmaWindow){ .pending = BAR_MOVE | BAR_CLIENT };
+    s->bar = (PlasmaWindow){ .pending = BAR_MOVE | BAR_CLIENT | BAR_RESIZE };
     if (xdg_toplevel_get_version(s->xdg_top) < 5)
         s->bar.pending |= BAR_MIN | BAR_MAX | BAR_MENU;
 }
@@ -40,6 +40,18 @@ static void bar_configure(LinuxShell *s, struct wl_array *states) {
 static int bar_wayland(LinuxShell *s, uint32_t op, float x, float y) {
     struct xdg_toplevel *t = s->xdg_top;
     switch (op) {
+    // xdg_toplevel.resize uses the original pointer press serial.
+    case BAR_RESIZE + XDG_TOPLEVEL_RESIZE_EDGE_TOP:
+    case BAR_RESIZE + XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM:
+    case BAR_RESIZE + XDG_TOPLEVEL_RESIZE_EDGE_LEFT:
+    case BAR_RESIZE + XDG_TOPLEVEL_RESIZE_EDGE_RIGHT:
+    case BAR_RESIZE + XDG_TOPLEVEL_RESIZE_EDGE_TOP_LEFT:
+    case BAR_RESIZE + XDG_TOPLEVEL_RESIZE_EDGE_TOP_RIGHT:
+    case BAR_RESIZE + XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM_LEFT:
+    case BAR_RESIZE + XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM_RIGHT:
+        if (!s->wl_seat || !(s->ptr_buttons & (1u << UI_BUTTON_LEFT))) return 0;
+        xdg_toplevel_resize(t, s->wl_seat, s->bar.serial, op - BAR_RESIZE);
+        break;
     case BAR_MOVE:
         if (!s->wl_seat || !(s->ptr_buttons & (1u << UI_BUTTON_LEFT))) return 0;
         xdg_toplevel_move(t, s->wl_seat, s->bar.serial);

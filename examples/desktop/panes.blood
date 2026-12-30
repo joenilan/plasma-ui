@@ -18,7 +18,7 @@ struct PaneHost {
 }
 
 fn pane_host(child: bool) -> Option<PaneHost> needs { ui.WindowHost,plasma.atspi.Host } {
-    let title = if child { "Plasma · Detached" } else { "Plasma · Documents" }
+    let title = if child { "Plasma UI for Blood · Detached" } else { "Plasma UI for Blood · Documents" }
     let width = if child { 580.0f32 } else { 930.0f32 }
     let height = if child { 410.0f32 } else { 480.0f32 }
     let w = ui.Window.open(width,height,title,ui.tokens.Theme.Dark,ui.SurfaceMode.Standard {})
@@ -26,7 +26,7 @@ fn pane_host(child: bool) -> Option<PaneHost> needs { ui.WindowHost,plasma.atspi
     let _ = w.set_min_size(540.0,400.0)
     let scene = ui.Scene.new<gallery.PaneStudioEvent>(width,height)
     scene.prefer(.Instant)
-    let bridge = plasma.atspi.Bridge.open(w,"Plasma Documents",title)
+    let bridge = plasma.atspi.Bridge.open(w,"Plasma UI for Blood Documents",title)
     .Some(PaneHost { window: move w,scene: move scene,bridge: move bridge })
 }
 
@@ -200,8 +200,8 @@ fn panes() -> u8 needs { ui.WindowHost,plasma.atspi.Host,plasma.desktop.WindowHo
             home.close()
             home = move other
             home.bridge.close()
-            let _ = home.window.set_title("Plasma · Documents")
-            home.bridge = plasma.atspi.Bridge.open(home.window,"Plasma Documents","Plasma · Documents")
+            let _ = home.window.set_title("Plasma UI for Blood · Documents")
+            home.bridge = plasma.atspi.Bridge.open(home.window,"Plasma UI for Blood Documents","Plasma UI for Blood · Documents")
         } else { other.close() }
         a.return_now = false
         a.companion = false

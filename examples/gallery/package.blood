@@ -1,6 +1,6 @@
 Package {
     name: "gallery"
-    version: "0.2.0"
+    version: "0.3.0"
     ffi: .Some { value: Ffi {
         symbols: ["gallery_load_theme", "gallery_save_theme", "gallery_portal_*"]
         linux: Link {

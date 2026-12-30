@@ -23,10 +23,10 @@ pub fn ScrollFade.render<Msg>(f: ScrollFade, mut v: ui.View<Msg>, key: str, size
     let d = p.tokens.space.related
     if scroll_length(size.w) <= 2.0*d || scroll_length(size.h) <= 2.0*d { return }
     v.canvas_static(key,size) { mut c =>
-        for i in 0..6u64 {
-            let t = (i.to_f32()+0.5)/6.0
-            let a = t*d
-            let stroke = ui.canvas.StrokeStyle { ink: ui.Color.from_rgb(p.text,(1.0-t)*0.32),width: d/6.0 }
+        // Three hairlines, strongest beside the content they cut.
+        for i in 0..3u64 {
+            let a = d-0.5-i.to_f32()
+            let stroke = ui.canvas.StrokeStyle { ink: ui.Color.from_rgb(p.field_edge,0.7/(1u64 << (2u64*i)).to_f32()),width: 1.0 }
             if f.top { c.line(ui.canvas.Pt.new(d,a),ui.canvas.Pt.new(size.w-d,a),stroke) }
             if f.bottom { c.line(ui.canvas.Pt.new(d,size.h-a),ui.canvas.Pt.new(size.w-d,size.h-a),stroke) }
             if f.left { c.line(ui.canvas.Pt.new(a,d),ui.canvas.Pt.new(a,size.h-d),stroke) }

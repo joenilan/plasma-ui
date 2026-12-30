@@ -61,9 +61,9 @@ pub fn main() -> u8 {
         let b = ui.Window.open(820.0,486.0,"Second",ui.tokens.Theme.Light,ui.SurfaceMode.Standard {})
         if !b.is_open() { return 3 }
         defer b.close()
-        let first = plasma.atspi.Bridge.open(a,"Plasma UI","First")
+        let first = plasma.atspi.Bridge.open(a,"Plasma UI for Blood","First")
         defer first.close()
-        let second = plasma.atspi.Bridge.open(b,"Plasma UI","Second")
+        let second = plasma.atspi.Bridge.open(b,"Plasma UI for Blood","Second")
         defer second.close()
         let sa = gallery.State { root: plasma.RootView.new(ui.key("first")) }
         let sb = gallery.State { root: plasma.RootView.new(ui.key("second")), theme: 1, compact: true }

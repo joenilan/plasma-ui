@@ -45,7 +45,7 @@ priv fn radio_face<Msg>(mut v: ui.View<Msg>, label: str, checked: bool, disabled
         border_w: p.tokens.interaction.stroke, border: .Some(ink(color)) })
     let text = type_style(mut v,p.tokens.type_scale.label,ui.FACE_MEDIUM,if disabled { p.disabled_ink() } else { p.text })
     v.row("face",ui.Box { min_h: m.control, align: .Center, gap: m.gap,
-        pad: ui.Insets.xy(p.tokens.space.tight,m.row_pad) }) { mut v =>
+        pad: ui.Insets.xy(p.tokens.space.related,m.row_pad) }) { mut v =>
         v.decorative()
         v.row("ring",ui.Box { w: .Fixed(16.0), h: .Fixed(16.0), align: .Center, justify: .Center, style: ring }) { mut v =>
             if checked {

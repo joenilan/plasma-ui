@@ -199,7 +199,7 @@ fn pane_console(c: PaneConsole,alerts: PaneAlerts,mut v: ui.View<PaneStudioEvent
     else if c.mode == 3 { pane_preview(c.preview,mut v,p) }
     else if c.mode == 1 {
         let filter = v.open_row("filter",ui.Box { w: .Fill,gap: 8.0,align: .Center })
-        let style = plasma.field_style(mut v,p)
+        let style = plasma.hinted_field_style(mut v,c.query.len == 0,p)
         v.field("search","Filter output",c.query,ui.FieldSpec { w: .Fill,h: .Fixed(30.0),style },{ move text => .Console(.Query(move text)) })
         pane_chip(mut v,"errors",if c.errors { "All levels" } else { "Errors" },p,.Console(.Errors))
         pane_chip(mut v,"pause",if c.paused { "Resume" } else { "Pause" },p,.Console(.Pause))

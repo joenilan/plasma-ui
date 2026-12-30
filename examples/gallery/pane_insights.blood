@@ -93,42 +93,46 @@ pub fn PaneInsights.update(mut s: PaneInsights,move e: InsightsEvent,mut cmds: u
 }
 
 fn pane_insights(s: PaneInsights,mut v: ui.View<PaneStudioEvent>,p: plasma.Palette) {
-    let root = v.open_col("insights",ui.Box { w: .Fill,h: .Fill,pad: ui.Insets.all(16.0),gap: 8.0,
+    let short = v.height() < 472.0
+    let pad = 16.0f32
+    let height = if short { std.num.min<f32>(68.0,48.0+(v.height()-400.0)*0.5) } else { 68.0f32 }
+    let root = v.open_col("insights",ui.Box { w: .Fill,h: .Fill,pad: ui.Insets.xy(pad,if short { 10.0 } else { 16.0 }),gap: if short { 6.0 } else { 8.0 },
         style: v.style(ui.Style { bg: .Some(plasma.ink(p.background)) }) })
     v.key(.Escape,ui.Mods {},.Insights(.Back))
-    let bar = v.open_row("bar",ui.Box { w: .Fill,h: .Fixed(30.0),align: .Center,gap: 14.0 })
+    let bar = v.open_row("bar",ui.Box { w: .Fill,h: .Fixed(if v.width() < 660.0 { 36.0 } else { 30.0 }),align: .Center,gap: 14.0 })
     plasma.status_dot(mut v,"title","INSIGHTS",p.accent,p)
     plasma.typography(mut v,"summary",s.summary,.Body,p)
     pane_chip(mut v,"back","Back",p,.Insights(.Back))
     v.end(move bar)
     let b = s.brush
-    let width = v.width()-32.0
+    let width = v.width()-2.0*pad
     let tools = v.open_row("tools",ui.Box { w: .Fill,h: .Fixed(36.0),gap: 8.0,align: .Center })
     plasma.range_slider(mut v,"range",
         plasma.RangeThumb { label: "Interval start",formatted: INSIGHT_TIMES[b.first].clone(),value: b.first.to_f32() },
         plasma.RangeThumb { label: "Interval end",formatted: INSIGHT_TIMES[b.last].clone(),value: b.last.to_f32() },
-        1.0,plasma.SliderSpec { max: s.available.to_f32(),step: 1.0,length: std.num.max<f32>(80.0,width-390.0) },
+        1.0,plasma.SliderSpec { max: s.available.to_f32(),step: 1.0,length: std.num.max<f32>(80.0,width-(if v.width() < 680.0 { 250.0 } else { 390.0 })) },
         p,{ a,z => .Insights(.Range(a.to_u64(),z.to_u64())) })
+    v.spacer("space",.Fill,.Fixed(1.0))
     pane_chip(mut v,"recent","Last 4 min",p,.Insights(.Recent))
     pane_chip(mut v,"reset","Reset",p,.Insights(.Reset))
     pane_chip(mut v,"append",if s.available == 9 { "12:09 added" } else { "Add 12:09" },p,.Insights(.Append),s.available == 9)
     v.end(move tools)
-    b.plot(mut v,"desk","Desk history",s.desk,DESK_COUNTS,10,width,p,{ t => .Insights(.Pick(t)) })
-    b.plot(mut v,"guest","Guest history",s.guest,GUEST_COUNTS,10,width,p,{ t => .Insights(.Pick(t)) })
+    b.plot(mut v,"desk","Desk history",s.desk,DESK_COUNTS,10,width,p,{ t => .Insights(.Pick(t)) },height)
+    b.plot(mut v,"guest","Guest history",s.guest,GUEST_COUNTS,10,width,p,{ t => .Insights(.Pick(t)) },height)
     plasma.rule(mut v,"divider",p)
-    plasma.typography(mut v,"legend","DROPPED PACKETS   /   12:00–12:08 snapshot      !  High (8 or more)      —  Missing      0  None dropped",.Caption,p)
+    plasma.typography(mut v,"legend",if v.width() < 650.0 { "DROPPED PACKETS   /   12:00–12:08      !  8 or more      —  Missing      0  None" } else { "DROPPED PACKETS   /   12:00–12:08 snapshot      !  High (8 or more)      —  Missing      0  None dropped" },.Caption,p)
     let heat = v.open_col("heat",ui.Box { w: .Fill,gap: 5.0 })
     let header = v.open_row("header",ui.Box { w: .Fill,gap: 6.0 })
     v.spacer("name",.Fixed(74.0),.Fixed(1.0))
     for i in 0..5u64 {
         let slot = v.open_col_ix(i,ui.Box { w: .Fill,align: .Center })
-        plasma.typography(mut v,"time",INSIGHT_TIMES[i*2],.Caption,p)
+        plasma.typography(mut v,"time",INSIGHT_TIMES[i*2],.Caption,p,.Hug)
         v.end(move slot)
     }
     v.end(move header)
     plasma.heat_row(mut v,0,2,"Desk",s.desk_heat,p,{ r,c => .Insights(.Cell(r,c)) })
     plasma.heat_row(mut v,1,2,"Guest",s.guest_heat,p,{ r,c => .Insights(.Cell(r,c)) })
     v.end(move heat)
-    plasma.typography(mut v,"help","Drag either stop to zoom. Use Left and Right on a plot, or arrow keys in the heatmap. Esc returns.",.Caption,p)
+    plasma.typography(mut v,"help",if v.width() < 650.0 { "Drag a stop to zoom. Use arrows on plots and cells. Esc returns." } else { "Drag either stop to zoom. Use Left and Right on a plot, or arrow keys in the heatmap. Esc returns." },.Caption,p)
     v.end(move root)
 }

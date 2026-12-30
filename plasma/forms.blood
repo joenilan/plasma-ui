@@ -62,7 +62,7 @@ pub fn Labels.field<Msg>(words: Labels, mut v: ui.View<Msg>, key: str, label: st
     p: Palette, send: |move str| -> Msg) {
     let name = type_style(mut v,p.tokens.type_scale.label,ui.FACE_MEDIUM,p.text)
     let hint = type_style(mut v,p.tokens.type_scale.body,ui.FACE_REGULAR,if note is .Error { p.error } else { p.muted })
-    let style = field_style(mut v,p)
+    let style = hinted_field_style(mut v,value.len == 0,p)
     v.col(key,ui.Box { w: .Fill, gap: p.metrics().stack }) { mut v =>
         v.text_box("label",label,.Fill,.Hug,name)
         v.field("input",label,value,ui.FieldSpec { style, h: .Fixed(p.metrics().control) },

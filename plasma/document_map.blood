@@ -61,6 +61,8 @@ pub fn DocumentMap.render<Msg: std.Storable>(m: DocumentMap,mut v: ui.View<Msg>,
     let bins = std.num.min<u64>(m.rows,std.num.min<f32>(32.0,height/24.0).to_u64())
     let size = height/bins.to_f32()
     let col = v.open_col(key,ui.Box { w: .Fixed(28.0),h: .Fixed(height),gap: 0.0 })
+    let tick_active: Option<ui.StyleId> = .None
+    let tick_muted: Option<ui.StyleId> = .None
     let lo = 0u64
     for i in 0..bins {
         let end = (m.rows/bins)*(i+1)+(m.rows%bins)*(i+1)/bins
@@ -72,15 +74,33 @@ pub fn DocumentMap.render<Msg: std.Storable>(m: DocumentMap,mut v: ui.View<Msg>,
             let hit = m.hits[pick]
             let label = "Match ${pick+1} of ${m.len()}"
             let style = v.style(ui.Style { bg: .Some(ui.Color.clear()),hover_bg: .Some(ink(p.hover)),radius: 5.0,
-                focus_for: v.scope_id().child("mark"),color: .Some(ui.Color.clear()),font: ui.Font.sized(0.0,ui.FACE_REGULAR),
+                border: .Some(ui.Color.clear()),border_w: p.tokens.interaction.stroke,pressed_border: .Some(ink(p.focus)),color: .Some(ui.Color.clear()),font: ui.Font.sized(0.0,ui.FACE_REGULAR),
                 pad: ui.Insets.zero() })
             v.button_box("mark",label,.Fill,.Fill,style,send(hit.key))
             if active { v.describe(ui.SELECTABLE | ui.SELECTED,"") }
             let face = v.open_row("face",ui.Box { w: .Fill,h: .Fill,align: .Center,justify: .Center })
             v.decorative()
-            let tint = if active { p.accent } else { p.muted }
+            let tick_style = if active {
+                match tick_active {
+                    .Some(id) => id
+                    .None => {
+                        let id = v.style(ui.Style { bg: .Some(ink(p.accent)),radius: 2.0 })
+                        tick_active = .Some(id)
+                        id
+                    }
+                }
+            } else {
+                match tick_muted {
+                    .Some(id) => id
+                    .None => {
+                        let id = v.style(ui.Style { bg: .Some(ink(p.muted)),radius: 2.0 })
+                        tick_muted = .Some(id)
+                        id
+                    }
+                }
+            }
             v.rect("tick",ui.Box { w: .Fixed(if active { 18.0 } else { 10.0 }),h: .Fixed(if hi-lo > 1 { 4.0 } else { 2.0 }),
-                style: v.style(ui.Style { bg: .Some(ink(tint)),radius: 2.0 }) })
+                style: tick_style })
             v.end(move face)
         }
         v.end(move slot)

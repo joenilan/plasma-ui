@@ -1,0 +1,85 @@
+namespace gallery.tests
+
+@derive(Copy)
+priv struct ChipFixture { disabled: bool = false, count: u64 = 0 }
+
+priv fn chip_draw(s: ChipFixture, mut v: ui.View<u64>) {
+    let p = plasma.Palette {}
+    v.row("chips",ui.Box { gap: 8.0 }) { mut v =>
+        plasma.Chip { label: "Close",disabled: s.disabled }.render(mut v,"text",p,1)
+        plasma.Chip { label: "Close window",glyph: .Some(.Close),disabled: s.disabled }.render(mut v,"mark",p,1)
+        plasma.Chip { label: "Next",glyph: .Some(.Right),width: 40.0,height: 30.0 }.render(mut v,"wide",p,0)
+    }
+}
+
+priv fn chip_on(mut s: ChipFixture, move n: u64, move cmds: ui.Cmds<u64>) -> ui.Cmds<u64> {
+    if !s.disabled { s.count += n }
+    move cmds
+}
+
+test "a glyph chip is one named button that works like a text chip" {
+    let s = ChipFixture {}
+    let w = ui.Scene.new<u64>(320.0,80.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s,mut sh,ui.OutlineText {},chip_draw)
+    let root = ui.key("chips")
+    let mark = root.child("mark")
+    assert w.a11y.speak(mark) == "Close window, button"
+    let text = w.rect_of(root.child("text")) ?? ui.Rect.zero()
+    let r = w.rect_of(mark) ?? ui.Rect.zero()
+    let wide = w.rect_of(root.child("wide")) ?? ui.Rect.zero()
+    assert r.w == 28.0 && r.h == text.h && wide.w == 40.0 && wide.h == 30.0
+    w.input_with(mut s,.Key { key: .Tab },chip_draw,chip_on)
+    w.input_with(mut s,.Key { key: .Tab },chip_draw,chip_on)
+    assert w.focused() == mark && w.focus_visible()
+    // Blood paints no border or fill on a canvas, so the chip itself must be a
+    // node that can show the focus edge and the hover fill, without a ring.
+    let _ = w.step_with(s,mut sh,ui.OutlineText {},chip_draw)
+    assert w.slab.shown.focus_anchor == ui.NO_NODE
+    let node = w.slab.v.decl.find(mark) ?? ui.NO_NODE
+    assert node != ui.NO_NODE && w.slab.v.decl.kind[node.to_u64()] != .Spacer
+    let look = w.slab.v.decl.style_of(node.to_u64())
+    assert look.pressed_border == .Some(plasma.ink(plasma.Palette {}.focus)) && look.border_w > 0.0
+    assert look.hover_bg == .Some(plasma.ink(plasma.Palette {}.hover))
+    w.input_with(mut s,.Key { key: .Space },chip_draw,chip_on)
+    w.input_with(mut s,.Key { key: .Enter },chip_draw,chip_on)
+    w.input_with(mut s,.Down { x: r.x+5.0,y: r.y+5.0 },chip_draw,chip_on)
+    w.input_with(mut s,.Up { x: r.x+5.0,y: r.y+5.0 },chip_draw,chip_on)
+    assert s.count == 3
+    let _ = w.step_with(s,mut sh,ui.OutlineText {},chip_draw)
+    let idle = std.simd.f16x4.to_array(w.slab.v.decl.strokes[0u64].ink)[0].to_f32()
+    s.disabled = true
+    w.invalidate()
+    let _ = w.step_with(s,mut sh,ui.OutlineText {},chip_draw)
+    // An idle chip is muted already, so a disabled one must be fainter.
+    assert std.simd.f16x4.to_array(w.slab.v.decl.strokes[0u64].ink)[0].to_f32() < idle
+    for id in [mark,root.child("text")] { assert w.a11y.node(id) is .Some(n) && (n.flags & ui.DISABLED) != 0 }
+    w.input_with(mut s,.Down { x: r.x+5.0,y: r.y+5.0 },chip_draw,chip_on)
+    w.input_with(mut s,.Up { x: r.x+5.0,y: r.y+5.0 },chip_draw,chip_on)
+    assert s.count == 3
+}
+
+priv fn chip_named(s: ChipFixture, mut v: ui.View<u64>) {
+    let p = plasma.Palette {}
+    v.row("chips",ui.Box { gap: 8.0 }) { mut v =>
+        plasma.node_label(mut v,"Actions")
+        plasma.Chip { label: "Remove",glyph: .Some(.Close),disabled: s.disabled }.render(mut v,"mark",p,1)
+        plasma.node_label(mut v,"Remove mix",", 3 of 3")
+        plasma.Chip { label: "Remove" }.render(mut v,"text",p,1)
+        plasma.node_label(mut v,"Remove voice",", 2 of 3")
+    }
+}
+
+test "a node label names the whole chip, not the icon inside it" {
+    let s = ChipFixture {}
+    let w = ui.Scene.new<u64>(320.0,80.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s,mut sh,ui.OutlineText {},chip_named)
+    let root = ui.key("chips")
+    assert w.a11y.speak(root.child("mark")) == "Remove mix, 3 of 3, button"
+    assert w.a11y.speak(root.child("text")) == "Remove voice, 2 of 3, button"
+    assert std.text.contains(w.a11y.speak(root),"Actions")
+    let before = std.perf.heap_allocs()
+    for _ in 0..50u64 { w.invalidate(); let _ = w.step_with(s,mut sh,ui.OutlineText {},chip_named) }
+    assert std.perf.heap_allocs() == before
+}

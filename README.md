@@ -1,15 +1,15 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/brand/lockup-dark.svg">
-  <img src="docs/brand/lockup-light.svg" alt="Plasma" width="260">
+  <img src="docs/brand/lockup-light.svg" alt="Plasma UI for Blood" width="260">
 </picture>
 
-Plasma is a GPUI-style framework for native desktop apps in [Blood](https://github.com/anomalyco/blood).
+**Plasma UI for Blood** is a GPUI-style framework for building native desktop apps in [Blood](https://github.com/anomalyco/blood).
 
 Open a native window without a web view. Typed messages keep your app in control, with focus and keyboard navigation built in.
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/density/after-appearance-light.png">
-  <img src="docs/screenshots/density/after-appearance-dark.png" alt="The Plasma gallery showing theme, accent and density controls" width="760">
+  <img src="docs/screenshots/density/after-appearance-dark.png" alt="The Plasma UI for Blood gallery showing theme, accent and density controls" width="760">
 </picture>
 
 ## Your first window
@@ -52,7 +52,7 @@ Run `./run.sh --desktop` on Linux for the [desktop example](docs/desktop-example
 - **Threads** opens the project list at narrow widths. Run `./run.sh --panes` to try [detachable document tabs](docs/desktop-example.md#detached-documents) in two Linux windows. Notes last for the session.
   - **Ctrl+P** opens [file and command search](docs/desktop-example.md#quick-open). **Ctrl+J** toggles the [compact window](docs/desktop-example.md#compact-window).
   - **Ctrl+B** opens the [document board](docs/desktop-example.md#document-board). Choose **+** for the [notification inbox](docs/desktop-example.md#notification-inbox) and [source recovery](docs/desktop-example.md#source-connections).
-  - **Ctrl+G** opens [Studio tools](docs/desktop-example.md#studio-tools) for channel editing, scheduling, charts, rules and session review. Try the [control desk and clip timeline](docs/desktop-example.md#playback-and-session-tools) or the [artwork and overlay editors](docs/desktop-example.md#artwork-and-routing).
+  - **Ctrl+G** opens [Studio tools](docs/desktop-example.md#studio-tools) for channel editing, scheduling, charts, rules and session review. Choose **Theme** for the Documents window or **Density** for the tools. Both controls work at the [540 × 400 minimum](docs/screenshots/desktop-example/tools-small-heatmap.png). Try the [control desk and clip timeline](docs/desktop-example.md#playback-and-session-tools) or the [artwork and overlay editors](docs/desktop-example.md#artwork-and-routing).
   - **Ctrl+E** opens the [script editor](docs/desktop-example.md#script-editor). Choose **Project** to [review changes](docs/desktop-example.md#project-review) or **Console** for the [terminal, logs and captions](docs/desktop-example.md#console). The [embedded preview](docs/desktop-example.md#external-preview) requires X11 and a cooperative guest.
   - **Console → Alerts** demonstrates [private notifications and contextual shortcuts](docs/desktop-example.md#desktop-alerts). **Send alert** asks your Linux desktop to display a notification.
 - **Conversation** queues drafts, [browses local artwork and retries individual attachments](docs/desktop-example.md#attachments-and-media). Search [10,000 messages](docs/desktop-example.md#interactive-history) and see how keyboard focus recovers after a deletion.
@@ -87,9 +87,9 @@ In the main gallery, [Toolbar](docs/toolbar.md#shortcuts-and-overflow) keeps Ctr
 
 ## Framework coverage
 
-**Measured on Linux with Blood 0.0.26 on 2026-12-29** · [153 of 153 capabilities](docs/PARITY.md) · [36 of 36 milestones](docs/PROGRESS.md)
+**Measured on Linux with Blood 0.0.28 on 2026-12-30** · [153 of 153 capabilities](docs/PARITY.md) · [36 of 36 milestones](docs/PROGRESS.md)
 
-The audit includes the gallery’s [staged Linux host](docs/desktop-integration.md) and optional [screen-reader bridge](docs/semantics.md). Windows and macOS remain unverified for this revision.
+The audit includes the gallery’s [staged Linux host](docs/desktop-integration.md) and optional [screen-reader bridge](docs/semantics.md). Windows, macOS and physical hardware remain unverified for this release.
 
 | Group | Controls and examples |
 | --- | --- |
@@ -114,7 +114,7 @@ The audit includes the gallery’s [staged Linux host](docs/desktop-integration.
 
 ## Install
 
-Plasma 0.2.0 is experimental. For a reproducible build, use the [pinned candidate and verification notes](docs/plasma-0.2.0-candidate.md). To follow `main`, add these dependencies to `package.blood` for Blood 0.0.26.
+Plasma UI for Blood 0.3.0 targets Blood 0.0.28. For the [tested release](CHANGELOG.md#030--2026-12-30), use `tag: "v0.3.0"` in place of `branch: "main"`. To follow development on `main`, add these dependencies to `package.blood`.
 
 ```blood
 Dep { name: "plasma", source: .Git {
@@ -132,7 +132,7 @@ Run `blood pkg lock` and `blood check`. See [Linux setup](docs/getting-started.m
 
 ## Contributors
 
-Thank you to everyone whose work is in Plasma UI.
+Thank you to everyone whose work is in Plasma UI for Blood.
 
 | Contributor | Work |
 | --- | --- |
@@ -144,4 +144,4 @@ To join them, start with the [contributor guide](CONTRIBUTING.md).
 
 ## License
 
-Plasma UI is available under the [MIT License](LICENSE). Blood, wgpu-native and other dependencies have their own licenses.
+Plasma UI for Blood is available under the [MIT License](LICENSE). Blood, wgpu-native and other dependencies have their own licenses.

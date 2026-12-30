@@ -134,17 +134,19 @@ fn menus_example(demo: MenusDemo, root: plasma.RootView, mut v: ui.View<Msg>, p:
     let hint = plasma.type_style(mut v,p.tokens.type_scale.body,ui.FACE_REGULAR,p.muted)
     v.spacer("top",.Fill,.Fixed(p.metrics().gap))
     v.col("sample",ui.Box { gap: p.metrics().gap }) { mut v =>
-        v.text("buttons","MENU BUTTONS",label)
-        v.describe_heading()
+        v.row("heading",ui.Box { gap: p.metrics().gap,align: .Center }) { mut v =>
+            v.text("buttons","MENU BUTTONS",label)
+            v.describe_heading()
+            v.space()
+            v.text("chosen",demo.note,hint)
+            v.describe_live_polite()
+        }
         v.row("bar",ui.Box { gap: p.metrics().gap,align: .Center }) { mut v =>
             gallery_menu(EDIT,0,scale).trigger(mut v,demo.state,root,"edit","Edit",plasma.ButtonSpec {},p,
                 { ev => .Menus(.Send(EDIT,0,ev)) })
             gallery_menu(SAVE_AS,0,scale).split(mut v,demo.state,root,"split","Save","More ways to save",
                 plasma.ButtonSpec { kind: .Primary },p,.Menus(.Save),{ ev => .Menus(.Send(SAVE_AS,0,ev)) })
             plasma.button(mut v,"options","Options",.Quiet,p,.Menus(.Options))
-            v.space()
-            v.text("chosen",demo.note,hint)
-            v.describe_live_polite()
         }
         plasma.rule(mut v,"line",p)
         v.text("lists","CONTEXT MENU",label)

@@ -25,6 +25,8 @@ test "textarea routes focused keyboard and committed text across one poll batch"
     let id = ui.key("form").child("notes")
     let _ = w.step_with(s,mut sh,ui.OutlineText {},draw_textarea)
     assert w.a11y.speak(id) == "Notes, text field"
+    let p = plasma.Palette {}
+    assert editor_inks(w,id).0 == .Some(plasma.ink(p.muted)) && editor_inks(w,id).1 == .Some(plasma.ink(p.text))
     let one = w.rect_of(id) ?? ui.Rect.zero()
     assert one.h >= plasma.MIN_TARGET
     assert !s.notes.input(mut w,id,.Key { key: .Enter })
@@ -39,6 +41,7 @@ test "textarea routes focused keyboard and committed text across one poll batch"
     assert s.notes.input(mut w,id,.Commit { text: "Zoë" })
     let _ = w.step_with(s,mut sh,ui.OutlineText {},draw_textarea)
     assert w.focused() == id && editor_bytes(w,id,"A\nZoë")
+    assert editor_inks(w,id).0 == .Some(plasma.ink(p.text))
     let two = w.rect_of(id) ?? ui.Rect.zero()
     assert two.h > one.h
     assert s.notes.input(mut w,id,.Key { key: .Backspace })

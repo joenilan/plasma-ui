@@ -99,7 +99,10 @@ pub fn range_slider<Msg>(mut v: ui.View<Msg>, key: str, lower: RangeThumb, upper
     let cross = p.metrics().control
     let w = if s.vertical { cross } else { s.length }
     let h = if s.vertical { s.length } else { cross }
-    let action = slider_action(mut v,s,p)
+    // Each target covers its half of the rail, so a fill or edge on it would
+    // mark half the control. The ring below goes around the thumb instead.
+    let action = v.style(ui.Style { pressed_border: .Some(ui.Color.clear()),hover_bg: .Some(ui.Color.clear()),
+        ..v.lookup_style(slider_action(mut v,s,p)) })
     v.stack(key,ui.Box { w: .Fixed(w),h: .Fixed(h) }) { mut v =>
         let box = ui.Box { w: .Fill,h: .Fill }
         let targets = if s.vertical { v.open_col("targets",box) } else { v.open_row("targets",box) }
@@ -113,7 +116,7 @@ pub fn range_slider<Msg>(mut v: ui.View<Msg>, key: str, lower: RangeThumb, upper
         v.end(move targets)
         v.canvas("rail",ui.Size { w,h }) { mut c,_ =>
             let center = cross*0.5
-            let rail = if s.disabled { p.outline } else { s.style.rail ?? p.track }
+            let rail = if s.disabled { p.disabled_edge() } else { s.style.rail ?? p.track }
             let fill = if s.disabled { p.track } else { s.style.fill ?? p.accent }
             let start = if reverse { s.length-a } else { a }
             let end = if reverse { s.length-b } else { b }
@@ -123,5 +126,20 @@ pub fn range_slider<Msg>(mut v: ui.View<Msg>, key: str, lower: RangeThumb, upper
             slider_grip(mut c,s,p,center,end)
         }
         v.decorative()
+        if s.disabled { return }
+        let root = v.scope_id()
+        let wide = 16.0f32
+        let plain = v.style(ui.Style { direction: .LeftToRight })
+        for is_upper in [false,true] {
+            let at = (if reverse { s.length-(if is_upper { b } else { a }) } else if is_upper { b } else { a })-wide*0.5
+            let mark = v.open_row(if is_upper { "upper-focus" } else { "lower-focus" },ui.Box { w: .Fill,h: .Fill,style: plain,
+                pad: if s.vertical { ui.Insets { top: at,left: (cross-24.0)*0.5 } } else { ui.Insets { left: at,top: (cross-24.0)*0.5 } } })
+            v.decorative()
+            let grip = v.open_stack("grip",ui.Box { w: .Fixed(if s.vertical { 24.0 } else { wide }),
+                h: .Fixed(if s.vertical { wide } else { 24.0 }) })
+            focus_edge(mut v,root.child("targets").child(if is_upper { "upper" } else { "lower" }),p.tokens.corners.control,p)
+            v.end(move grip)
+            v.end(move mark)
+        }
     }
 }

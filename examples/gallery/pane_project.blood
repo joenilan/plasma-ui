@@ -197,8 +197,9 @@ fn pane_project(a: PaneProject,mut v: ui.View<PaneStudioEvent>,p: plasma.Palette
         pane_chip(mut v,"keep","Keep draft",p,.Project(.Keep),a.changes.len() == 0)
         pane_chip(mut v,"reload","Reload",p,.Project(.Reload),a.changes.len() == 0)
     } else {
-        v.field("query","Find in project",a.query,field,{ move text => .Project(.Query(move text)) })
-        v.field("replacement","Replace with",a.replacement,field,{ move text => .Project(.Replace(move text)) })
+        let empty = ui.FieldSpec { style: plasma.hinted_field_style(mut v,true,p),..field }
+        v.field("query","Find in project",a.query,if a.query.len == 0 { empty } else { field },{ move text => .Project(.Query(move text)) })
+        v.field("replacement","Replace with",a.replacement,if a.replacement.len == 0 { empty } else { field },{ move text => .Project(.Replace(move text)) })
         pane_chip(mut v,"preview","Preview",p,.Project(.Preview))
         pane_chip(mut v,"apply","Apply",p,.Project(.Apply),a.reviews.len() == 0)
     }

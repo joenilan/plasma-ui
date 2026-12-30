@@ -17,12 +17,13 @@ fn episode_tabs() -> plasma.DocumentTabs {
 }
 
 pub enum PaneStudioEvent {
-    Tools, ExitTools, Tracks(TracksEvent), Schedule(ScheduleEvent), Insights(InsightsEvent), Rules(RulesEvent), Events(EventsEvent), Operations(OperationsEvent), Settings(SettingsEvent), Broadcast(BroadcastEvent), Transport(TransportEvent), Artwork(ArtworkEvent), Design(DesignEvent), Patch(PatchEvent),
+    Tools, ExitTools(bool), ToolDensity, Tracks(TracksEvent), Schedule(ScheduleEvent), Insights(InsightsEvent), Rules(RulesEvent), Events(EventsEvent), Operations(OperationsEvent), Settings(SettingsEvent), Broadcast(BroadcastEvent), Transport(TransportEvent), Artwork(ArtworkEvent), Design(DesignEvent), Patch(PatchEvent),
     Alert(DeskAlertEvent), Console(ConsoleEvent), Project(ProjectEvent), Script(ScriptEvent), Sources(SourceEvent), Compact, Inbox(InboxEvent), Board(BoardEvent), Open(bool), Quick(plasma.CommandPageEvent), Tabs(plasma.DocumentEvent), Edit(u64,str), Save(u64), Float(u64), Return(plasma.DockTicket), Scale, Theme
 }
 
 pub struct PaneWorkspace {
     tools: bool = false
+    tool_density: Option<plasma.Density> = .None
     tracks: PaneTracks = PaneTracks {}
     schedule: PaneSchedule = PaneSchedule {}
     insights: PaneInsights = PaneInsights {}
@@ -82,9 +83,14 @@ pub fn pane_update(mut a: PaneWorkspace,move e: PaneStudioEvent,move cmds: ui.Cm
         let root = ui.key("studio").child("tools")
         let menu = !a.tracks.visible && !a.schedule.visible && !a.insights.visible && !a.rules.visible && !a.events.visible && !a.operations.visible && !a.settings.visible && !a.broadcast.visible && !a.transport.visible && !a.artwork.visible && !a.design.visible && !a.patch.visible
         match move e {
-            .ExitTools => if menu {
+            .Theme => if menu { a.cycle_theme() }
+            .ToolDensity => if menu {
+                let density = a.tool_density ?? a.theme.density
+                a.tool_density = .Some(if density is .Regular { .Compact } else { .Regular })
+            }
+            .ExitTools(has_button) => if menu {
                 a.tools = false
-                cmds.focus(pane_root().child("bar").child("open"))
+                cmds.focus(pane_root().child("bar").child(if has_button { "tools" } else { "open" }))
             }
             .Tracks(action) => if a.tracks.visible || menu {
                 a.tracks.update(move action,mut cmds)
@@ -168,7 +174,7 @@ pub fn pane_update(mut a: PaneWorkspace,move e: PaneStudioEvent,move cmds: ui.Cm
             a.tools = true
             cmds.focus(ui.key("studio").child("tools").child("row0").child("tracks"))
         }
-        .ExitTools | .Tracks(_) | .Schedule(_) | .Insights(_) | .Rules(_) | .Events(_) | .Operations(_) | .Settings(_) | .Broadcast(_) | .Transport(_) | .Artwork(_) | .Design(_) | .Patch(_) | .Alert(_) | .Console(_) | .Project(_) | .Script(_) | .Inbox(_) | .Sources(_) => {}
+        .ExitTools(_) | .ToolDensity | .Tracks(_) | .Schedule(_) | .Insights(_) | .Rules(_) | .Events(_) | .Operations(_) | .Settings(_) | .Broadcast(_) | .Transport(_) | .Artwork(_) | .Design(_) | .Patch(_) | .Alert(_) | .Console(_) | .Project(_) | .Script(_) | .Inbox(_) | .Sources(_) => {}
         .Board(action) => a.board_update(mut cmds,action)
         .Open(from_key) => a.open_quick(mut cmds,from_key)
         .Quick(event) => a.choose_quick(mut cmds,move event)
@@ -196,12 +202,26 @@ pub fn pane_update(mut a: PaneWorkspace,move e: PaneStudioEvent,move cmds: ui.Cm
     move cmds
 }
 
-fn pane_chip(mut v: ui.View<PaneStudioEvent>,key: str,label: str,p: plasma.Palette,move msg: PaneStudioEvent,disabled: bool = false) {
-    plasma.Chip { label: label.clone(),filled: true,disabled,height: 28.0 }.render(mut v,key,p,move msg)
+fn pane_chip(mut v: ui.View<PaneStudioEvent>,key: str,label: str,p: plasma.Palette,move msg: PaneStudioEvent,disabled: bool = false,width: f32 = 0.0) {
+    // Available actions are filled with full-strength text. Disabled ones lose the fill.
+    plasma.Chip { label: label.clone(),filled: !disabled,color: .Some(p.text),disabled,width,height: p.metrics().control }.render(mut v,key,p,move msg)
+}
+
+/// The bordered card shared by Studio tools.
+fn pane_card(p: plasma.Palette,clip: bool = false) -> ui.Style {
+    ui.Style { bg: .Some(plasma.ink(p.surface)),border: .Some(plasma.ink(p.border)),border_w: p.tokens.interaction.stroke,
+        radius: p.tokens.corners.row,clip_children: clip }
+}
+
+/// The border takes up layout space, so subtract it to keep content in place.
+fn pane_card_inset(p: plasma.Palette,x: f32,y: f32) -> ui.Insets {
+    let edge = p.tokens.interaction.stroke
+    ui.Insets.xy(std.num.max<f32>(0.0,x-edge),std.num.max<f32>(0.0,y-edge))
 }
 
 pub fn pane_view(a: PaneWorkspace,mut v: ui.View<PaneStudioEvent>) {
-    let p = a.theme.palette()
+    let style = if a.tools { a.theme.scoped(plasma.ThemeOverride { density: a.tool_density }) } else { a.theme }
+    let p = style.palette()
     let shell = v.open_stack("studio",ui.Box { w: .Fill,h: .Fill })
     if a.can_open() && !a.quick.live() { v.key(.Char { ch: 112 },ui.Mods { cmd: true },.Open(true)) }
     if a.can_open() && !a.quick.live() { v.key(.Char { ch: 98 },ui.Mods { cmd: true },.Board(.Show(true,v.width()-32.0))) }
@@ -223,6 +243,8 @@ pub fn pane_view(a: PaneWorkspace,mut v: ui.View<PaneStudioEvent>) {
     v.end(move shell)
 }
 
+fn pane_has_tools(width: f32) -> bool { width >= 792.0 }
+
 fn pane_body(a: PaneWorkspace,mut v: ui.View<PaneStudioEvent>,p: plasma.Palette) {
     let width = v.width()-32.0
     let id = a.shown()
@@ -236,7 +258,7 @@ fn pane_body(a: PaneWorkspace,mut v: ui.View<PaneStudioEvent>,p: plasma.Palette)
         pane_chip(mut v,"return","Dock again",p,.Return(ticket),a.tabs.confirming() != 0)
     }
     if !a.companion && a.tabs.floating() is .None {
-        if width >= 760.0 {
+        if pane_has_tools(v.width()) {
             pane_chip(mut v,"tools","Tools",p,.Tools,!a.can_open())
             v.describe(0u8,"Ctrl+G")
         }
@@ -273,7 +295,7 @@ fn pane_body(a: PaneWorkspace,mut v: ui.View<PaneStudioEvent>,p: plasma.Palette)
     plasma.status_dot(mut v,"state",if changed { "Unsaved" } else { "Saved" },if changed { p.warning } else { p.success },p)
     v.end(move title)
     plasma.typography(mut v,"hint",PANE_HINTS[id-1],.Body,p)
-    let field = plasma.field_style(mut v,p)
+    let field = plasma.hinted_field_style(mut v,a.drafts[id-1].len == 0,p)
     v.field("draft","Add a note",a.drafts[id-1],ui.FieldSpec { w: .Fill,h: .Fixed(36.0),style: field },{ move text => .Edit(id,move text) })
     v.on_key(.Char { ch: 115 },ui.Mods { cmd: true },.Save(id))
     let tools = v.open_row("actions",ui.Box { w: .Fill,align: .Center,gap: 8.0 })
@@ -303,6 +325,15 @@ fn pane_body(a: PaneWorkspace,mut v: ui.View<PaneStudioEvent>,p: plasma.Palette)
     plasma.typography(mut v,"local","Notes stay in this session.",.Caption,p)
 }
 
+fn tool_heading(mut v: ui.View<PaneStudioEvent>,key: str,label: str,p: plasma.Palette) {
+    let heading = v.open_row(key,ui.Box { w: .Fill,gap: 10.0,align: .Center })
+    plasma.typography(mut v,"name",label,.Caption,p,.Hug)
+    let line = v.style(ui.Style { bg: .Some(plasma.ink(p.border)) })
+    v.rect("line",ui.Box { w: .Fill,h: .Fixed(1.0),style: line })
+    v.decorative()
+    v.end(move heading)
+}
+
 fn pane_tools(a: PaneWorkspace,mut v: ui.View<PaneStudioEvent>,p: plasma.Palette) {
     if a.tracks.visible { pane_tracks(a.tracks,mut v,p); return }
     if a.schedule.visible { pane_schedule(a.schedule,mut v,p); return }
@@ -316,34 +347,45 @@ fn pane_tools(a: PaneWorkspace,mut v: ui.View<PaneStudioEvent>,p: plasma.Palette
     if a.artwork.visible { pane_artwork(a.artwork,mut v,p); return }
     if a.design.visible { pane_design(a.design,mut v,p); return }
     if a.patch.visible { pane_patch(a.patch,mut v,p); return }
-    v.key(.Escape,ui.Mods {},.ExitTools)
-    let root = v.open_col("tools",ui.Box { w: .Fill,h: .Fill,gap: 12.0,pad: ui.Insets.all(16.0),
+    let has_button = pane_has_tools(v.width())
+    v.key(.Escape,ui.Mods {},.ExitTools(has_button))
+    let root = v.open_col("tools",ui.Box { w: .Fill,h: .Fill,gap: if v.height() < 440.0 { 8.0 } else { 12.0 },pad: ui.Insets.all(16.0),
         style: v.style(ui.Style { bg: .Some(plasma.ink(p.background)) }) })
-    let header = v.open_row("bar",ui.Box { w: .Fill,h: .Fixed(32.0),align: .Center })
+    let header = v.open_row("bar",ui.Box { w: .Fill,h: .Fixed(32.0),align: .Center,gap: 8.0 })
     plasma.status_dot(mut v,"title","STUDIO TOOLS",p.accent,p)
     v.spacer("space",.Fill,.Fixed(1.0))
-    pane_chip(mut v,"back","Back",p,.ExitTools)
+    let compact = p.density is .Compact
+    pane_chip(mut v,"mode",if a.theme.mode is .Light { "Theme · Light" } else if a.theme.mode is .HighContrast { "Theme · High contrast" } else { "Theme · Dark" },p,.Theme)
+    v.describe(0u8,"Change the Documents theme")
+    pane_chip(mut v,"density",if compact { "Density · Compact" } else { "Density · Regular" },p,.ToolDensity)
+    v.describe(0u8,"Change spacing in Studio tools")
+    pane_chip(mut v,"back","Back",p,.ExitTools(has_button))
     v.end(move header)
     let width = (v.width()-56.0)/3.0
-    let row0 = v.open_row("row0",ui.Box { gap: 12.0,h: .Fixed(40.0) })
-    plasma.Chip { label: "Channel grid",filled: true,width: width,height: 38.0 }.render(mut v,"tracks",p,.Tracks(.Show))
-    plasma.Chip { label: "Schedule",filled: true,width: width,height: 38.0 }.render(mut v,"schedule",p,.Schedule(.Show))
-    plasma.Chip { label: "Insights",filled: true,width: width,height: 38.0 }.render(mut v,"insights",p,.Insights(.Show))
+    let height = if compact { 30.0f32 } else { 38.0f32 }
+    tool_heading(mut v,"group0","Planning and analysis",p)
+    let row0 = v.open_row("row0",ui.Box { gap: 12.0,h: .Fixed(height+2.0) })
+    plasma.Chip { label: "Channel grid",filled: true,color: .Some(p.text),width,height }.render(mut v,"tracks",p,.Tracks(.Show))
+    plasma.Chip { label: "Schedule",filled: true,color: .Some(p.text),width,height }.render(mut v,"schedule",p,.Schedule(.Show))
+    plasma.Chip { label: "Insights",filled: true,color: .Some(p.text),width,height }.render(mut v,"insights",p,.Insights(.Show))
     v.end(move row0)
-    let row1 = v.open_row("row1",ui.Box { gap: 12.0,h: .Fixed(40.0) })
-    plasma.Chip { label: "Rules and presets",filled: true,width: width,height: 38.0 }.render(mut v,"rules",p,.Rules(.Show))
-    plasma.Chip { label: "Timeline and goals",filled: true,width: width,height: 38.0 }.render(mut v,"events",p,.Events(.Show))
-    plasma.Chip { label: "Control room",filled: true,width: width,height: 38.0 }.render(mut v,"operations",p,.Operations(.Show))
+    tool_heading(mut v,"group1","Automation and operations",p)
+    let row1 = v.open_row("row1",ui.Box { gap: 12.0,h: .Fixed(height+2.0) })
+    plasma.Chip { label: "Rules and presets",filled: true,color: .Some(p.text),width,height }.render(mut v,"rules",p,.Rules(.Show))
+    plasma.Chip { label: "Timeline and goals",filled: true,color: .Some(p.text),width,height }.render(mut v,"events",p,.Events(.Show))
+    plasma.Chip { label: "Control room",filled: true,color: .Some(p.text),width,height }.render(mut v,"operations",p,.Operations(.Show))
     v.end(move row1)
-    let row2 = v.open_row("row2",ui.Box { gap: 12.0,h: .Fixed(40.0) })
-    plasma.Chip { label: "Preferences",filled: true,width: width,height: 38.0 }.render(mut v,"settings",p,.Settings(.Show))
-    plasma.Chip { label: "Control desk",filled: true,width: width,height: 38.0 }.render(mut v,"broadcast",p,.Broadcast(.Show))
-    plasma.Chip { label: "Clip timeline",filled: true,width: width,height: 38.0 }.render(mut v,"transport",p,.Transport(.Show))
+    tool_heading(mut v,"group2","Production",p)
+    let row2 = v.open_row("row2",ui.Box { gap: 12.0,h: .Fixed(height+2.0) })
+    plasma.Chip { label: "Preferences",filled: true,color: .Some(p.text),width,height }.render(mut v,"settings",p,.Settings(.Show))
+    plasma.Chip { label: "Control desk",filled: true,color: .Some(p.text),width,height }.render(mut v,"broadcast",p,.Broadcast(.Show))
+    plasma.Chip { label: "Clip timeline",filled: true,color: .Some(p.text),width,height }.render(mut v,"transport",p,.Transport(.Show))
     v.end(move row2)
-    let row3 = v.open_row("row3",ui.Box { gap: 12.0,h: .Fixed(40.0) })
-    plasma.Chip { label: "Artwork",filled: true,width: width,height: 38.0 }.render(mut v,"artwork",p,.Artwork(.Show))
-    plasma.Chip { label: "Overlay designer",filled: true,width: width,height: 38.0 }.render(mut v,"design",p,.Design(.Show))
-    plasma.Chip { label: "Layers and routing",filled: true,width: width,height: 38.0 }.render(mut v,"patch",p,.Patch(.Show))
+    tool_heading(mut v,"group3","Design and routing",p)
+    let row3 = v.open_row("row3",ui.Box { gap: 12.0,h: .Fixed(height+2.0) })
+    plasma.Chip { label: "Artwork",filled: true,color: .Some(p.text),width,height }.render(mut v,"artwork",p,.Artwork(.Show))
+    plasma.Chip { label: "Overlay designer",filled: true,color: .Some(p.text),width,height }.render(mut v,"design",p,.Design(.Show))
+    plasma.Chip { label: "Layers and routing",filled: true,color: .Some(p.text),width,height }.render(mut v,"patch",p,.Patch(.Show))
     v.end(move row3)
     v.end(move root)
 }

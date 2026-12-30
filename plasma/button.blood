@@ -21,19 +21,20 @@ pub struct Button {
 pub fn button_id(root: ui.Id) -> ui.Id { root.child("control") }
 
 pub fn Button.render<Msg>(b: Button, mut v: ui.View<Msg>, key: str, label: str, p: Palette, move msg: Msg) {
-    button_face(b,mut v,key,label,"",label,false,p,move msg)
+    button_face(b,mut v,key,label,false,"",label,p,move msg)
 }
 
 /// For an action repeated on several items. The item's name is read after
 /// the label but not drawn, so "Retry" is announced as "Retry take two".
 pub fn Button.render_for<Msg>(b: Button, mut v: ui.View<Msg>, key: str, label: str, item: str, p: Palette, move msg: Msg) {
-    button_face(b,mut v,key,label,item,label,false,p,move msg)
+    button_face(b,mut v,key,label,false,item,label,p,move msg)
 }
 
-/// Supply the action name separately from a single decorative text glyph.
+/// Supply the action name separately from a single decorative symbol. The marks
+/// × + − ‹ › and … are drawn as icons, so they stay centered in any font.
 pub fn Button.icon<Msg>(b: Button, mut v: ui.View<Msg>, key: str, name: str, symbol: str, p: Palette, move msg: Msg) {
     if std.text.trim_start_view(name).len() == 0 { return }
-    button_face(b,mut v,key,name,"",symbol,true,p,move msg)
+    button_face(b,mut v,key,name,true,"",symbol,p,move msg)
 }
 
 // Extend the label just declared, without building a string each redraw.
@@ -64,8 +65,15 @@ fn short_text<Msg>(mut v: ui.View<Msg>, key: str, label: str, width: f32, size: 
     end < label.len
 }
 
-priv fn button_face<Msg>(b: Button, mut v: ui.View<Msg>, key: str, name: str, item: str, symbol: str,
-    square: bool, p: Palette, move msg: Msg, art: [VectorLine] = []) {
+fn symbol_glyph(symbol: str) -> Option<Glyph> {
+    match symbol {
+        "×" => .Some(.Close), "+" => .Some(.Plus), "−" => .Some(.Minus)
+        "‹" => .Some(.Left), "›" => .Some(.Right), "…" => .Some(.More), _ => .None
+    }
+}
+
+priv fn button_face<Msg>(b: Button, mut v: ui.View<Msg>, key: str, name: str, square: bool,
+    item: str, symbol: str, p: Palette, move msg: Msg, art: [VectorLine] = []) {
     let m = p.metrics()
     let h = m.height(match b.size {
         .Small => m.control-4.0, .Normal => m.control, .Large => m.control+8.0
@@ -74,22 +82,26 @@ priv fn button_face<Msg>(b: Button, mut v: ui.View<Msg>, key: str, name: str, it
         .Small => std.num.max<f32>(0.0,m.action_pad-2.0), .Normal => m.action_pad, .Large => m.action_pad+4.0
     } }
     let blocked = b.disabled || b.loading
-    let fill = if blocked { p.control } else { match b.kind {
+    let quiet = b.kind is .Quiet
+    let fill = match b.kind {
         .Primary => p.accent, .Danger => p.danger_fill, .Warning => p.warning, .Normal => p.control, .Quiet => p.surface
-    } }
+    }
+    let bg = if quiet || blocked { ui.Color.clear() } else { ink(fill) }
     let fg = if blocked { p.disabled_ink() } else { match b.kind {
         .Primary => p.active_thumb, .Danger => p.danger_text, .Warning => p.warning_text, _ => p.text
     } }
-    let neutral = b.kind is .Normal || b.kind is .Quiet
+    let neutral = b.kind is .Normal || quiet
+    let edge = if quiet { ui.Color.clear() } else if blocked || neutral { ink(p.border) } else { ink(fill) }
+    let mark = if square && b.glyph is .None { symbol_glyph(symbol) } else { b.glyph }
     let width: ui.Sizing = if square { .Fixed(h) } else { .Hug }
     v.stack(key,ui.Box { w: width, min_w: MIN_TARGET, h: .Fixed(h) }) { mut v =>
         let ring = if !blocked && b.focus is .Strong { button_id(v.scope_id()) } else { ui.Id.none() }
         let style = v.style(ui.Style {
-            bg: .Some(ink(fill)), radius: p.tokens.corners.control,
-            border: .Some(ink(if b.kind is .Normal && !blocked { p.border } else { fill })),
+            bg: .Some(bg), radius: p.tokens.corners.control,
+            border: .Some(edge),
             border_w: p.tokens.interaction.stroke,
-            pressed_border: .Some(ink(if blocked { fill } else if neutral { p.focus } else { fg })),
-            hover_bg: .Some(if blocked { ink(fill) } else if neutral { ink(p.hover) } else { p.filled_hover(fill,fg) }),
+            pressed_border: .Some(if blocked { edge } else { ink(if neutral { p.focus } else { fg }) }),
+            hover_bg: .Some(if blocked { bg } else if neutral { ink(p.hover) } else { p.filled_hover(fill,fg) }),
             focus_for: ring,
             font: ui.Font.sized(0.0,0u8), color: .Some(ui.Color.clear()), pad: ui.Insets.zero()
         })
@@ -109,7 +121,7 @@ priv fn button_face<Msg>(b: Button, mut v: ui.View<Msg>, key: str, name: str, it
             v.decorative()
             if art.len > 0 && !b.loading {
                 vector_ink(mut v,art,match b.size { .Small => 12.0, .Normal => 16.0, .Large => 20.0 },fg)
-            } else if b.glyph is .Some(glyph) && !b.loading {
+            } else if mark is .Some(glyph) && !b.loading {
                 Icon { glyph,size: 14.0,color: .Some(fg) }.decorative(mut v,"glyph",p)
                 if square { return }
             }
@@ -124,5 +136,5 @@ priv fn button_face<Msg>(b: Button, mut v: ui.View<Msg>, key: str, name: str, it
 /// A leading application mark with the same label, target and state as render.
 pub fn Button.vector<Msg>(b: Button, mut v: ui.View<Msg>, key: str, label: str, art: [VectorLine], p: Palette, move msg: Msg) {
     if std.text.trim_start_view(label).len() == 0 { return }
-    button_face(b,mut v,key,label,"",label,false,p,move msg,art)
+    button_face(b,mut v,key,label,false,"",label,p,move msg,art)
 }

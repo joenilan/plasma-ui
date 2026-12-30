@@ -244,7 +244,7 @@ pub fn DockEdit.handle<Msg>(mut s: DockEdit, mut d: DockLayout, e: DockEvent, ro
 }
 
 priv fn dock_face<Msg>(mut v: ui.View<Msg>, p: Palette, selected: bool, disabled: bool) -> ui.StyleId {
-    v.style(ui.Style { focus_for: v.scope_id().child("action"),
+    v.style(ui.Style { pressed_border: .Some(ink(p.focus)),
         font: ui.Font.sized(0.0,0u8),color: .Some(ui.Color.clear()),
         bg: .Some(if selected { p.selected_fill() } else { ink(p.control) }),
         hover_bg: .Some(ink(if disabled { p.control } else { p.hover })),
@@ -351,7 +351,8 @@ priv fn DockFrame.divider<Msg>(f: DockFrame, mut v: ui.View<Msg>, d: DockLayout,
     let active = s.split == i
     let group = v.open_stack("handle",ui.Box { w: .Fill,h: .Fill,align: .Center,justify: .Center })
     defer v.end(move group)
-    let style = v.style(ui.Style { focus_for: v.scope_id().child("action"),font: ui.Font.sized(0.0,0u8),
+    let style = v.style(ui.Style { font: ui.Font.sized(0.0,0u8),border_w: p.tokens.interaction.stroke,
+        border: .Some(ui.Color.clear()),pressed_border: .Some(ink(p.focus)),
         color: .Some(ui.Color.clear()),hover_bg: .Some(ink(p.hover)),pad: ui.Insets.zero() })
     let leaf = d.nodes[i].a
     while d.nodes[leaf].a != 0 { leaf = d.nodes[leaf].b }

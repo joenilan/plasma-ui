@@ -41,7 +41,7 @@ Call `prepare` when the data changes, not on every redraw. It takes the name, ki
 
 | Key | Result |
 | --- | --- |
-| Tab | Focus the plot. |
+| Tab | Focus the plot. A cyan edge marks it while the keyboard is in use. |
 | Left / Right | Previous or next sample. Right-to-left layouts reverse them. |
 | Up / Down | Previous or next sample. |
 | Home / End | First or last sample. |

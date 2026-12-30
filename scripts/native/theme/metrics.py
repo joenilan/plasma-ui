@@ -121,7 +121,7 @@ def changes(h, box, forward, backward):
 
     def edits():
         for key, expected in [(forward,changed),(backward,full)]:
-            h.sp.run([h.home/"control","Plasma UI",key],check=True)
+            h.sp.run([h.home/"control","Plasma UI for Blood",key],check=True)
             h.until(lambda: pixels()==expected,"text pixels on "+key)
     return edits
 

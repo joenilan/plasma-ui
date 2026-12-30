@@ -140,14 +140,14 @@ pub fn Terminal.render<Msg>(t: Terminal, mut v: ui.View<Msg>, key: str, p: Palet
         let first = t.first
         let h = p.metrics().control
         let font = type_style(mut v,p.tokens.type_scale.body,ui.FACE_MONO,p.text)
-        let focus_for = v.scope_id().child("rows")
-        let active = v.style(ui.Style { bg: .Some(p.selected_fill()),focus_for,pressed_border: .Some(ink(p.focus)) })
+        let owner = v.scope_id().child("rows")
+        let active = v.style(ui.Style { bg: .Some(p.selected_fill()) })
         let list = v.open_col("rows",ui.Box { w: .Fill })
         for i in first..std.num.min<u64>(first+6,t.len()) {
-            let line = v.open_row_ix(i,ui.Box { w: .Fill,h: .Fixed(h),align: .Center,
+            let line = open_item(mut v,i,i == t.selected,ui.Box { w: .Fill,h: .Fixed(h),align: .Center,
                 style: if i == t.selected { active } else { ui.StyleId.none() } })
             v.text_box("text",t.lines[(t.head+i)%t.limit],.Fill,.Hug,font)
-            v.end(move line)
+            end_item(mut v,move line,owner,0.0,p)
         }
         v.end(move list)
         v.describe(ui.SELECTABLE | ui.SELECTED,t.speech)

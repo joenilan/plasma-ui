@@ -105,3 +105,17 @@ test "a note change preserves UTF-8 name and value bytes even without an edit" {
         if invalid { assert field_text(w,root.child("error"),"Error: Nom déjà utilisé.") }
     }
 }
+
+test "an empty labeled field mutes its hint and a value uses the text color in every theme" {
+    for theme in 0..3u64 {
+        let s = gallery.State { theme, enabled: true, value: "Rio" }
+        let p = s.palette()
+        let w = ui.Scene.new<gallery.Msg>(400.0,300.0)
+        let sh = ui.FakeShell {}
+        let _ = w.step_with(s,mut sh,ui.OutlineText {},field_pair)
+        let empty = editor_inks(w,ui.key("pair").child("city").child("input"))
+        let filled = editor_inks(w,ui.key("pair").child("name").child("input"))
+        assert empty.0 == .Some(plasma.ink(p.muted)) && empty.1 == .Some(plasma.ink(p.text))
+        assert filled.0 == .Some(plasma.ink(p.text)) && filled.1 == empty.1
+    }
+}

@@ -38,7 +38,8 @@ ASCII-whitespace-only label omits the switch in every placement.
 
 The label, gap and rail share one native target. Tab focuses an enabled
 switch. Space, Enter, accessible activation or a click sends the same message.
-Disabled switches skip focus and activation. Blood's `describe_switch`
+Disabled switches skip focus and activation, and draw as an outlined rail
+with a gray knob. Blood's `describe_switch`
 exposes the switch role and checked bit. Blood 0.0.25's scene speech helper
 says “checked” only when the bit is set and “dimmed” when disabled.
 

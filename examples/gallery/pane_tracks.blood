@@ -23,8 +23,8 @@ fn channel(id: u64,name: str,gain: str,bus: str,parent: u64,detail: str) -> plas
 }
 
 pub fn track_grid() -> Option<plasma.TreeGrid> {
-    plasma.TreeGrid.new([plasma.DataGridColumn { id: 1,title: "Channel",width: 188.0 },
-        plasma.DataGridColumn { id: 2,title: "Gain",width: 100.0 },plasma.DataGridColumn { id: 3,title: "Bus" }],
+    plasma.TreeGrid.new([plasma.DataGridColumn { id: 1,title: "Channel",width: 188.0,max: 720.0 },
+        plasma.DataGridColumn { id: 2,title: "Gain",width: 100.0,max: 640.0 },plasma.DataGridColumn { id: 3,title: "Bus",max: 640.0 }],
         [channel(10,"Studio","","",0,""),channel(11,"Mic A","42","Main",10,"Input 1   •   Voice   /   Mono"),
         channel(12,"Mic B","50","Cue",10,"Input 2   •   Guest   /   Mono"),
         channel(13,"Guitar","63","Main",10,"Input 3   •   Instrument   /   Stereo")])
@@ -94,7 +94,7 @@ pub fn PaneTracks.update(mut s: PaneTracks,move e: TracksEvent,mut cmds: ui.Cmds
 fn pane_tracks(s: PaneTracks,mut v: ui.View<PaneStudioEvent>,p: plasma.Palette) {
     let g = s.grids[0]
     v.key(.Escape,ui.Mods {},.Tracks(.Back))
-    let root = v.open_col("tracks",ui.Box { w: .Fill,h: .Fill,gap: 10.0,pad: ui.Insets.all(16.0),
+    let root = v.open_col("tracks",ui.Box { w: .Fill,h: .Fill,gap: if v.height() < 450.0 { 6.0 } else { 10.0 },pad: ui.Insets.xy(16.0,if v.height() < 450.0 { 10.0 } else { 16.0 }),
         style: v.style(ui.Style { bg: .Some(plasma.ink(p.background)) }) })
     let bar = v.open_row("bar",ui.Box { w: .Fill,gap: 8.0,align: .Center })
     plasma.status_dot(mut v,"title","CHANNELS",p.accent,p)
@@ -108,10 +108,12 @@ fn pane_tracks(s: PaneTracks,mut v: ui.View<PaneStudioEvent>,p: plasma.Palette) 
     let style = plasma.field_style(mut v,p)
     let spec = ui.FieldSpec { w: .Fill,h: .Fixed(32.0),style }
     let filters = v.open_row("filters",ui.Box { w: .Fill,gap: 10.0 })
-    v.field("name","Filter channels",s.name,spec,{ move text => .Tracks(.Name(move text)) })
-    v.field("bus","Filter bus",s.bus,spec,{ move text => .Tracks(.Bus(move text)) })
+    let empty = ui.FieldSpec { style: plasma.hinted_field_style(mut v,true,p),..spec }
+    v.field("name","Filter channels",s.name,if s.name.len == 0 { empty } else { spec },{ move text => .Tracks(.Name(move text)) })
+    v.field("bus","Filter bus",s.bus,if s.bus.len == 0 { empty } else { spec },{ move text => .Tracks(.Bus(move text)) })
     v.end(move filters)
-    g.render(mut v,"grid","Channel levels",p,{ e => .Tracks(.Grid(e)) })
+    let inner = v.width()-32.0
+    g.render(mut v,"grid","Channel levels",p,{ e => .Tracks(.Grid(e)) },inner)
     let actions = v.open_row("actions",ui.Box { w: .Fill,gap: 8.0,align: .Center })
     if s.pending {
         plasma.status_dot(mut v,"pending","Awaiting confirmation",p.warning,p)

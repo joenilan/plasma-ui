@@ -35,7 +35,7 @@ size=${PLASMA_IME_SIZE:-820,486}
 sizerule=2
 noborder=true
 noborderrule=2
-title=Plasma UI
+title=Plasma UI for Blood
 titlematch=1
 RULES
 env -i PLASMA_PRIVATE_IME=1 PATH=/usr/bin:/bin LANG=C.UTF-8 FC_LANG="${PLASMA_IME_LANG:-ja}" HOME="$tmp" XDG_RUNTIME_DIR="$tmp" \

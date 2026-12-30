@@ -35,7 +35,7 @@ static void ready(void) {
             XQueryTree(d, root, &root, &parent, &wins, &n);
             for (unsigned j = 0; j < n; j++) {
                 char *title = NULL;
-                if (XFetchName(d, wins[j], &title) && !strcmp(title, "Plasma UI")) win = wins[j];
+                if (XFetchName(d, wins[j], &title) && !strcmp(title, "Plasma UI for Blood")) win = wins[j];
                 if (title) XFree(title);
             }
             XFree(wins);

@@ -42,7 +42,8 @@ pub fn Palette.contrast() -> Palette {
     Palette { background: 0x000000, surface: 0x090909, control: 0x151515, hover: 0x292929,
         border: 0x737373, outline: 0xcdcdd2, field_edge: 0xcdcdd2, text: 0xffffff, muted: 0xd5d5de, accent: 0xc7baff,
         active_thumb: 0x000000, thumb: 0x000000, track: 0xa1a1aa, success: 0x95ffcc,
-        warning: 0xffd578, error: 0xffa3b4 }
+        warning: 0xffd578, error: 0xffa3b4,
+        tokens: Tokens { interaction: Interaction { disabled_text: .Some(0x8f8f98) } } }
 }
 
 pub fn ink(color: u32) -> ui.Color { ui.Color.from_rgb(color, 1.0) }
@@ -62,7 +63,8 @@ pub enum Action { Primary, Normal, Quiet, Danger, Warning }
 
 @derive(Copy)
 pub struct QuietStyle {
-    transparent: bool = false
+    /// False fills the button with the surface color, for use over other content.
+    transparent: bool = true
     face: u8 = ui.FACE_MEDIUM
     text: Option<u32> = .None
 }
@@ -76,6 +78,38 @@ pub struct ButtonSpec {
     disabled: bool = false
 }
 
+/// The cyan edge for one item inside a control that holds focus as a whole.
+/// Blood shows a pressed border on every node that carries the focused ID, so
+/// this passive layer repeats the ID of its owner. Declare the owner first:
+/// Blood resolves an ID to its first node.
+fn focus_edge<Msg>(mut v: ui.View<Msg>, owner: ui.Id, radius: f32, p: Palette) {
+    let style = v.style(ui.Style { border: .Some(ui.Color.clear()),border_w: p.tokens.interaction.stroke,
+        pressed_border: .Some(ink(p.focus)),radius })
+    v.rect("focus",ui.Box { w: .Fill,h: .Fill,style })
+    v.decorative()
+    v.decl.id[v.node_count()-1] = owner
+}
+
+/// Opens list row `i`. The current one gains a layer for its edge and keeps the
+/// ID it has as a plain row, so its parts keep theirs. Pair with end_item.
+fn open_item<Msg>(mut v: ui.View<Msg>, i: u64, current: bool, box: ui.Box) -> (Option<ui.Group>, ui.Group) {
+    if !current { return (.None,v.open_row_ix(i,box)) }
+    let id = v.scope_id().index(i)
+    let layer = v.open_stack("current",ui.Box { w: box.w,h: box.h })
+    let row = v.open_row_ix(i,box)
+    v.decl.id[v.node_count()-1] = id
+    (.Some(layer),row)
+}
+
+fn end_item<Msg>(mut v: ui.View<Msg>, move item: (Option<ui.Group>, ui.Group), owner: ui.Id, radius: f32, p: Palette) {
+    let (layer,row) = move item
+    v.end(move row)
+    if move layer is .Some(l) {
+        focus_edge(mut v,owner,radius,p)
+        v.end(move l)
+    }
+}
+
 pub fn button<Msg>(mut v: ui.View<Msg>, key: str, label: str, kind: Action, p: Palette, move msg: Msg) {
     button_with(mut v,key,label,ButtonSpec { kind },p,move msg)
 }
@@ -83,23 +117,26 @@ pub fn button<Msg>(mut v: ui.View<Msg>, key: str, label: str, kind: Action, p: P
 pub fn button_with<Msg>(mut v: ui.View<Msg>, key: str, label: str, spec: ButtonSpec, p: Palette, move msg: Msg) {
     let quiet = spec.kind is .Quiet
     let clear = quiet && spec.quiet.transparent
-    let fill = if spec.disabled { p.control } else { match spec.kind {
+    let neutral = spec.kind is .Normal || quiet
+    let fill = match spec.kind {
         .Primary => p.accent, .Danger => p.danger_fill, .Warning => p.warning, .Normal => p.control, .Quiet => p.surface
-    } }
+    }
+    // A disabled action keeps its outline and loses its fill.
+    let bg = if clear || (spec.disabled && !quiet) { ui.Color.clear() } else { ink(fill) }
     let fg = if spec.disabled { p.disabled_ink() } else { match spec.kind {
         .Primary => p.active_thumb, .Danger => p.danger_text, .Warning => p.warning_text, .Quiet => spec.quiet.text ?? p.text, _ => p.text
     } }
     let m = p.metrics()
     let h = m.height(spec.height)
-    // Blood draws its keyboard focus ring around the control a style names.
-    let id = v.scope_id().child(key)
+    // The cyan edge marks focus on a neutral button. It would be lost against a
+    // filled one, so Blood draws its outer ring around the control named here.
+    let ring = if neutral { ui.Id.none() } else { v.scope_id().child(key) }
     let style = v.style(ui.Style {
-        focus_for: id,
-        bg: .Some(if clear { ui.Color.clear() } else { ink(fill) }), color: .Some(ink(fg)), radius: p.tokens.corners.control,
-        border: .Some(if clear { ui.Color.clear() } else if spec.kind is .Normal && !spec.disabled { ink(p.border) } else { ink(fill) }), border_w: p.tokens.interaction.stroke,
-        pressed_border: .Some(ink(if spec.kind is .Normal || spec.kind is .Quiet { p.focus } else { fg })),
-        hover_bg: .Some(if spec.disabled && clear { ui.Color.clear() } else if spec.disabled { ink(fill) } else if spec.kind is .Normal || spec.kind is .Quiet { ink(p.hover) }
-            else { p.filled_hover(fill,fg) }),
+        focus_for: ring,
+        bg: .Some(bg), color: .Some(ink(fg)), radius: p.tokens.corners.control,
+        border: .Some(if clear { ui.Color.clear() } else if spec.kind is .Normal || (spec.disabled && !quiet) { ink(p.border) } else { ink(fill) }), border_w: p.tokens.interaction.stroke,
+        pressed_border: .Some(ink(if neutral { p.focus } else { fg })),
+        hover_bg: .Some(if spec.disabled { bg } else if neutral { ink(p.hover) } else { p.filled_hover(fill,fg) }),
         font: ui.Font.aligned(p.tokens.type_scale.body,if quiet { spec.quiet.face } else { ui.FACE_MEDIUM },.Center),
         pad: ui.Insets.xy(m.action_pad,p.tokens.type_scale.button_inset(h))
     })
@@ -228,8 +265,8 @@ pub fn tabs_with<Msg>(mut v: ui.View<Msg>, key: str, labels: [str], selected: u6
     words.tabs_with(mut v,key,labels,selected,group,disabled,p,send)
 }
 
-/// The text of a disabled tab. An unselected tab is already muted, so without a
-/// theme's `disabled_text` this goes halfway from muted to the surface.
+/// The text of a disabled tab, chip or status item. These are already muted when
+/// enabled, so without a theme's `disabled_text` this goes halfway to the surface.
 pub fn Palette.tab_off_ink(p: Palette) -> u32 {
     if p.tokens.interaction.disabled_text is .Some(c) { return c }
     let out = 0u32
@@ -250,10 +287,14 @@ pub fn Labels.tabs_with<Msg>(words: Labels, mut v: ui.View<Msg>, key: str, label
         let off = i < disabled.len() && disabled[i]
         let m = p.metrics()
         let rtl = v.rtl()
+        // Keep the panel-side mark clear of both the label and the focus stroke.
+        let inset = if vertical { p.tokens.space.tight } else { 0.0f32 }
+        let pad = ui.Insets.xy(m.action_pad,p.tokens.type_scale.button_inset(m.control))
+        if rtl { pad.left += inset } else { pad.right += inset }
         let face = v.style(ui.Style {
             font: ui.Font.aligned(p.tokens.type_scale.body,ui.FACE_MEDIUM,
                 if !vertical { .Center } else if rtl { .Right } else { .Left }),
-            pad: ui.Insets.xy(m.action_pad,p.tokens.type_scale.button_inset(m.control)),
+            pad,
             radius: p.tokens.corners.control,
             bg: .Some(ui.Color.clear()), border: .Some(ui.Color.clear()), border_w: p.tokens.interaction.stroke,
             pressed_border: .Some(ink(p.focus)), hover_bg: .Some(if off { ui.Color.clear() } else { ink(p.hover) }),
@@ -273,7 +314,7 @@ pub fn Labels.tabs_with<Msg>(words: Labels, mut v: ui.View<Msg>, key: str, label
                 let line = v.style(ui.Style { bg: .Some(ink(p.accent)), radius: p.tokens.corners.mark })
                 if vertical {
                     // On the panel's side. A row mirrors in right-to-left.
-                    v.row("mark",ui.Box { h: .Fill, align: .Center }) { mut v =>
+                    v.row("mark",ui.Box { h: .Fill, align: .Center, pad: ui.Insets.xy(inset,0.0) }) { mut v =>
                         v.decorative()
                         v.space()
                         v.rect("line",ui.Box { w: .Fixed(2.0), h: .Fixed(m.control-8.0), style: line })
@@ -306,21 +347,25 @@ pub fn tab_nav<Msg>(mut focus: RovingFocus, mut cmds: ui.Cmds<Msg>, group: KeyGr
     .None
 }
 
-// Blood 0.0.26 added MARK_LABEL (12) and View.describe_label. Older hosts
-// ignore this mark. Keep the tab and its content usable on 0.0.25 too.
-/// Name the node just opened or a leaf just rendered. Append optional
-/// position text directly to the frame buffer to avoid a heap string per row.
+/// Name the container just opened or the control just rendered, including one
+/// built from several nodes. Append optional position text directly to the
+/// frame buffer to avoid a heap string per row.
 pub fn node_label<Msg>(mut v: ui.View<Msg>, label: str, suffix: str = "") {
     let at = v.decl.bytes.len()
     let limit = std.u32.MAX.to_u64()
-    if v.node_count() == 0 || label.len == 0 || at > limit || label.len > limit-at || suffix.len > limit-at-label.len { return }
-    let node = v.node_count()-1
-    v.decl.bytes.push_bytes(label)
-    if suffix.len > 0 { v.decl.bytes.push_bytes(suffix) }
-    ui.engine.insert_mark_sorted(mut v.decl,ui.engine.Mark {
-        node: node.to_u32(),extra: 12u8,flags: 0u8,value_at: at.to_u32(),value_len: (label.len+suffix.len).to_u32()
-    })
-    v.memo_edit(node)
+    if at > limit || label.len > limit-at || suffix.len > limit-at-label.len { return }
+    v.describe_label(label)
+    // Nothing was written when there is no label or no node to name.
+    if suffix.len == 0 || v.decl.bytes.len() == at { return }
+    v.decl.bytes.push_bytes(suffix)
+    let i = v.decl.marks.len()
+    while i > 0 {
+        i -= 1
+        if v.decl.marks[i].extra == ui.engine.MARK_LABEL && v.decl.marks[i].value_at.to_u64() == at {
+            v.decl.marks[i].value_len = (label.len+suffix.len).to_u32()
+            return
+        }
+    }
 }
 
 /// The page behind a tab, named after it. Pass the labels the strip was given.
@@ -394,9 +439,7 @@ pub fn switch_row<Msg>(mut v: ui.View<Msg>, key: str, label: str, detail: str, s
         v.row("indicator",ui.Box { h: .Fill, align: .Center, pad: ui.Insets { right: p.tokens.space.row } }) { mut v =>
             v.decorative()
             v.space()
-            let rail = v.style(ui.Style { corners: .Capsule,
-                bg: .Some(ink(if checked { if spec.disabled { p.disabled_ink() } else { p.accent } } else { p.track })) })
-            let knob = v.style(ui.Style { corners: .Circle, bg: .Some(ink(if checked { p.active_thumb } else { p.thumb })) })
+            let (rail,knob) = switch_look(mut v,checked,spec.disabled,p)
             v.row("rail",ui.Box { w: .Fixed(30.0), h: .Fixed(18.0), style: rail,
                 pad: ui.Insets.all(2.0), align: .Center }) { mut v =>
                 let offset = if spec.position is .Some(x) && std.f32.is_finite(x) {
@@ -451,9 +494,10 @@ pub fn Labels.checkbox_with<Msg>(words: Labels, mut v: ui.View<Msg>, key: str, l
     let text = type_style(mut v,p.tokens.type_scale.label,ui.FACE_MEDIUM,if spec.disabled { p.disabled_ink() } else { p.text })
     let action = v.style(ui.Style { bg: .Some(ui.Color.clear()), color: .Some(ui.Color.clear()),
         border: .Some(ui.Color.clear()), border_w: p.tokens.interaction.stroke, pressed_border: .Some(ink(p.focus)), radius: p.tokens.corners.control,
+        hover_bg: .Some(if spec.disabled { ui.Color.clear() } else { ink(p.hover) }),
         font: ui.Font.sized(0.0,0u8), pad: ui.Insets.zero() })
     let mark = v.style(ui.Style { bg: .Some(ink(if active { fill } else { p.background })),
-        radius: p.tokens.corners.control, border_w: p.tokens.interaction.stroke, border: .Some(ink(if active { fill } else { p.muted })) })
+        radius: p.tokens.corners.control, border_w: p.tokens.interaction.stroke, border: .Some(ink(if active { fill } else if spec.disabled { p.disabled_ink() } else { p.muted })) })
     v.stack(key,ui.Box {}) { mut v =>
         v.button_box("control",label,.Fill,.Fill,action,move msg)
         // Blood 0.0.25's kit uses Switch with the value "mixed". There is

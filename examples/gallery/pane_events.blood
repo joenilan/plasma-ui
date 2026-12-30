@@ -62,7 +62,8 @@ pub fn PaneEvents.update(mut s: PaneEvents,move e: EventsEvent,mut cmds: ui.Cmds
 }
 
 fn pane_events(s: PaneEvents,mut v: ui.View<PaneStudioEvent>,p: plasma.Palette) {
-    let root = v.open_col("events",ui.Box { w: .Fill,h: .Fill,pad: ui.Insets.all(16.0),gap: 10.0,
+    let short = v.height() < 460.0
+    let root = v.open_col("events",ui.Box { w: .Fill,h: .Fill,pad: ui.Insets.xy(16.0,if short { 10.0 } else { 16.0 }),gap: if short { 5.0 } else { 10.0 },
         style: v.style(ui.Style { bg: .Some(plasma.ink(p.background)) }) })
     v.key(.Escape,ui.Mods {},.Events(.Back))
     let bar = v.open_row("bar",ui.Box { w: .Fill,gap: 8.0,align: .Center })
@@ -72,7 +73,7 @@ fn pane_events(s: PaneEvents,mut v: ui.View<PaneStudioEvent>,p: plasma.Palette) 
     v.spacer("space",.Fill,.Fixed(1.0))
     pane_chip(mut v,"back","Back",p,.Events(.Back))
     v.end(move bar)
-    let log = v.open_col("timeline",ui.Box { w: .Fill,gap: 6.0 })
+    let log = v.open_col("timeline",ui.Box { w: .Fill,gap: if short { 5.0 } else { 6.0 } })
     for j in 0..2u64 {
         let opened = s.log.open(j)
         let name = if j == 0 { "09:00 group" } else { "10:00 group" }
@@ -99,14 +100,14 @@ fn pane_events(s: PaneEvents,mut v: ui.View<PaneStudioEvent>,p: plasma.Palette) 
     plasma.rule(mut v,"rule",p)
     let links = v.open_row("outline",ui.Box { w: .Fill,gap: 8.0 })
     for i in 0..3u64 {
-        plasma.Chip { label: CHAPTERS[i].clone(),selected: s.anchor.section == i,filled: true,height: 28.0 }.render(mut v,CHAPTERS[i],p,.Events(.Jump(i)))
+        plasma.Chip { label: CHAPTERS[i].clone(),selected: s.anchor.section == i,filled: true,height: p.metrics().control }.render(mut v,CHAPTERS[i],p,.Events(.Jump(i)))
         v.on_key(.Down,ui.Mods {},.Events(.Scroll(true)))
         v.on_key(.Up,ui.Mods {},.Events(.Scroll(false)))
     }
     pane_chip(mut v,"expand",if s.lengths[0] == 2 { "Expand setup" } else { "Collapse setup" },p,.Events(.Expand))
     v.end(move links)
-    let lines = v.open_col("reading",ui.Box { w: .Fill,h: .Fixed(96.0),pad: ui.Insets.all(8.0),gap: 5.0,
-        style: v.style(ui.Style { bg: .Some(plasma.ink(p.surface)),radius: p.tokens.corners.control }) })
+    let lines = v.open_col("reading",ui.Box { w: .Fill,h: .Fixed(if short { 76.0 } else { 96.0 }),pad: pane_card_inset(p,12.0,8.0),gap: if short { 2.0 } else { 5.0 },
+        style: v.style(pane_card(p)) })
     let a = s.anchor
     for key in ["one","two","three"] {
         let text = PASSAGES[a.section*4+a.offset]

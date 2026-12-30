@@ -128,51 +128,78 @@ pub fn calendar<Msg>(mut v: ui.View<Msg>, key: str, c: Calendar, locale: Locale,
             button_with(mut v,"next",if next == d { "–" } else { locale.month(next.month) },
                 ButtonSpec { disabled: next == d },p,send(.Focus(next)))
         }
-        v.col("days",ui.Box { gap: p.tokens.space.seam }) { mut v =>
-            mark_grid(mut v,MARK_TABLE,(skip+last+6)/7,7,1)
-            v.describe(0u8,title)
-            let owner = v.scope_id()
-            v.row("names",ui.Box { h: .Fixed(height) }) { mut v =>
-                for j in 0..7u64 {
-                    v.row("col${j}",ui.Box { w: .Fill,justify: .Center,align: .Center }) { mut v =>
-                        mark_header(mut v,j,owner)
-                        v.describe(0u8,names[(j+first)%7])
-                        v.text("name",labels[(j+first)%7],label)
+        let days = v.open_col("days",ui.Box { gap: p.tokens.space.seam })
+        mark_grid(mut v,MARK_TABLE,(skip+last+6)/7,7,1)
+        v.describe(0u8,title)
+        let owner = v.scope_id()
+        let names_row = v.open_row("names",ui.Box { h: .Fixed(height) })
+        for j in 0..7u64 {
+            let col_box = v.open_row("col${j}",ui.Box { w: .Fill,justify: .Center,align: .Center })
+            mark_header(mut v,j,owner)
+            v.describe(0u8,names[(j+first)%7])
+            v.text("name",labels[(j+first)%7],label)
+            v.end(move col_box)
+        }
+        v.end(move names_row)
+        let day_plain: Option<ui.StyleId> = .None
+        let day_active: Option<ui.StyleId> = .None
+        let hover_ink = ink(p.hover)
+        let focus_ink = ink(p.focus)
+        let stroke = p.tokens.interaction.stroke
+        let radius = p.tokens.corners.row
+        for week in 0..((skip+last+6)/7) {
+            let week_row = v.open_row("week${week}",ui.Box { h: .Fixed(height) })
+            mark_grid(mut v,MARK_TABLE_ROW,week)
+            for col in 0..7u64 {
+                let slot = week*7+col
+                if slot < skip || slot >= skip+last { v.spacer("gap${col}",.Fill,.Fill); continue }
+                let day = CalendarDay { day: slot-skip+1,..d }
+                let active = c.selected(day)
+                let style = if active {
+                    match day_active {
+                        .Some(id) => id
+                        .None => {
+                            let id = v.style(ui.Style { bg: .Some(p.selected_fill()),
+                                hover_bg: .Some(hover_ink),border_w: stroke,border: .Some(ui.Color.clear()),
+                                pressed_border: .Some(focus_ink),radius,font: ui.Font.sized(0.0,0u8),
+                                color: .Some(ui.Color.clear()) })
+                            day_active = .Some(id)
+                            id
+                        }
                     }
-                }
-            }
-            for week in 0..((skip+last+6)/7) {
-                v.row("week${week}",ui.Box { h: .Fixed(height) }) { mut v =>
-                    mark_grid(mut v,MARK_TABLE_ROW,week)
-                    for col in 0..7u64 {
-                        let slot = week*7+col
-                        if slot < skip || slot >= skip+last { v.spacer("gap${col}",.Fill,.Fill); continue }
-                        let day = CalendarDay { day: slot-skip+1,..d }
-                        let active = c.selected(day)
-                        let style = v.style(ui.Style { bg: .Some(if active { p.selected_fill() } else { ink(p.surface) }),
-                            hover_bg: .Some(ink(p.hover)),border_w: p.tokens.interaction.stroke,border: .Some(ui.Color.clear()),
-                            pressed_border: .Some(ink(p.focus)),radius: p.tokens.corners.row,font: ui.Font.sized(0.0,0u8),
-                            color: .Some(ui.Color.clear()) })
-                        v.stack("day${day.day}",ui.Box { w: .Fill,h: .Fill }) { mut v =>
-                            v.button_box("target",locale.long_date(day) ?? "",.Fill,.Fill,style,send(.Pick(day)))
-                            mark_grid(mut v,MARK_DAY,week,col)
-                            v.describe(if active { ui.SELECTED | ui.SELECTABLE } else { ui.SELECTABLE },"")
-                            v.on_key(.Left,ui.Mods {},send(.Focus(by_days(day,1,v.rtl()))))
-                            v.on_key(.Right,ui.Mods {},send(.Focus(by_days(day,1,!v.rtl()))))
-                            v.on_key(.Up,ui.Mods {},send(.Focus(by_days(day,7,false))))
-                            v.on_key(.Down,ui.Mods {},send(.Focus(by_days(day,7,true))))
-                            v.on_key(.Home,ui.Mods {},send(.Focus(by_days(day,col,false))))
-                            v.on_key(.End,ui.Mods {},send(.Focus(by_days(day,6-col,true))))
-                            v.on_key(.PageUp,ui.Mods {},send(.Focus(day.month_step(false))))
-                            v.on_key(.PageDown,ui.Mods {},send(.Focus(day.month_step(true))))
-                            v.row("face",ui.Box { align: .Center,justify: .Center,h: .Fill }) { mut v =>
-                                v.decorative()
-                                v.text("number","${day.day}",if active { head } else { label })
-                            }
+                } else {
+                    match day_plain {
+                        .Some(id) => id
+                        .None => {
+                            let id = v.style(ui.Style { bg: .Some(ink(p.surface)),
+                                hover_bg: .Some(hover_ink),border_w: stroke,border: .Some(ui.Color.clear()),
+                                pressed_border: .Some(focus_ink),radius,font: ui.Font.sized(0.0,0u8),
+                                color: .Some(ui.Color.clear()) })
+                            day_plain = .Some(id)
+                            id
                         }
                     }
                 }
+                let cell = v.open_stack("day${day.day}",ui.Box { w: .Fill,h: .Fill })
+                v.button_box("target",locale.long_date(day) ?? "",.Fill,.Fill,style,send(.Pick(day)))
+                mark_grid(mut v,MARK_DAY,week,col)
+                v.describe(if active { ui.SELECTED | ui.SELECTABLE } else { ui.SELECTABLE },"")
+                v.on_key(.Left,ui.Mods {},send(.Focus(by_days(day,1,v.rtl()))))
+                v.on_key(.Right,ui.Mods {},send(.Focus(by_days(day,1,!v.rtl()))))
+                v.on_key(.Up,ui.Mods {},send(.Focus(by_days(day,7,false))))
+                v.on_key(.Down,ui.Mods {},send(.Focus(by_days(day,7,true))))
+                v.on_key(.Home,ui.Mods {},send(.Focus(by_days(day,col,false))))
+                v.on_key(.End,ui.Mods {},send(.Focus(by_days(day,6-col,true))))
+                v.on_key(.PageUp,ui.Mods {},send(.Focus(day.month_step(false))))
+                v.on_key(.PageDown,ui.Mods {},send(.Focus(day.month_step(true))))
+                let face = v.open_row("face",ui.Box { align: .Center,justify: .Center,h: .Fill })
+                v.decorative()
+                v.text("number","${day.day}",if active { head } else { label })
+                v.end(move face)
+                v.end(move cell)
             }
+            v.end(move week_row)
         }
+        v.end(move days)
     }
 }

@@ -54,6 +54,12 @@ test "standalone switch mirrors label order and thumb travel at both densities" 
             let before = w.rect_of(locked.child("face").child("label")) ?? ui.Rect.zero()
             assert after.w > 0.0 && before.w > 0.0
             assert (after.x < a.x) == rtl && (before.x > b.x) == rtl
+            // The label clears the focus ring on its own side. A hidden one stays centered.
+            let room = if rtl { after.x-target.x } else { target.right()-after.right() }
+            let lead = if rtl { large.right()-before.right() } else { before.x-large.x }
+            assert room > 5.5 && room < 6.5 && lead > 5.5 && lead < 6.5
+            let skew = (c.x-small.x)-(small.right()-c.right())
+            assert skew > -0.5 && skew < 0.5
             assert w.a11y.node(label) is .None
             assert w.rect_of(mute.child("face").child("label")) is .None
             assert w.rect_of(plasma.switch_id(root.child("empty"))) is .None

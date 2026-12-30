@@ -14,10 +14,14 @@ uint32_t blood_linux_window_caps(uint64_t handle) {
 uint32_t blood_linux_window_request(uint64_t handle, uint32_t op, float x, float y) {
     BORROW_SHELL(s, handle);
     uint32_t need = op == BAR_RESTORE ? BAR_MAX : op == BAR_UNDECORATE ? BAR_DECORATE : op;
-    if (!(bar_state(s) & need)) return 0;
+    const int resizing = op > BAR_RESIZE && op <= BAR_RESIZE + 10;
+    if (resizing) need = BAR_RESIZE;
+    uint32_t state = bar_state(s);
+    if (!(state & need)) return 0;
+    if (resizing && (state & (BAR_MAXIMIZED | BAR_FULL))) return 0;
     if (!isfinite(x) || !isfinite(y)) return 2;
     int result = s->kind == UI_SURFACE_XCB ? bar_x11(s, op, x, y) : bar_wayland(s, op, x, y);
-    if (result == 1 && op == BAR_MOVE) {
+    if (result == 1 && (op == BAR_MOVE || resizing)) {
         // The compositor can swallow the physical release during its grab.
         s->bar.left = false;
         s->ptr_buttons &= ~(1u << UI_BUTTON_LEFT);

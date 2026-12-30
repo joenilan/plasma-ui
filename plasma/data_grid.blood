@@ -290,6 +290,24 @@ priv fn grid_edge(move e: ui.InputEvent, rtl: bool, active: bool) -> Option<Resi
     }
 }
 
+priv fn grid_short_text<Msg>(mut v: ui.View<Msg>, key: str, label: str, width: f32, font: ui.Font, style: ui.StyleId) -> bool {
+    let bytes: [u8] = label
+    let end = label.len
+    if v.measure_text(label,font) > width {
+        let room = width-v.measure_text("…",font)
+        end = 0
+        while end < label.len {
+            let next = label.next_grapheme(end)
+            if v.measure_bytes(bytes[0..next],font) > room { break }
+            end = next
+        }
+    }
+    v.text(key,"",style)
+    v.decl.bytes.push_bytes(bytes[0..end])
+    name_suffix(mut v,if end < label.len { "…" } else { "" })
+    end < label.len
+}
+
 // Hidden columns do not count for assistive technology.
 priv fn DataGrid.shown(g: DataGrid, end: u64) -> u64 {
     let n = 0u64
@@ -304,27 +322,28 @@ priv fn grid_header<Msg>(mut v: ui.View<Msg>, c: DataGridColumn, column: u64, ta
     let group = v.open_row_ix(id,ui.Box { w: .Fixed(width),h: .Fill })
     v.describe(0u8,c.title)
     mark_header(mut v,column,table)
+    // Square, so each title and its edge join into one band like the cells below.
     let action = ui.Style { bg: .Some(ink(p.control)),hover_bg: .Some(ink(p.hover)),color: .Some(ui.Color.clear()),
-        font: ui.Font.sized(0.0,0u8),pad: ui.Insets.zero(),radius: p.tokens.corners.row }
+        border: .Some(ui.Color.clear()),border_w: p.tokens.interaction.stroke,pressed_border: .Some(ink(p.focus)),
+        font: ui.Font.sized(0.0,0u8),pad: ui.Insets.zero() }
     let face = v.open_stack("title",ui.Box { w: .Fill,h: .Fill,align: .Center,justify: .Center })
-    let hit = v.style(ui.Style { focus_for: v.scope_id().child("sort"),..action })
+    let hit = v.style(action)
     v.button_box("sort","Sort by ",.Fill,.Fill,hit,send(.Sort(id)))
     name_suffix(mut v,c.title)
     let flags = if disabled { ui.DISABLED } else { 0u8 }
     let sorted = sort is .Some(s) && s.column == id
     let down = sort is .Some(s) && s.descending
     v.describe(flags,if !sorted { "Unsorted" } else if down { "Descending" } else { "Ascending" })
-    let label = v.open_row("label",ui.Box { w: .Fill,h: .Fill,pad: ui.Insets.xy(6.0,0.0),align: .Center,
+    let label = v.open_row("label",ui.Box { w: .Fill,h: .Fill,pad: ui.Insets.xy(6.0,0.0),gap: p.tokens.space.stack,align: .Center,
         justify: match c.align { .Start => .Start,.End => .End,.Center => .Center } })
     v.decorative()
-    let extra = if sorted { 16.0f32 } else { 0.0f32 }
+    let extra = if sorted { 12.0+p.tokens.space.stack } else { 0.0f32 }
     let _ = short_text(mut v,"name",c.title,width-GRID_EDGE-12.0-extra,p.tokens.type_scale.caption,ui.FACE_SEMIBOLD,p.text)
     if sorted { chevron(mut v,if down { .Down } else { .Up },p.text) }
     v.end(move label)
     v.end(move face)
     let edge = v.open_stack("edge",ui.Box { w: .Fixed(GRID_EDGE),h: .Fill,align: .Center,justify: .Center })
-    let handle = v.style(ui.Style { focus_for: v.scope_id().child("resize"),..action })
-    v.button_box("resize","Resize ",.Fill,.Fill,handle,send(.Resize(id,.Reset)))
+    v.button_box("resize","Resize ",.Fill,.Fill,hit,send(.Resize(id,.Reset)))
     name_suffix(mut v,c.title)
     v.describe_u64(flags,c.width.to_u64())
     v.describe_range(c.width,c.min,c.max,true,true)
@@ -333,7 +352,7 @@ priv fn grid_header<Msg>(mut v: ui.View<Msg>, c: DataGridColumn, column: u64, ta
             if grid_edge(move e,rtl,active) is .Some(change) { .Send(send(.Resize(id,change))) } else { .Pass }
         }
     }
-    let line = v.style(ui.Style { bg: .Some(ink(if active { p.focus } else { p.muted })) })
+    let line = v.style(ui.Style { bg: .Some(ink(if active { p.focus } else { p.field_edge })) })
     let mid = v.open_row("mid",ui.Box { w: .Fill,h: .Fill,align: .Center,justify: .Center })
     v.decorative()
     v.rect("grip",ui.Box { w: .Fixed(2.0),h: .Fixed(14.0),style: line })
@@ -383,11 +402,14 @@ pub fn DataGrid.render<Msg: std.Storable>(g: DataGrid, mut v: ui.View<Msg>, key:
     let owner = v.scope_id().child("body")
     let head = v.open_row("head",ui.Box { h: .Fixed(h) })
     let left = width
+    let shown_head = 0u64
     for i in 0..g.columns.len() {
+        let col_shown = shown_head
+        if !g.columns[i].hidden { shown_head += 1 }
         let w = g.span(win,i,left)
         if w < 0.0 { break }
         if w == 0.0 { continue }
-        grid_header(mut v,g.columns[i],g.shown(i),owner,w,g.sort,g.drag == .Some(i),g.disabled,p,send)
+        grid_header(mut v,g.columns[i],col_shown,owner,w,g.sort,g.drag == .Some(i),g.disabled,p,send)
         left -= w
     }
     v.end(move head)
@@ -399,12 +421,19 @@ pub fn DataGrid.render<Msg: std.Storable>(g: DataGrid, mut v: ui.View<Msg>, key:
     }
     let end = std.num.min<u64>(n,g.first.saturating_add(g.page))
     let at = ui.ListAt { first: g.first,end,anchor: g.first,count: n,..ui.ListAt.none() }
-    let surface = v.style(ui.Style { bg: .Some(ink(p.surface)) })
+    let surface_ink = ink(p.surface)
+    let surface = v.style(ui.Style { bg: .Some(surface_ink) })
     let body = v.open_list("body",ui.Box { h: .Fixed(h*(end-g.first).to_f32()),style: surface },at)
     mark_grid(mut v,MARK_TABLE,n,g.shown(g.columns.len()))
     // Line values up with the header text beside its resize edge.
     let pad = ui.Insets { left: 6.0,right: GRID_EDGE+6.0 }
     let color = if g.disabled { p.disabled_ink() } else { p.text }
+    let val_font = ui.Font.sized(p.tokens.type_scale.body,ui.FACE_MEDIUM)
+    let val_style = v.style(ui.Style { font: val_font,color: .Some(ink(color)) })
+    let hover_ink = ink(p.hover)
+    let here_ink = ink(p.field_edge)
+    let sel_ink: Option<ui.Color> = .None
+    let cell_styles: [Option<ui.StyleId>;4] = [.None,.None,.None,.None]
     for r in g.first..end {
         let record = g.rows[r]
         let on = g.selected(record.id)
@@ -412,29 +441,46 @@ pub fn DataGrid.render<Msg: std.Storable>(g: DataGrid, mut v: ui.View<Msg>, key:
         mark_grid(mut v,MARK_TABLE_ROW,r)
         v.describe(if on { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE },record.cells[0])
         left = width
+        let shown_col = 0u64
         for i in 0..g.columns.len() {
+            let col_shown = shown_col
+            if !g.columns[i].hidden { shown_col += 1 }
             let w = g.span(win,i,left)
             if w < 0.0 { break }
             if w == 0.0 { continue }
             left -= w
             let c = g.columns[i]
             let here = !g.disabled && r == g.row && i == g.column
-            let cell = v.style(ui.Style { bg: .Some(if on { p.selected_fill() } else { ink(p.surface) }),
-                border_w: p.tokens.interaction.stroke,border: .Some(if here { ink(p.focus) } else { ui.Color.clear() }),
-                hover_bg: .Some(if on { p.selected_fill() } else { ink(p.hover) }),clip_children: true })
+            let key_ix = (if on { 1u64 } else { 0u64 }) | (if here { 2u64 } else { 0u64 })
+            let cell = match cell_styles[key_ix] {
+                .Some(id) => id
+                .None => {
+                    let bg = if on {
+                        match sel_ink {
+                            .Some(sc) => sc
+                            .None => { let sc = p.selected_fill(); sel_ink = .Some(sc); sc }
+                        }
+                    } else { surface_ink }
+                    let id = v.style(ui.Style { bg: .Some(bg),
+                        border_w: p.tokens.interaction.stroke,border: .Some(if here { here_ink } else { ui.Color.clear() }),
+                        hover_bg: .Some(if on { bg } else { hover_ink }),clip_children: true })
+                    cell_styles[key_ix] = .Some(id)
+                    id
+                }
+            }
             let inner = ui.Box { w: .Fill,h: .Fill,pad,align: .Center,
                 justify: match c.align { .Start => .Start,.End => .End,.Center => .Center } }
-            // Only the current cell needs a layer for the ring.
+            // Only the current cell needs a layer for its focus edge.
             let box = if here { v.open_stack_ix(c.id,ui.Box { w: .Fixed(w),h: .Fill,style: cell }) }
                 else { v.open_row_ix(c.id,ui.Box { w: .Fixed(w),style: cell,..inner }) }
-            mark_grid(mut v,MARK_TABLE_CELL,r,g.shown(i),1)
+            mark_grid(mut v,MARK_TABLE_CELL,r,col_shown,1)
             let line: Option<ui.Group> = if here { .Some(v.open_row("line",inner)) } else { .None }
             // Its full value stays in the description when the text is shortened.
             let value = record.cells[i]
-            if short_text(mut v,"value",value,w-GRID_EDGE-12.0,p.tokens.type_scale.body,ui.FACE_MEDIUM,color) { v.describe(0u8,value) }
+            if grid_short_text(mut v,"value",value,w-GRID_EDGE-12.0,val_font,val_style) { v.describe(0u8,value) }
             if move line is .Some(l) {
                 v.end(move l)
-                cell_ring(mut v,owner,p)
+                focus_edge(mut v,owner,0.0,p)
             }
             v.end(move box)
         }

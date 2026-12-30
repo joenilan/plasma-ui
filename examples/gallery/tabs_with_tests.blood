@@ -135,7 +135,7 @@ test "tabs_with names its state, marks the selected tab on the panel side and na
         let other = w.rect_of(plasma.tab_id(strip_id(),2)) ?? ui.Rect.zero()
         let line = w.rect_of(strip_id().child("tab1").child("mark").child("line")) ?? ui.Rect.zero()
         assert tab.w >= 24.0 && tab.w == other.w && line.w == 2.0
-        if rtl { assert line.x < tab.x+tab.w*0.5 } else { assert line.x > tab.x+tab.w*0.5 }
+        if rtl { assert line.x == tab.x+3.0 } else { assert line.right() == tab.right()-3.0 }
         assert w.a11y.speak(page_id().child("panel")) == "Devices, group"
         assert w.a11y.speak(strip_id()) == "Sections, group"
     }

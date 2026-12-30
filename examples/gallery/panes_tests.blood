@@ -354,3 +354,254 @@ test "panes compact flyout returns to the current draft and ignores blocked requ
     panes_key(mut a,mut w,.Key { key: .Char { ch: 106 },mods: ui.Mods { cmd: true } })
     assert a.quick.live() && !a.compact
 }
+
+test "panes minimum size keeps heat cells visible and focused across resizing in both densities" {
+    for density in [plasma.Density.Compact,plasma.Density.Regular] {
+        let a = gallery.PaneWorkspace { tools: true }
+        a.theme.density = density
+        let cmds = ui.Cmds.new<gallery.PaneStudioEvent>()
+        a.insights.update(.Show,mut cmds)
+        a.insights.update(.Range(0,1),mut cmds)
+        let w = ui.Scene.new<gallery.PaneStudioEvent>(930.0,480.0)
+        defer w.close()
+        render_pane(a,mut w)
+        let root = gallery.insights_root()
+        let plot = root.child("guest").child("plot")
+        assert w.rect_of(plot) is .Some(r) && r.h == 68.0
+        let cell = plasma.heat_cell_id(root.child("heat"),1,4)
+        panes_key(mut a,mut w,.Focus(cell))
+        panes_key(mut a,mut w,.Resize { width: 540.0,height: 400.0 })
+        assert w.focused() == cell && w.rect_of(plot) is .Some(r) && r.h == 48.0
+        assert w.rect_of(cell) is .Some(c) && c.bottom() <= 400.0 && c.right() <= 540.0
+        panes_key(mut a,mut w,.Key { key: .Left })
+        assert w.focused() == plasma.heat_cell_id(root.child("heat"),1,3)
+    }
+}
+
+test "panes minimum size segment chart keeps the pending take and returns to the mixer" {
+    let a = gallery.PaneWorkspace { tools: true }
+    let cmds = ui.Cmds.new<gallery.PaneStudioEvent>()
+    a.broadcast.update(.Show,mut cmds)
+    a.broadcast.update(.Take,mut cmds)
+    let w = ui.Scene.new<gallery.PaneStudioEvent>(540.0,400.0)
+    defer w.close()
+    render_pane(a,mut w)
+    let root = ui.key("studio").child("broadcast")
+    let body = root.child("body")
+    let chart = body.child("segments")
+    let plot = chart.child("wheel").child("frame").child("area").child("plot")
+    panes_key(mut a,mut w,.Activate(root.child("sources").child("segments")))
+    assert a.broadcast.segments && w.focused() == plot
+    assert w.rect_of(chart.child("next")) is .Some(r) && r.bottom() <= 400.0
+    panes_key(mut a,mut w,.Key { key: .Right })
+    assert a.broadcast.selected == 1 && a.broadcast.outcome == 0
+    panes_key(mut a,mut w,.Resize { width: 930.0,height: 480.0 })
+    assert w.focused() == plot
+    panes_key(mut a,mut w,.Key { key: .Escape })
+    assert !a.broadcast.segments && a.broadcast.visible && a.broadcast.program.pending is .Some(1)
+    assert w.focused() == plasma.slider_id(body.child("mixer").child("levels").index(0).child("fader"))
+    panes_key(mut a,mut w,.Key { key: .Escape })
+    assert !a.broadcast.visible && a.tools
+}
+
+test "panes Studio spacing stays local while Documents shares the theme and restores focus" {
+    let a = gallery.PaneWorkspace { tools: true }
+    let w = ui.Scene.new<gallery.PaneStudioEvent>(540.0,400.0)
+    defer w.close()
+    render_pane(a,mut w)
+    let tools = ui.key("studio").child("tools")
+    let mode = tools.child("bar").child("mode")
+    let density = tools.child("bar").child("density")
+    let tile = tools.child("row0").child("tracks")
+    let bar = gallery.pane_root().child("bar")
+    assert w.rect_of(tile) is .Some(r) && r.h == 38.0
+    panes_key(mut a,mut w,.Activate(mode))
+    assert a.theme.mode is .Light
+    panes_key(mut a,mut w,.Activate(density))
+    assert a.theme.density is .Regular && a.tool_density is .Some(.Compact)
+    assert w.rect_of(tile) is .Some(r) && r.h == 30.0
+    panes_key(mut a,mut w,.Key { key: .Escape })
+    assert !a.tools && w.focused() == bar.child("open") && a.theme.mode is .Light
+    panes_key(mut a,mut w,.Resize { width: 930.0,height: 480.0 })
+    panes_key(mut a,mut w,.Activate(bar.child("tools")))
+    assert a.tools && w.focused() == tile && w.rect_of(tile) is .Some(r) && r.h == 30.0
+    panes_key(mut a,mut w,.Activate(mode))
+    assert a.theme.mode is .HighContrast
+    panes_key(mut a,mut w,.Activate(mode))
+    panes_key(mut a,mut w,.Activate(density))
+    assert a.theme.mode is .Dark && a.tool_density is .Some(.Regular)
+    panes_key(mut a,mut w,.Key { key: .Escape })
+    assert !a.tools && w.focused() == bar.child("tools")
+}
+
+test "panes designer shows the viewport ring only while arrows move the object" {
+    let a = gallery.PaneWorkspace { tools: true }
+    let w = ui.Scene.new<gallery.PaneStudioEvent>(540.0,400.0)
+    defer w.close()
+    render_pane(a,mut w)
+    let studio = ui.key("studio")
+    let tile = studio.child("tools").child("row3").child("design")
+    let stage = studio.child("design").child("stage")
+    let box = stage.child("box")
+    let ring = stage.child("focus")
+    panes_key(mut a,mut w,.Activate(tile))
+    assert w.focused() == box && w.rect_of(ring) is .Some(r) && r.w == 480.0 && r.h == 270.0
+    panes_key(mut a,mut w,.Key { key: .Right })
+    assert a.design.object.x == 8.0
+    panes_key(mut a,mut w,.Key { key: .Tab })
+    assert w.focused() == stage.index(1).child("caption") && w.rect_of(ring) is .None
+    panes_key(mut a,mut w,.Key { key: .Right })
+    assert a.design.object.x == 8.0
+    panes_key(mut a,mut w,.Key { key: .Tab,mods: ui.Mods { shift: true } })
+    assert w.focused() == box && w.rect_of(ring) is .Some(_)
+    panes_key(mut a,mut w,.Key { key: .Escape })
+    assert !a.design.visible && !a.design.canvas_focus && w.focused() == tile
+}
+
+fn left_of(w: ui.Scene<gallery.PaneStudioEvent>,id: ui.Id) -> f32 {
+    let .Some(r) = w.rect_of(id) else { return -1.0 }
+    r.x
+}
+
+test "panes channel grid paints its own button fills and starts values under the header text" {
+    for mode in [plasma.ThemeMode.Light,.Dark,.HighContrast] {
+        let .Some(g) = gallery.track_grid() else { assert false; return }
+        g.handle(.Sort(2))
+        let p = plasma.Theme { mode }.palette()
+        let v = ui.View.new<u64>(256,540.0,400.0)
+        g.render(mut v,"grid","Channel levels",p,{ _ => 1 })
+        // Without a fill the host paints a dark default, which hides names in the light theme.
+        for i in 0..v.decl.len() {
+            if v.decl.kind[i] is ui.engine.Kind.Button { assert v.decl.style_of(i).bg is .Some(_) }
+        }
+    }
+    let a = gallery.PaneWorkspace { tools: true }
+    let cmds = ui.Cmds.new<gallery.PaneStudioEvent>()
+    a.tracks.update(.Show,mut cmds)
+    let w = ui.Scene.new<gallery.PaneStudioEvent>(540.0,400.0)
+    defer w.close()
+    render_pane(a,mut w)
+    let grid = ui.key("studio").child("tracks").child("grid")
+    let head = grid.child("headers").index(1).child("sort")
+    let value = grid.child("body").index(a.tracks.grids[0].row(0)).child("fields").index(1).child("value")
+    assert w.rect_of(head) is .Some(h) && w.rect_of(value) is .Some(r) && std.f32.abs(r.x-h.x-9.0) < 0.01
+    panes_key(mut a,mut w,.Activate(head))
+    assert w.a11y.node(head) is .Some(n) && (n.flags & ui.SELECTED) != 0
+}
+
+test "panes layer and preference columns line up for every depth and label" {
+    for density in [plasma.Density.Compact,plasma.Density.Regular] {
+        let a = gallery.PaneWorkspace { tools: true }
+        a.theme.density = density
+        let cmds = ui.Cmds.new<gallery.PaneStudioEvent>()
+        a.patch.update(.Show,mut cmds)
+        assert a.patch.layers.nest(3,2) && a.patch.layers.depth[2] == 2
+        let w = ui.Scene.new<gallery.PaneStudioEvent>(540.0,400.0)
+        defer w.close()
+        render_pane(a,mut w)
+        let layers = ui.key("studio").child("patch").child("layers")
+        let parent = left_of(w,layers.index(1).child("parent"))
+        assert parent > 0.0
+        for id in 2..5u64 { assert left_of(w,layers.index(id).child("parent")) == parent }
+        panes_key(mut a,mut w,.Key { key: .Escape })
+        panes_key(mut a,mut w,.Activate(ui.key("studio").child("tools").child("row2").child("settings")))
+        let settings = ui.key("studio").child("settings")
+        let path = left_of(w,settings.index(0).child("path"))
+        assert path > 0.0
+        for i in 1..3u64 { assert left_of(w,settings.index(i).child("path")) == path }
+        panes_key(mut a,mut w,.Activate(settings.index(0).child("reveal")))
+        let toggle = settings.index(1).child("toggle")
+        assert left_of(w,settings.index(0).child("toggle")) == left_of(w,toggle)
+        assert w.a11y.node(toggle) is .Some(n) && (n.flags & ui.DISABLED) != 0
+    }
+}
+
+test "panes tool bars keep Back at the edge and the schedule date on one line at minimum size" {
+    let a = gallery.PaneWorkspace { tools: true }
+    let cmds = ui.Cmds.new<gallery.PaneStudioEvent>()
+    a.schedule.update(.Show,mut cmds)
+    let w = ui.Scene.new<gallery.PaneStudioEvent>(540.0,400.0)
+    defer w.close()
+    render_pane(a,mut w)
+    let studio = ui.key("studio")
+    let place = studio.child("schedule").child("when").child("place")
+    assert w.rect_of(place.child("date")) is .Some(d) && d.h > 0.0 && d.h < 26.0
+    assert w.rect_of(studio.child("schedule").child("bar").child("locale")) is .Some(l) && std.f32.abs(l.right()-524.0) < 0.5
+    panes_key(mut a,mut w,.Key { key: .Escape })
+    let tools = studio.child("tools")
+    panes_key(mut a,mut w,.Activate(tools.child("row3").child("design")))
+    assert w.rect_of(studio.child("design").child("bar").child("back")) is .Some(b) && std.f32.abs(b.right()-524.0) < 0.5
+    panes_key(mut a,mut w,.Key { key: .Escape })
+    panes_key(mut a,mut w,.Activate(tools.child("row1").child("events")))
+    assert w.rect_of(studio.child("events").child("bar").child("back")) is .Some(b) && std.f32.abs(b.right()-524.0) < 0.5
+    panes_key(mut a,mut w,.Key { key: .Escape })
+    panes_key(mut a,mut w,.Activate(tools.child("row0").child("insights")))
+    let range = gallery.insights_root().child("tools")
+    assert w.rect_of(range.child("append")) is .Some(c) && std.f32.abs(c.right()-524.0) < 0.5
+    panes_key(mut a,mut w,.Activate(range.child("append")))
+    assert w.rect_of(range.child("append")) is .Some(c) && c.right() <= 524.0
+}
+
+test "panes designer exposes stable checked modes and ordered movement controls" {
+    let a = gallery.PaneWorkspace { tools: true }
+    let w = ui.Scene.new<gallery.PaneStudioEvent>(540.0,400.0)
+    defer w.close()
+    render_pane(a,mut w)
+    let studio = ui.key("studio")
+    panes_key(mut a,mut w,.Activate(studio.child("tools").child("row3").child("design")))
+    let modes = studio.child("design").child("box-tools")
+    for key in ["crop","lock","snap"] {
+        let id = plasma.toggle_id(modes.child(key))
+        let on = key == "snap"
+        assert w.a11y.node(id) is .Some(n) && ((n.flags & ui.CHECKED) != 0) == on
+        panes_key(mut a,mut w,.Focus(id))
+        panes_key(mut a,mut w,.Key { key: .Space })
+        assert w.focused() == id && w.a11y.node(id) is .Some(n) && ((n.flags & ui.CHECKED) != 0) != on
+    }
+    assert a.design.crop && a.design.lock && !a.design.snap
+    for key in ["left","right","up","down"] {
+        panes_key(mut a,mut w,.Key { key: .Tab })
+        assert w.focused() == studio.child("design").child("actions").child(key)
+    }
+}
+
+test "panes channel display widths follow the window without changing saved measurements" {
+    let a = gallery.PaneWorkspace { tools: true }
+    let w = ui.Scene.new<gallery.PaneStudioEvent>(930.0,480.0)
+    defer w.close()
+    render_pane(a,mut w)
+    let studio = ui.key("studio")
+    panes_key(mut a,mut w,.Activate(studio.child("tools").child("row0").child("tracks")))
+    let root = studio.child("tracks")
+    let last = root.child("grid").child("headers").index(2).child("sort")
+    assert w.rect_of(last) is .Some(r) && std.f32.abs(r.right()-914.0) < 0.5
+    panes_key(mut a,mut w,.Activate(root.child("bar").child("width")))
+    panes_key(mut a,mut w,.Activate(root.child("bar").child("save")))
+    assert a.tracks.saved.widths[0] == 188.0 && a.tracks.saved.widths[1] == 148.0
+    panes_key(mut a,mut w,.Resize { width: 540.0,height: 400.0 })
+    assert w.rect_of(last) is .Some(r) && std.f32.abs(r.right()-524.0) < 0.5
+    panes_key(mut a,mut w,.Activate(root.child("bar").child("save")))
+    assert a.tracks.saved.widths[0] == 188.0 && a.tracks.saved.widths[1] == 148.0
+}
+
+test "panes overview shows trimmed times and zoom gives the readout space to the rails" {
+    let a = gallery.PaneWorkspace { tools: true }
+    let w = ui.Scene.new<gallery.PaneStudioEvent>(540.0,400.0)
+    defer w.close()
+    render_pane(a,mut w)
+    let studio = ui.key("studio")
+    panes_key(mut a,mut w,.Activate(studio.child("tools").child("row2").child("transport")))
+    let root = studio.child("transport")
+    let at = root.child("seek").child("readout")
+    let trim = root.index(0).child("trim")
+    let scrub = root.child("seek").child("time")
+    assert a.transport.intervals[0] == "0–50 s"
+    assert w.rect_of(at) is .Some(r) && r.right() == 508.0
+    assert left_of(w,at) == left_of(w,trim.child("readout"))
+    panes_key(mut a,mut w,.Activate(root.child("bar").child("zoom")))
+    assert w.rect_of(at) is .None && w.rect_of(scrub) is .Some(r) && r.right() == 508.0
+    let cmds = ui.Cmds.new<gallery.PaneStudioEvent>()
+    a.transport.update(.Trim(0,5,45),mut cmds)
+    panes_key(mut a,mut w,.Activate(root.child("bar").child("zoom")))
+    assert a.transport.intervals[0] == "5–45 s" && a.transport.media.position == 20
+}

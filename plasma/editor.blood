@@ -184,13 +184,74 @@ priv fn editor_mark<Msg>(mut v: ui.View<Msg>, key: str, g: EditorGeometry, a: u6
     if end > x { text_mark(mut v,key,(x-g.left).to_f32()*g.cell,(end-x).to_f32()*g.cell,style) }
 }
 
-priv fn Editor.draw_row<Msg>(e: Editor, mut v: ui.View<Msg>, i: u64, g: EditorGeometry, p: Palette, focused: bool) {
+priv struct EditorStyles {
+    size: f32
+    bg_cur: Option<ui.StyleId> = .None
+    muted_cur: Option<ui.StyleId> = .None
+    muted_other: Option<ui.StyleId> = .None
+    alert: Option<ui.StyleId> = .None
+    sel_fill: Option<ui.StyleId> = .None
+    bar_focus: Option<ui.StyleId> = .None
+    bar_accent: Option<ui.StyleId> = .None
+    kinds: [Option<ui.StyleId>;5] = [.None,.None,.None,.None,.None]
+}
+
+priv fn EditorStyles.row_bg<Msg>(mut st: EditorStyles, mut v: ui.View<Msg>, p: Palette) -> ui.StyleId {
+    match st.bg_cur {
+        .Some(id) => id
+        .None => { let id = v.style(ui.Style { bg: .Some(ink(p.control)) }); st.bg_cur = .Some(id); id }
+    }
+}
+
+priv fn EditorStyles.gutter_style<Msg>(mut st: EditorStyles, mut v: ui.View<Msg>, current: bool, p: Palette) -> ui.StyleId {
+    if current {
+        match st.muted_cur {
+            .Some(id) => id
+            .None => { let id = type_style(mut v,st.size,ui.FACE_MONO,p.text); st.muted_cur = .Some(id); id }
+        }
+    } else {
+        match st.muted_other {
+            .Some(id) => id
+            .None => { let id = type_style(mut v,st.size,ui.FACE_MONO,p.muted); st.muted_other = .Some(id); id }
+        }
+    }
+}
+
+priv fn EditorStyles.alert_style<Msg>(mut st: EditorStyles, mut v: ui.View<Msg>, p: Palette) -> ui.StyleId {
+    match st.alert {
+        .Some(id) => id
+        .None => { let id = type_style(mut v,st.size,ui.FACE_MONO,p.error); st.alert = .Some(id); id }
+    }
+}
+
+priv fn EditorStyles.selection_style<Msg>(mut st: EditorStyles, mut v: ui.View<Msg>, p: Palette) -> ui.StyleId {
+    match st.sel_fill {
+        .Some(id) => id
+        .None => { let id = v.style(ui.Style { bg: .Some(p.text_selection()) }); st.sel_fill = .Some(id); id }
+    }
+}
+
+priv fn EditorStyles.focus_bar<Msg>(mut st: EditorStyles, mut v: ui.View<Msg>, p: Palette) -> ui.StyleId {
+    match st.bar_focus {
+        .Some(id) => id
+        .None => { let id = v.style(ui.Style { bg: .Some(ink(p.focus)) }); st.bar_focus = .Some(id); id }
+    }
+}
+
+priv fn EditorStyles.accent_bar<Msg>(mut st: EditorStyles, mut v: ui.View<Msg>, p: Palette) -> ui.StyleId {
+    match st.bar_accent {
+        .Some(id) => id
+        .None => { let id = v.style(ui.Style { bg: .Some(ink(p.accent)) }); st.bar_accent = .Some(id); id }
+    }
+}
+
+priv fn Editor.draw_row<Msg>(e: Editor, mut v: ui.View<Msg>, i: u64, g: EditorGeometry, p: Palette, focused: bool, mut st: EditorStyles) {
     let current = i+1 == e.line()
-    let bg = if current { v.style(ui.Style { bg: .Some(ink(p.control)) }) } else { ui.StyleId.none() }
+    let bg = if current { st.row_bg(mut v,p) } else { ui.StyleId.none() }
     let row = v.open_row_at("line",i,ui.Box { w: .Fill,h: .Fixed(g.height),align: .Center,style: bg })
-    let size = p.tokens.type_scale.body
-    let muted = type_style(mut v,size,ui.FACE_MONO,if current { p.text } else { p.muted })
-    let alert = type_style(mut v,size,ui.FACE_MONO,p.error)
+    let size = st.size
+    let muted = st.gutter_style(mut v,current,p)
+    let alert = st.alert_style(mut v,p)
     v.text_box("alert",if e.diagnostic_line == i+1 { "!" } else { "" },.Fixed(g.cell+2.0),.Hug,alert)
     v.text_box("number",e.rows[i].number,.Fixed(g.gutter-g.cell*2.0-6.0),.Hug,muted)
     v.text_box("fold",if e.rows[i].folded { "+" } else if e.fold_end(i) > i+1 { "-" } else { "" },.Fixed(g.cell+4.0),.Hug,muted)
@@ -205,11 +266,11 @@ priv fn Editor.draw_row<Msg>(e: Editor, mut v: ui.View<Msg>, i: u64, g: EditorGe
         let x = e.column(i,span.anchor)
         let right = e.column(i,span.caret)
         if x != right {
-            let fill = v.style(ui.Style { bg: .Some(p.text_selection()) })
+            let fill = st.selection_style(mut v,p)
             editor_mark(mut v,"range",g,x,right,fill)
         }
         if right >= g.left && right <= g.left+g.columns {
-            let bar = v.style(ui.Style { bg: .Some(ink(p.accent)) })
+            let bar = st.accent_bar(mut v,p)
             text_mark(mut v,"cursor",(right-g.left).to_f32()*g.cell,1.5,bar)
         }
         v.end(move layer)
@@ -223,7 +284,7 @@ priv fn Editor.draw_row<Msg>(e: Editor, mut v: ui.View<Msg>, i: u64, g: EditorGe
         return
     }
     if a < b && a <= end && b > start {
-        let fill = v.style(ui.Style { bg: .Some(p.text_selection()) })
+        let fill = st.selection_style(mut v,p)
         editor_mark(mut v,"selection",g,e.column(i,a),e.column(i,b)+(if b > end { 1u64 } else { 0u64 }),fill)
     }
     let runs = v.open_row("runs",ui.Box { w: .Fill,h: .Fill,align: .Center })
@@ -256,14 +317,14 @@ priv fn Editor.draw_row<Msg>(e: Editor, mut v: ui.View<Msg>, i: u64, g: EditorGe
         }
         if off > from {
             let run = v.open_row_ix(byte,ui.Box { w: .Fixed((col-x).to_f32()*g.cell),h: .Fill,align: .Center })
-            let style = type_style(mut v,size,ui.FACE_MONO,code_ink(kind,p))
+            let style = code_kind_style(mut v,mut st.kinds,kind,size,p)
             v.text_box("run",expanded[from..off],.Fill,.Hug,style)
             v.end(move run)
         }
     }
     v.end(move runs)
-    let bar = v.style(ui.Style { bg: .Some(ink(p.focus)) })
     if e.composing() {
+        let bar = st.focus_bar(mut v,p)
         let (lo,_) = e.limits()
         let line = v.open_col("ime",ui.Box { w: .Fill,h: .Fill,justify: .End })
         let strip = v.open_row("underline",ui.Box { w: .Fill,h: .Fixed(2.0) })
@@ -272,6 +333,7 @@ priv fn Editor.draw_row<Msg>(e: Editor, mut v: ui.View<Msg>, i: u64, g: EditorGe
         v.end(move line)
     }
     if current && focused && (!e.composing() || a == b) {
+        let bar = st.focus_bar(mut v,p)
         text_mark(mut v,"caret",(e.column(i,e.head())-g.left).to_f32()*g.cell,1.5,bar)
     }
     v.end(move stack)
@@ -280,9 +342,8 @@ priv fn Editor.draw_row<Msg>(e: Editor, mut v: ui.View<Msg>, i: u64, g: EditorGe
 
 /// One focus stop. Keep source order left-to-right in mirrored shells.
 pub fn Editor.render<Msg>(e: Editor, mut v: ui.View<Msg>, key: str, label: str, width: f32, p: Palette, send: |EditorEvent| -> Msg) {
-    let id = v.scope_id().child(key)
     let g = e.geometry(mut v,width,p)
-    let style = direction_style(mut v,.LeftToRight,ui.Style { focus_for: id,clip_children: true,..card_surface(p,.Some(ink(p.border))) })
+    let style = direction_style(mut v,.LeftToRight,ui.Style { pressed_border: .Some(ink(p.focus)),clip_children: true,..card_surface(p,.Some(ink(p.border))) })
     let node = v.decl.len().to_u32()
     let body = v.open_col(key,ui.Box { w: .Fixed(width),h: .Fixed(g.height*e.page.to_f32()),style })
     let at = v.decl.bytes.len().to_u32()
@@ -308,8 +369,9 @@ pub fn Editor.render<Msg>(e: Editor, mut v: ui.View<Msg>, key: str, label: str, 
     let leave = e.leaving || e.composing()
     let lines = v.open_col("lines",ui.Box { w: .Fill,h: .Fill })
     v.decorative()
+    let styles = EditorStyles { size: p.tokens.type_scale.body }
     for j in top..std.num.min<u64>(top+e.page,e.visible.len()) {
-        e.draw_row(mut v,e.visible[j],g,p,e.active)
+        e.draw_row(mut v,e.visible[j],g,p,e.active,mut styles)
     }
     v.end(move lines)
     v.end(move body)

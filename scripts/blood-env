@@ -1,19 +1,35 @@
-# Source from the Plasma root. Pin child processes without changing Blood's default.
-BLOOD_TOOLCHAIN=$(sed -nE 's/^[[:space:]]*toolchain: "([^"]+)".*/\1/p' workspace.blood)
-[[ -n $BLOOD_TOOLCHAIN ]] || { echo "Missing workspace toolchain" >&2; return 1; }
-export BLOOD_TOOLCHAIN BLOOD_TOOLCHAIN_AUTO=0
+# Source from the Plasma root. Use the newest installed Blood release unless
+# the caller selected a compiler. Never install or change a global default.
 if ! command -v blood >/dev/null && [[ -x $HOME/.blood/bin/blood ]]; then
     export PATH="$HOME/.blood/bin:$PATH"
 fi
+export BLOOD_TOOLCHAIN_AUTO=0
+if [[ -z ${BLOOD_TOOLCHAIN:-} ]]; then
+    BLOOD_TOOLCHAIN=$(
+        { blood toolchain list 2>/dev/null || true; blood --version; } |
+            sed -nE 's/^([ *]*|blood )([0-9]+\.[0-9]+\.[0-9]+)( .*)?$/\2/p' |
+            sort -V | tail -1
+    )
+fi
+export BLOOD_TOOLCHAIN
+if [[ $BLOOD_TOOLCHAIN == local ]]; then
+    BLOOD_TOOLCHAIN=$(blood --version | awk '{print $2}')
+fi
+if [[ -z $BLOOD_TOOLCHAIN ]] || [[ $(blood --version) != "blood $BLOOD_TOOLCHAIN "* ]]; then
+    echo "Install Blood and put the requested compiler on PATH." >&2
+    return 1
+fi
 
 plasma_sdk() {
-    local rev=5e39bf1df33b6f948a10ad29dc8060682bf0233d candidate
+    local rev candidate
+    # The resolver records the SDK revision for the active compiler.
+    rev=$(BLOOD_OFFLINE=1 blood --frozen --json pkg info ui | jq -er --arg tag "v$BLOOD_TOOLCHAIN" '
+        .source | select(.tag == $tag and .path == "pkg/ui") | .commit') || {
+        echo "Refresh package.lock with blood pkg update for Blood $BLOOD_TOOLCHAIN and fetch its packages." >&2
+        return 1
+    }
     local sources=("$PWD/build/blood-$BLOOD_TOOLCHAIN" "$PWD/build/blood" "$HOME/git/blood-lab/blood-$BLOOD_TOOLCHAIN")
     if [[ -n ${BLOOD_SOURCE:-} ]]; then sources=("$BLOOD_SOURCE"); fi
-    if ! command -v blood >/dev/null || [[ $(blood --version) != "blood $BLOOD_TOOLCHAIN "* ]]; then
-        echo "Install Blood $BLOOD_TOOLCHAIN and put blood on PATH." >&2
-        return 1
-    fi
     for candidate in "${sources[@]}"; do
         [[ -f "$candidate/pkg/ui/package.blood" && -f "$candidate/pkg/gpu/package.blood" ]] || continue
         if [[ -e "$candidate/.git" && $(git -C "$candidate" rev-parse HEAD) != "$rev" ]]; then continue; fi
@@ -27,7 +43,7 @@ plasma_sdk() {
 # Absolute, since callers change directory before staging.
 PLASMA_IME_XML=$(realpath "$(dirname "${BASH_SOURCE[0]}")/../linux/ime/text-input-unstable-v3.xml")
 
-# Blood 0.0.26 ships the Wayland input-method code without its generated
+# Blood 0.0.28 ships the Wayland input-method code without its generated
 # bindings, so the stock host never enables an input method. Add them to a stage.
 plasma_stage_ime() {
     local out="$1/pkg/ui/linux/third_party/text-input-unstable-v3" xml=$PLASMA_IME_XML
@@ -40,7 +56,7 @@ plasma_stage_ime() {
     wayland-scanner private-code "$xml" "$out-protocol.c"
 }
 
-# Blood 0.0.26 cannot move a window, accept files or report touch on Linux.
+# Blood 0.0.28 cannot move a window, accept files or report touch on Linux.
 # These temporary additions go into the staged host. See linux/desktop/host.
 plasma_stage_host() {
     # Use the same source tree as the package being staged. In particular

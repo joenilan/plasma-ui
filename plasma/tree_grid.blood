@@ -263,15 +263,33 @@ pub fn TreeGrid.handle(mut g: TreeGrid,event: TreeGridEvent) {
 
 /// Render a bounded hierarchy. The first column contains the branch button.
 /// Use a scroll area when the application supplies more rows than fit.
-pub fn TreeGrid.render<Msg>(g: TreeGrid,mut v: ui.View<Msg>,key: str,label: str,p: Palette,send: |TreeGridEvent| -> Msg) {
+/// Supply the inner row width to distribute spare space evenly, up to
+/// each column's maximum. The saved widths are unchanged.
+pub fn TreeGrid.render<Msg>(g: TreeGrid,mut v: ui.View<Msg>,key: str,label: str,p: Palette,send: |TreeGridEvent| -> Msg,fit_width: f32 = 0.0) {
+    let extra = 0.0f32
+    if fit_width > 0.0 && std.f32.is_finite(fit_width) && g.order.len() > 0 {
+        let count = g.order.len().to_f32()
+        let used = 6.0*(count-1.0)
+        for j in g.order { used += g.columns[j].width }
+        extra = std.num.max<f32>(0.0,(fit_width-used)/count)
+    }
     let frame = v.open_col(key,ui.Box { w: .Fill,gap: 4.0 })
     let root = v.scope_id().child("body")
     let headers = v.open_row("headers",ui.Box { w: .Fill,gap: 6.0 })
     for j in 0..g.order.len() {
         let c = g.columns[g.order[j]]
-        let slot = v.open_col_ix(j,ui.Box { w: .Fixed(c.width) })
+        let width = std.num.min<f32>(c.max,c.width+extra)
+        let slot = v.open_col_ix(j,ui.Box { w: .Fixed(width) })
         mark_header(mut v,j,root)
-        Chip { label: c.title.clone(),width: c.width,selected: g.sort is .Some(k) && k.column == c.id,height: 28.0 }.render(mut v,"sort",p,send(.Sort(c.id)))
+        let sorted = g.sort is .Some(k) && k.column == c.id
+        let head = v.style(ui.Style { bg: .Some(if sorted { ink(p.hover) } else { ui.Color.clear() }),
+            color: .Some(ink(if sorted { p.text } else { p.muted })),hover_bg: .Some(ink(p.hover)),
+            font: ui.Font.aligned(p.tokens.type_scale.body,ui.FACE_MEDIUM,.Left),radius: p.tokens.corners.row,
+            border_w: p.tokens.interaction.stroke,
+            border: .Some(if sorted { ink(p.outline) } else { ui.Color.clear() }),pressed_border: .Some(ink(p.focus)),
+            pad: ui.Insets.xy(8.0,p.tokens.type_scale.button_inset(28.0)) })
+        v.button_box("sort",c.title,.Fixed(width),.Fixed(28.0),head,send(.Sort(c.id)))
+        if sorted { v.describe(ui.SELECTABLE | ui.SELECTED,"") }
         v.end(move slot)
     }
     v.end(move headers)
@@ -288,8 +306,10 @@ pub fn TreeGrid.render<Msg>(g: TreeGrid,mut v: ui.View<Msg>,key: str,label: str,
         let row = v.open_row("fields",ui.Box { w: .Fill,gap: 6.0,align: .Center })
         for j in 0..g.order.len() {
             let col = g.order[j]
-            let w = g.columns[col].width
-            let cell = v.open_row_ix(j,ui.Box { w: .Fixed(w),h: .Fixed(32.0),align: .Center })
+            let w = std.num.min<f32>(g.columns[col].max,g.columns[col].width+extra)
+            // Values start under the header label, past its border and inset.
+            let inset = if j == 0 { 0.0f32 } else { 8.0+p.tokens.interaction.stroke }
+            let cell = v.open_row_ix(j,ui.Box { w: .Fixed(w),h: .Fixed(32.0),align: .Center,pad: ui.Insets.xy(inset,0.0) })
             mark_grid(mut v,MARK_TABLE_CELL,i,j,1)
             let value = node.record.cells[col]
             if j == 0 {
@@ -297,9 +317,10 @@ pub fn TreeGrid.render<Msg>(g: TreeGrid,mut v: ui.View<Msg>,key: str,label: str,
                 let open = if branch { node.open } else { g.detail == id }
                 let pad = std.num.min<f32>(w-50.0,(node.depth-1).to_f32()*16.0)
                 if pad > 0.0 { v.spacer("depth",.Fixed(pad),.Fixed(1.0)) }
-                let style = v.style(ui.Style { color: .Some(ink(if branch { p.accent } else { p.text })),
+                let style = v.style(ui.Style { bg: .Some(ui.Color.clear()),color: .Some(ink(if branch { p.accent } else { p.text })),
                     font: ui.Font.aligned(p.tokens.type_scale.body,ui.FACE_MEDIUM,.Left),radius: p.tokens.corners.row,
-                    hover_bg: .Some(ink(p.hover)),focus_for: v.scope_id().child("item"),clip_children: true,
+                    hover_bg: .Some(ink(p.hover)),clip_children: true,
+                    border: .Some(ui.Color.clear()),border_w: p.tokens.interaction.stroke,pressed_border: .Some(ink(p.focus)),
                     pad: ui.Insets.xy(8.0,4.0) })
                 v.button_box("item",node.label,.Fill,.Fixed(28.0),style,send(.Toggle(id)))
                 v.describe(if open { ui.EXPANDED } else { 0u8 },node.description)

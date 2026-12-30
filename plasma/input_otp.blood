@@ -257,7 +257,7 @@ pub fn InputOtp.render<Msg>(o: InputOtp, mut v: ui.View<Msg>, key: str, label: s
     editor_state(mut v,s.description,s.required,s.invalid,false,s.masked)
     let row = v.open_row("slots",ui.Box { w: .Fill,h: .Fill })
     let fg = if s.disabled { p.disabled_ink() } else { p.text }
-    let edge = if s.invalid { p.error } else if s.disabled { p.outline } else { p.field_edge }
+    let edge = if s.invalid { p.error } else if s.disabled { p.disabled_edge() } else { p.field_edge }
     let digits = type_style(mut v,p.tokens.type_scale.display,ui.FACE_MEDIUM,fg)
     for i in 0..s.length {
         if i > 0 { v.spacer("ABCDEFGHIJKL"[i..i+1],.Fixed(if s.breaks(i) { OTP_GROUP_GAP } else { OTP_GAP }),.Fill) }
@@ -265,15 +265,16 @@ pub fn InputOtp.render<Msg>(o: InputOtp, mut v: ui.View<Msg>, key: str, label: s
         let cell = v.style(ui.Style {
             bg: .Some(ink(if picked { p.hover } else { p.control })),
             border: .Some(ink(if picked && !s.disabled && !s.invalid { p.accent } else { edge })),border_w: p.tokens.interaction.stroke,
-            // Blood exposes no focus state here, so the ring alone marks the slot.
-            radius: p.tokens.corners.control,
-            focus_for: if i == o.slot() { id } else { ui.NO_KEY }
+            radius: p.tokens.corners.control
         })
-        let slot = v.open_row("abcdefghijkl"[i..i+1],ui.Box { w: .Fixed(h),h: .Fixed(h),align: .Center,justify: .Center,style: cell })
+        let slot = v.open_stack("abcdefghijkl"[i..i+1],ui.Box { w: .Fixed(h),h: .Fixed(h),style: cell })
         if i < o.count {
             let mark: view str = if s.masked { "•" } else { otp_digit(o.digits[i]) }
+            let face = v.open_row("face",ui.Box { w: .Fill,h: .Fill,align: .Center,justify: .Center })
             v.text("digit",mark,digits)
+            v.end(move face)
         }
+        if i == o.slot() { focus_edge(mut v,id,p.tokens.corners.control,p) }
         v.end(move slot)
     }
     v.end(move row)

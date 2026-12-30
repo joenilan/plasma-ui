@@ -293,7 +293,7 @@ fn HistorySearch.header(find: HistorySearch,mut v: ui.View<DeskEvent>,count: u64
             v.describe_label(last.query)
         }
     }
-    let style = plasma.field_style(mut v,p)
+    let style = plasma.hinted_field_style(mut v,find.query.len == 0,p)
     v.field("search","Find messages",find.query,ui.FieldSpec { w: .Fixed(156.0),h: .Fixed(25.0),style },{ move t => .Find(move t) })
     if active {
         let total = find.map.len()
@@ -305,10 +305,8 @@ fn HistorySearch.header(find: HistorySearch,mut v: ui.View<DeskEvent>,count: u64
             workbench_label(mut v,"identity","#${hit.key}",p.muted,12.0)
             v.text_box("preview",title,.Fill,.Fixed(17.0),body)
         } else { v.text_box("preview","No matches",.Fill,.Fixed(17.0),body) }
-        plasma.Chip { label: "↑",disabled: total == 0 }.render(mut v,"prev",p,.Match(false))
-        v.describe_label("Previous match")
-        plasma.Chip { label: "↓",disabled: total == 0 }.render(mut v,"next",p,.Match(true))
-        v.describe_label("Next match")
+        plasma.Chip { label: "Previous match",glyph: .Some(.Up),disabled: total == 0 }.render(mut v,"prev",p,.Match(false))
+        plasma.Chip { label: "Next match",glyph: .Some(.Down),disabled: total == 0 }.render(mut v,"next",p,.Match(true))
         plasma.Chip { label: "Jump",disabled: total == 0,filled: true }.render(mut v,"go",p,.Reveal)
         let stored = saved is .Some(last) && last.query == find.query && find.map.current() is .Some(hit) && last.key == hit.key
         plasma.Chip { label: if stored { "Saved" } else { "Save" },disabled: total == 0 || stored }.render(mut v,"save",p,.SaveSearch)

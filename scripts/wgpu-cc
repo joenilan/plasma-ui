@@ -8,7 +8,13 @@ fi
 flags=()
 if [[ -f "$prefix/include/webgpu/webgpu.h" ]]; then
     prefix="$(cd "$prefix" && pwd -P)"
-    flags+=(-DUI_LINUX_HAS_WGPU=1 -I"$prefix/include" -L"$prefix/lib" -Wl,-rpath,"$prefix/lib")
+    libdir=$prefix/lib
+    # Choose the compact Linux renderer at link time. Keep provider environments clean.
+    if [[ -n ${PLASMA_WGPU_LIBDIR:-} ]]; then
+        libdir=$(cd "$PLASMA_WGPU_LIBDIR" && pwd -P)
+        [[ -f "$libdir/libwgpu_native.so" ]] || { echo "Missing libwgpu_native.so in $libdir" >&2; exit 1; }
+    fi
+    flags+=(-DUI_LINUX_HAS_WGPU=1 -I"$prefix/include" -L"$libdir" -Wl,-rpath,"$libdir")
 fi
 for arg in "$@"; do
     if [[ $arg == */typeset/layout.c || $arg == typeset/layout.c || ( ( $arg == *linux/text_linux.c || $arg == *linux/wgpu_linux.c ) && -f ${arg%/*}/text-layout.inc ) ]]; then

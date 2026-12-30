@@ -256,7 +256,7 @@ fn pane_inbox(s: PaneInbox,mut v: ui.View<PaneStudioEvent>,p: plasma.Palette) {
     plasma.status_dot(mut v,"remaining",s.summary,if s.count > s.limit() { p.warning } else { p.success },p)
     v.end(move target)
     let reply = v.open_row("reply",ui.Box { gap: 8.0,w: .Fill,align: .Center })
-    let style = plasma.field_style(mut v,p)
+    let style = plasma.hinted_field_style(mut v,s.entry.len == 0,p)
     v.field("draft","Local reply",s.entry,ui.FieldSpec { w: .Fill,h: .Fixed(36.0),style },{ move text => .Inbox(.Type(move text)) })
     if s.pending[s.destination].len > 0 { pane_chip(mut v,"edit","Edit queued",p,.Inbox(.Restore),s.entry.len != 0) }
     else { pane_chip(mut v,"queue","Queue",p,.Inbox(.Queue),!s.can_queue()) }

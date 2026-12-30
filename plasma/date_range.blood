@@ -238,14 +238,17 @@ priv fn date_row<Msg>(mut v: ui.View<Msg>, f: DateFields, last: bool, pair: bool
     let label = if !pair { words.date } else if last { words.end } else { words.start }
     let names = if !pair { words.parts } else if last { words.last } else { words.first }
     let style = field_style(mut v,p)
+    // Range names do not fit their fields. Hide those and mute the short ones.
+    let hint = v.style(ui.Style { color: .Some(if pair { ui.Color.clear() } else { ink(p.muted) }),..v.lookup_style(style) })
     let row = v.open_row(if last { "end" } else { "start" },ui.Box { gap: 7.0,align: .Center })
     typography(mut v,"label",label,.Caption,p,.Fixed(55.0))
     for i in 0..3u64 {
         let j = if en && i < 2 { 1-i } else { i }
         let part: DatePart = match j { 0 => DatePart.Day, 1 => .Month, _ => .Year }
-        let spec = ui.FieldSpec { w: .Fixed(if j == 2 { 70.0 } else { 48.0 }),h: .Fixed(p.metrics().control),style }
-        v.field(if j == 0 { "d" } else if j == 1 { "m" } else { "y" },names[j],
-            if j == 0 { f.day } else if j == 1 { f.month } else { f.year },spec,
+        let text = if j == 0 { f.day } else if j == 1 { f.month } else { f.year }
+        let spec = ui.FieldSpec { w: .Fixed(if j == 2 { 70.0 } else { 56.0 }),h: .Fixed(p.metrics().control),
+            style: if text.len == 0 { hint } else { style } }
+        v.field(if j == 0 { "d" } else if j == 1 { "m" } else { "y" },names[j],text,spec,
             { move t => send(.Text(last,part,move t)) })
         v.on_key(.Up,ui.Mods {},send(.Step(last,part,true)))
         v.on_key(.Down,ui.Mods {},send(.Step(last,part,false)))
@@ -303,15 +306,16 @@ priv fn month_arrow<Msg>(mut v: ui.View<Msg>, next: bool, s: DateRange, layer: D
     let words = s.locale.date_words()
     let title = if next { words.next } else { words.previous }
     let key = if next { "next" } else { "prev" }
-    let style = v.style(ui.Style { focus_for: v.scope_id().child(key).child("target"),bg: .Some(ink(p.control)),
+    let style = v.style(ui.Style { border_w: p.tokens.interaction.stroke,border: .Some(ui.Color.clear()),pressed_border: .Some(ink(p.focus)),
+        bg: .Some(ink(p.control)),hover_bg: .Some(ink(if off { p.control } else { p.hover })),
         radius: p.tokens.corners.row,color: .Some(ui.Color.clear()),font: ui.Font.sized(0.0,0u8) })
-    let text = type_style(mut v,p.tokens.type_scale.body,ui.FACE_SEMIBOLD,if off { p.disabled_ink() } else { p.text })
     v.stack(key,ui.Box { w: .Fixed(32.0),h: .Fill }) { mut v =>
         v.button_box("target",title,.Fill,.Fill,style,send(.Grid(layer,.Focus(target))))
         if off { v.describe(ui.DISABLED,"") }
         v.row("face",ui.Box { h: .Fill,align: .Center,justify: .Center }) { mut v =>
             v.decorative()
-            v.text("arrow",if next != v.rtl() { "›" } else { "‹" },text)
+            Icon { glyph: if next != v.rtl() { .Right } else { .Left },size: 14.0,
+                color: .Some(if off { p.disabled_ink() } else { p.text }) }.decorative(mut v,"arrow",p)
         }
     }
 }
@@ -380,7 +384,7 @@ priv fn grid_body<Msg>(s: DateRange, mut v: ui.View<Msg>, pop: Popup, layer: Dis
                 let day = CalendarDay { day: slot-skip+1,..d }
                 let off = !s.rules.allows(day)
                 let active = preview.selected(day)
-                let style = v.style(ui.Style { focus_for: v.scope_id().child("target"),
+                let style = v.style(ui.Style { pressed_border: .Some(ink(p.focus)),
                     bg: .Some(if active { p.selected_fill() } else { ink(p.surface) }),
                     hover_bg: .Some(ink(if off { p.surface } else { p.hover })),
                     border_w: p.tokens.interaction.stroke,border: .Some(if day == s.today { ink(p.accent) } else { ui.Color.clear() }),

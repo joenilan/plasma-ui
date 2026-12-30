@@ -1,4 +1,4 @@
-# What Plasma covers
+# What Plasma UI for Blood covers
 
 **Measured on 2026-12-29** · The [framework audit](PARITY.md) covers 153 capabilities across 36 milestones. All passed on Linux with Blood 0.0.26 and the staged gallery host. The [progress tracker](PROGRESS.md) records the checks and remaining consumer work. This result does not establish Windows or macOS support.
 

@@ -201,6 +201,22 @@ priv fn code_ink(kind: CodeKind, p: Palette) -> u32 {
         .String => p.success, .Number => p.warning }
 }
 
+fn code_kind_ix(kind: CodeKind) -> u64 {
+    match kind { .Plain => 0, .Comment => 1, .Keyword => 2, .String => 3, .Number => 4 }
+}
+
+fn code_kind_style<Msg>(mut v: ui.View<Msg>, mut cache: [Option<ui.StyleId>;5], kind: CodeKind, size: f32, p: Palette) -> ui.StyleId {
+    let ix = code_kind_ix(kind)
+    match cache[ix] {
+        .Some(id) => id
+        .None => {
+            let id = type_style(mut v,size,ui.FACE_MONO,code_ink(kind,p))
+            cache[ix] = .Some(id)
+            id
+        }
+    }
+}
+
 /// height excludes the header. Settle area at root.child("scroll").child("body") after layout.
 pub fn CodeBlock.render<Msg: std.Storable>(b: CodeBlock, mut v: ui.View<Msg>, key: str, language: str,
     width: f32, height: f32, p: Palette, send: |CodeEvent| -> Msg) {
@@ -228,14 +244,20 @@ priv fn CodeBlock.body<Msg: std.Storable>(b: CodeBlock, mut v: ui.View<Msg>, lan
         let gutter = if b.numbers { code_digits(mut v,p,b.len())+p.metrics().gap*3.0 } else { p.metrics().gap }
         let (first,end) = code_window(mut v,b.len(),b.area.y.offset,spec.height,h)
         let digits = type_style(mut v,size,ui.FACE_MONO,p.muted)
-        let mark = v.style(ui.Style { bg: .Some(ink(p.control)) })
+        let mark: Option<ui.StyleId> = .None
+        let kinds: [Option<ui.StyleId>;5] = [.None,.None,.None,.None,.None]
         for i in first..end {
-            let row = v.open_row_at("line",i,ui.Box { w: .Fill,h: .Fixed(h),align: .Center,
-                style: if b.rows[i].highlight { mark } else { ui.StyleId.none() } })
+            let row_style = if b.rows[i].highlight {
+                match mark {
+                    .Some(id) => id
+                    .None => { let id = v.style(ui.Style { bg: .Some(ink(p.control)) }); mark = .Some(id); id }
+                }
+            } else { ui.StyleId.none() }
+            let row = v.open_row_at("line",i,ui.Box { w: .Fill,h: .Fixed(h),align: .Center,style: row_style })
             v.spacer("margin",.Fixed(p.metrics().gap),.Fill)
             if b.numbers { v.text_box("number",b.rows[i].number,.Fixed(gutter-p.metrics().gap),.Hug,digits) }
             for j in b.rows[i].first..b.rows[i].limit {
-                let style = type_style(mut v,size,ui.FACE_MONO,code_ink(b.runs[j].kind,p))
+                let style = code_kind_style(mut v,mut kinds,b.runs[j].kind,size,p)
                 v.label_styled(b.runs[j].text,style)
             }
             v.end(move row)

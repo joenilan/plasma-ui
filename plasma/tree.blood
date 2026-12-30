@@ -343,18 +343,15 @@ pub fn Tree.render<Msg>(t: Tree, mut v: ui.View<Msg>, key: str, p: Palette, send
         border: .Some(ui.Color.clear()),clip_children: true }
     let normal = v.style(base)
     let chosen = v.style(ui.Style { bg: .Some(p.selected_fill()),..base })
-    // Only the focused tree outlines its current row. Plain rows have no fill,
-    // so they cannot cover the ring of the row above.
-    let focus_for = v.scope_id().child(key)
-    let active = v.style(ui.Style { focus_for,pressed_border: .Some(ink(p.focus)),..base })
-    let both = v.style(ui.Style { bg: .Some(p.selected_fill()),focus_for,pressed_border: .Some(ink(p.focus)),..base })
+    // Only the focused tree outlines its current row.
+    let owner = v.scope_id().child(key)
     let root = v.open_col(key,ui.Box { w: .Fill })
     for i in 0..t.rows.len() {
         let r = t.rows[i]
         let n = t.nodes[r.node]
         let selected = n.selected && r.status is .Ready
-        let style = if i == t.cursor { if selected { both } else { active } } else if selected { chosen } else { normal }
-        let row = v.open_row_ix(i,ui.Box { w: .Fill,h: .Fixed(h),align: .Center,style })
+        let style = if selected { chosen } else { normal }
+        let row = open_item(mut v,i,i == t.cursor,ui.Box { w: .Fill,h: .Fixed(h),align: .Center,style })
         let indent = tree_indent(r.level,unit)
         if indent > 0.0 {
             v.spacer("indent",.Fixed(indent-stroke),.Fill)
@@ -375,7 +372,7 @@ pub fn Tree.render<Msg>(t: Tree, mut v: ui.View<Msg>, key: str, p: Palette, send
         v.describe(t.flags(i),r.note)
         if r.tail.len > 0 { v.text("tail",r.tail,muted); v.decorative() }
         v.spacer("end",.Fixed(unit),.Fill)
-        v.end(move row)
+        end_item(mut v,move row,owner,p.tokens.corners.row,p)
     }
     v.end(move root)
     if !t.enabled(t.cursor) { return }

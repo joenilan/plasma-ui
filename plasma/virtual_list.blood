@@ -233,6 +233,12 @@ pub struct VirtualSpec {
     selectable: bool = false
 }
 
+priv fn buf_copy(mut dst: [u8], pos: u64, src: str) -> u64 {
+    let bytes: [u8] = src
+    for i in 0..bytes.len() { dst[pos+i] = bytes[i] }
+    pos+bytes.len()
+}
+
 /// Use noninteractive content. The row's accessible value names the item,
 /// and Blood supplies native ListItem position and set size from ListAt.
 @inline
@@ -244,19 +250,76 @@ pub fn VirtualList.render<Msg: std.Storable>(s: VirtualList, mut v: ui.View<Msg>
     let window = r.range(s.offset,spec.viewport,spec.overscan)
     let at = window.at
     let limit = r.top(r.count)-spec.viewport.to_f64()
-    let surface = v.style(ui.Style { bg: .Some(ink(p.surface)),clip_children: true })
+    let surf_ink = ink(p.surface)
+    let surface = v.style(ui.Style { bg: .Some(surf_ink),clip_children: true })
     let list = v.open_list(key,ui.Box { w: .Fill,h: .Fixed(spec.viewport),style: surface },at)
     let current = r.count
+    let row_pad = ui.Insets.xy(p.tokens.space.inset,0.0)
+    let row_radius = p.tokens.corners.row
+    let row_stroke = p.tokens.interaction.stroke
+    let sel_fill: Option<ui.Color> = .None
+    let s_plain: Option<ui.StyleId> = .None
+    let s_active: Option<ui.StyleId> = .None
+    let s_chosen: Option<ui.StyleId> = .None
+    let s_chosen_active: Option<ui.StyleId> = .None
     for i in at.first..at.end {
         let row = item(i)
         let active = s.focused && s.cursor == .Some(row.key) && row.enabled()
         if active { current = i }
         let chosen = spec.selectable && !row.heading && selected(row.key)
-        let fill = if chosen { p.selected_fill() } else { ink(p.surface) }
-        let style = v.style(ui.Style { bg: .Some(fill),clip_children: true,radius: p.tokens.corners.row,
-            border_w: p.tokens.interaction.stroke,border: .Some(if active { ink(p.focus) } else { fill }) })
+        let style = if chosen {
+            if active {
+                match s_chosen_active {
+                    .Some(id) => id
+                    .None => {
+                        let fill = match sel_fill {
+                            .Some(c) => c
+                            .None => { let c = p.selected_fill(); sel_fill = .Some(c); c }
+                        }
+                        let id = v.style(ui.Style { bg: .Some(fill),clip_children: true,radius: row_radius,
+                            border_w: row_stroke,border: .Some(ink(p.focus)) })
+                        s_chosen_active = .Some(id)
+                        id
+                    }
+                }
+            } else {
+                match s_chosen {
+                    .Some(id) => id
+                    .None => {
+                        let fill = match sel_fill {
+                            .Some(c) => c
+                            .None => { let c = p.selected_fill(); sel_fill = .Some(c); c }
+                        }
+                        let id = v.style(ui.Style { bg: .Some(fill),clip_children: true,radius: row_radius,
+                            border_w: row_stroke,border: .Some(fill) })
+                        s_chosen = .Some(id)
+                        id
+                    }
+                }
+            }
+        } else if active {
+            match s_active {
+                .Some(id) => id
+                .None => {
+                    let id = v.style(ui.Style { bg: .Some(surf_ink),clip_children: true,radius: row_radius,
+                        border_w: row_stroke,border: .Some(ink(p.focus)) })
+                    s_active = .Some(id)
+                    id
+                }
+            }
+        } else {
+            match s_plain {
+                .Some(id) => id
+                .None => {
+                    let id = v.style(ui.Style { bg: .Some(surf_ink),clip_children: true,radius: row_radius,
+                        border_w: row_stroke,border: .Some(surf_ink) })
+                    s_plain = .Some(id)
+                    id
+                }
+            }
+        }
         let group = v.open_row_ix(row.key,ui.Box { w: .Fill,h: .Fixed((r.top(i+1)-r.top(i)).to_f32()),
-            align: .Center,pad: ui.Insets.xy(p.tokens.space.inset,0.0),style })
+            align: .Center,pad: row_pad,style })
         let flags = if chosen { ui.SELECTABLE | ui.SELECTED } else if spec.selectable && !row.heading { ui.SELECTABLE } else { 0u8 }
         let text = name(i)
         v.describe(if row.disabled { flags | ui.DISABLED } else { flags },text)
@@ -270,8 +333,26 @@ pub fn VirtualList.render<Msg: std.Storable>(s: VirtualList, mut v: ui.View<Msg>
     // Focus stays on the list, so its own value has to name the current row.
     if current < r.count {
         let on = spec.selectable && selected(item(current).key)
-        v.describe(if on { ui.SELECTABLE | ui.SELECTED } else { 0u8 },if s.arrived { "${label}, ${name(current)}, ${current+1} / ${r.count}" }
-            else { "${name(current)}, ${current+1} / ${r.count}" })
+        let flags = if on { ui.SELECTABLE | ui.SELECTED } else { 0u8 }
+        let cur_name = name(current)
+        let prefix_len = if s.arrived { label.len+2 } else { 0u64 }
+        if prefix_len+cur_name.len+48 <= 256 {
+            let buf = [0u8;256]
+            let pos = 0u64
+            if s.arrived {
+                pos = buf_copy(mut buf,pos,label)
+                pos = buf_copy(mut buf,pos,", ")
+            }
+            pos = buf_copy(mut buf,pos,cur_name)
+            pos = buf_copy(mut buf,pos,", ")
+            pos = std.text.write_decimal(mut buf,pos,current+1)
+            pos = buf_copy(mut buf,pos," / ")
+            pos = std.text.write_decimal(mut buf,pos,r.count)
+            v.describe_bytes(flags,buf[0..pos])
+        } else {
+            v.describe(flags,if s.arrived { "${label}, ${cur_name}, ${current+1} / ${r.count}" }
+                else { "${cur_name}, ${current+1} / ${r.count}" })
+        }
     } else { v.describe(0u8,label) }
     v.on_input(|move ev| virtual_input(move ev,window.offset,limit,send))
 }

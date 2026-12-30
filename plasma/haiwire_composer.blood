@@ -116,8 +116,9 @@ pub fn AssistantComposer.render<Msg: std.Storable>(spec: AssistantComposer, mut 
     }
     v.spacer("elastic",.Fill,.Fixed(9.0))
     let toolbar = v.open_row("toolbar",ui.Box { w: .Fill,h: .Fixed(30.0),gap,align: .Center,pad: ui.Insets.xy(2.0,0.0) })
-    footer_action(mut v,"attach",if spec.attached { "1" } else { "+" },"Attach an image",
-        if spec.attached { p.accent } else { p.muted },p.surface,p.hover,28.0,28.0,19.0,6.0,send(.Attach))
+    // Attachments appear above the composer. The button stays a quiet plus.
+    footer_action(mut v,"attach","+","Attach files",
+        p.muted,p.surface,p.hover,28.0,28.0,19.0,6.0,send(.Attach))
     let route = v.open_row("route",ui.Box { w: .Fixed(if spec.terminal_available { 106.0 } else if tight { 36.0 } else { 98.0 }),h: .Fixed(26.0),align: .Center,pad: ui.Insets.all(2.0) })
     if spec.terminal_available {
         footer_action(mut v,"terminal","Terminal","Terminal",p.muted,p.surface,p.hover,70.0,22.0,12.5,6.0,send(.Terminal))

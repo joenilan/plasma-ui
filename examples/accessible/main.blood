@@ -4,14 +4,14 @@ pub fn main() -> u8 {
     provide { plasma.typeset.Host, plasma.desktop.WindowHost, plasma.desktop.DropHost, gallery.AppearanceHost, ui.WindowHost, plasma.atspi.Host } {
         let state = gallery.State {}
         let appearance = gallery.Appearance.load(mut state)
-        let window = ui.Window.open(820.0,486.0,"Plasma UI",state.chrome(),ui.SurfaceMode.Standard {})
+        let window = ui.Window.open(820.0,486.0,"Plasma UI for Blood",state.chrome(),ui.SurfaceMode.Standard {})
         if !window.is_open() { return 2 }
         defer window.close()
         state.ui_scale = window.ui_scale()
         defer state.artwork.close(mut window)
         defer state.typography.close(mut window)
         defer appearance.close()
-        let bridge = plasma.atspi.Bridge.open(window,"Plasma UI","Plasma UI")
+        let bridge = plasma.atspi.Bridge.open(window,"Plasma UI for Blood","Plasma UI for Blood")
         defer bridge.close()
         let _ = window.set_min_size(480.0,470.0)
         let scene = ui.Scene.new<gallery.Msg>(820.0,486.0)

@@ -95,7 +95,7 @@ pub fn TokenField.render<Msg>(f: TokenField,mut v: ui.View<Msg>,key: str,label: 
         v.text_box("value",item.value,.Fill,.Hug,body)
         if item.error.len > 0 { v.text_box("error",item.error,.Fill,.Hug,error) }
         v.end(move words)
-        Chip { label: "×",disabled: f.disabled,width: 28.0 }.render(mut v,"remove",p,send(.Remove(item.id)))
+        Chip { label: "Remove",glyph: .Some(.Close),disabled: f.disabled,width: 28.0 }.render(mut v,"remove",p,send(.Remove(item.id)))
         node_label(mut v,item.name)
         if !f.disabled {
             let prev = if i == 0 { 0u64 } else { f.items[i-1].id }
@@ -109,7 +109,7 @@ pub fn TokenField.render<Msg>(f: TokenField,mut v: ui.View<Msg>,key: str,label: 
         }
         v.end(move row)
     }
-    let style = field_style(mut v,p)
+    let style = hinted_field_style(mut v,f.draft.len == 0,p)
     v.field("draft",label,f.draft,ui.FieldSpec { style,h: .Fixed(p.metrics().control) },{ move t => send(.Edit(move t)) })
     if f.disabled { v.describe(ui.DISABLED,"") }
     else {

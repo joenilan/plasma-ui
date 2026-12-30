@@ -97,8 +97,33 @@ pub fn Scope.render<Msg>(s: Scope,mut v: ui.View<Msg>,key: str,label: str,p: Pal
         }
     }
     let percent = (last*100.0).to_i64()
-    v.describe_image("${label} · ${percent}%")
-    v.describe(0u8,"${n} samples")
+    if v.node_count() > 0 {
+        let node = (v.node_count()-1).to_u32()
+        let digits: [u8; 24] = [0u8; 24]
+        let img_at = v.decl.bytes.len().to_u32()
+        std.buf.push_str(mut v.decl.bytes.items,label)
+        std.buf.push_str(mut v.decl.bytes.items," · ")
+        let pct_mag = if percent < 0 {
+            v.decl.bytes.push(45u8)
+            (0u64).wrapping_sub(percent.to_u64())
+        } else { percent.to_u64() }
+        let pct_len = std.text.write_decimal(mut digits,0u64,pct_mag)
+        v.decl.bytes.push_bytes(digits[0u64..pct_len])
+        v.decl.bytes.push(37u8)
+        let img_len = v.decl.bytes.len().to_u32()-img_at
+        ui.engine.insert_mark_sorted(mut v.decl,ui.engine.Mark {
+            node,extra: ui.engine.MARK_IMAGE,flags: 0u8,value_at: img_at,value_len: img_len
+        })
+        let desc_at = v.decl.bytes.len().to_u32()
+        let n_len = std.text.write_decimal(mut digits,0u64,n)
+        v.decl.bytes.push_bytes(digits[0u64..n_len])
+        std.buf.push_str(mut v.decl.bytes.items," samples")
+        let desc_len = v.decl.bytes.len().to_u32()-desc_at
+        ui.engine.insert_mark_sorted(mut v.decl,ui.engine.Mark {
+            node,extra: 0u8,flags: 0u8,value_at: desc_at,value_len: desc_len
+        })
+        v.memo_edit(node.to_u64())
+    }
 }
 
 /// Same accessible action ID and adjustment semantics as slider. Drag up
@@ -131,7 +156,7 @@ pub fn knob<Msg>(mut v: ui.View<Msg>, key: str, label: str, value: f32, formatte
             let start = 2.3561945f32
             let end = start+4.712389*ratio
             let center = ui.canvas.Pt.new(mid,mid)
-            let fg = if s.disabled { p.outline } else { p.accent }
+            let fg = if s.disabled { p.disabled_edge() } else { p.accent }
             let pen = ui.canvas.StrokeStyle { width: 4.0,ink: ink(fg),caps: ui.CAP_ROUND }
             c.arc(center,mid-7.0,start,start+4.712389,ui.canvas.StrokeStyle { width: 4.0,ink: ink(p.track),caps: ui.CAP_ROUND })
             if ratio > 0.0 { c.arc(center,mid-7.0,start,end,pen) }

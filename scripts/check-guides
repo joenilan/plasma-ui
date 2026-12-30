@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Type-check complete Blood examples against this checkout, without opening windows."""
 import argparse
+import os
 from pathlib import Path
 import re
 import shutil
@@ -55,13 +56,8 @@ def check(paths):
     with tempfile.TemporaryDirectory(prefix="plasma-guides-") as folder:
         root = Path(folder)
         shutil.copytree(ROOT / "plasma", root / "plasma")
-        workspace = (ROOT / "workspace.blood").read_text(encoding="utf-8")
-        version = re.search(r'toolchain:\s*"([^"]+)"', workspace)
-        if not version:
-            raise ValueError("Missing workspace toolchain")
         (root / "workspace.blood").write_text(
-            'Workspace { toolchain: "' + version[1] + '", members: ["plasma", "demo"] }\n',
-            encoding="utf-8",
+            'Workspace { members: ["plasma", "demo"] }\n', encoding="utf-8",
         )
         demo = root / "demo"
         demo.mkdir()
@@ -76,6 +72,11 @@ def check(paths):
 
 
 if __name__ == "__main__":
+    if sys.platform.startswith("linux") and not os.environ.get("BLOOD_TOOLCHAIN"):
+        # Run under the same compiler as the gallery, including in temporary workspaces.
+        os.execvp("bash", ["bash", "-ec",
+            'source "$1"; shift; exec "$@"', "check-guides", str(ROOT / "scripts/blood-env"),
+            sys.executable, *sys.argv])
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pages", nargs="*", type=Path, help="Markdown files in this checkout")
     args = parser.parse_args()

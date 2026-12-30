@@ -101,6 +101,27 @@ test "charts expose the active sample and summary on one stop and mirror keys an
     }
 }
 
+/// Blood paints a border on containers and buttons, never on a bare canvas.
+fn edge_shown(w: ui.Scene<ChartMsg>, id: ui.Id) -> bool {
+    let .Some(node) = w.slab.v.decl.find(id) else { return false }
+    let i = node.to_u64()
+    if w.slab.v.decl.kind[i] is .Spacer || w.slab.shown.style[i].border_w <= 0.0 { return false }
+    w.focus_visible() && (w.slab.shown.state[i] & ui.engine.FOCUS) != 0
+        && w.slab.shown.style[i].pressed_border == .Some(plasma.ink(plasma.Theme {}.palette().focus))
+}
+
+test "Tab draws a focus edge around the plot and Shift+Tab removes it" {
+    let s = ChartFixture {}
+    let w = ui.Scene.new<ChartMsg>(270.0,400.0)
+    chart_step(mut w,s)
+    assert !edge_shown(w,chart_plot())
+    chart_input(mut w,mut s,.Focus(chart_root().child("header").child("next")))
+    for back in [false,true] {
+        chart_input(mut w,mut s,.Key { key: .Tab,mods: ui.Mods { shift: back } })
+        assert (w.focused() == chart_plot()) != back && edge_shown(w,chart_plot()) != back
+    }
+}
+
 test "charts fit both widths and directions in each palette and density" {
     for mode in [plasma.ThemeMode.Dark,.Light,.HighContrast] {
         for density in [plasma.Density.Regular,.Compact] {

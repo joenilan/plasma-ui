@@ -4,10 +4,10 @@ namespace accessible
 // speech or display polling in the timed loop. ATK uses its own native heap.
 pub fn main() -> u8 {
     provide { std.sys.Host, ui.WindowHost, plasma.atspi.Host } {
-        let window = ui.Window.open(820.0,486.0,"Plasma UI",ui.tokens.Theme.Dark,ui.SurfaceMode.Standard {})
+        let window = ui.Window.open(820.0,486.0,"Plasma UI for Blood",ui.tokens.Theme.Dark,ui.SurfaceMode.Standard {})
         if !window.is_open() { return 2 }
         defer window.close()
-        let bridge = plasma.atspi.Bridge.open(window,"Plasma UI","Plasma UI")
+        let bridge = plasma.atspi.Bridge.open(window,"Plasma UI for Blood","Plasma UI for Blood")
         defer bridge.close()
         let scene = ui.Scene.new<gallery.Msg>(820.0,486.0)
         let state = gallery.State { page: 5 }

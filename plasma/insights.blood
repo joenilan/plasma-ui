@@ -55,24 +55,29 @@ priv fn TimeBrush.x(b: TimeBrush, time: u64, scale: PlotLinear) -> f32 {
 }
 
 /// A shared integer cursor, independent of each ordered series' sampling rate.
+/// The plot height defaults to 68 points. Values below 24 leave too little room for the markers.
 /// Supply a nonempty interval, a cached readout and the same ceiling for comparable plots.
 pub fn TimeBrush.plot<Msg>(b: TimeBrush, mut v: ui.View<Msg>, key: str, name: str, readout: str,
-    points: [TimedCount], ceiling: u64, width: f32, p: Palette, pick: |u64| -> Msg) {
+    points: [TimedCount], ceiling: u64, width: f32, p: Palette, pick: |u64| -> Msg, height: f32 = 68.0) {
+    if !std.f32.is_finite(height) || height < 24.0 { return }
     if b.first >= b.last || b.cursor < b.first || b.cursor > b.last || width < 32.0 || ceiling == 0 { return }
     let rtl = v.rtl()
     let span = b.last-b.first
     let axis = PlotLinear { high: span.to_f32(),start: if rtl { width-6.0 } else { 6.0 },end: if rtl { 6.0 } else { width-6.0 } }
-    let y = PlotLinear { high: ceiling.to_f32(),start: 62.0,end: 6.0 }
+    let y = PlotLinear { high: ceiling.to_f32(),start: height-6.0,end: 6.0 }
     let closest = b.nearest(points)
     let root = v.open_col(key,ui.Box { w: .Fixed(width),gap: 4.0 })
     typography(mut v,"readout",readout,.Body,p)
-    let ring = v.style(ui.Style { focus_for: v.scope_id().child("plot"),radius: p.tokens.corners.control })
-    v.canvas_static_styled("plot",ui.Size { w: width,h: 68.0 },ring) { mut c =>
-        for line in [6.0f32,34.0f32,62.0f32] {
+    let edge = v.style(ui.Style { border_w: p.tokens.interaction.stroke,border: .Some(ui.Color.clear()),
+        pressed_border: .Some(ink(p.focus)),radius: p.tokens.corners.control })
+    // Blood paints no border on a canvas, so the focus edge needs a container.
+    let plot = v.open_row("plot",ui.Box { w: .Fixed(width),h: .Fixed(height),style: edge })
+    v.canvas_static("marks",ui.Size { w: width,h: height }) { mut c =>
+        for line in [6.0f32,height*0.5,height-6.0] {
             PlotMark.Rule.paint(mut c,ui.canvas.Pt.new(0.0,line),ui.canvas.Pt.new(width,line),ink(p.outline),1.0)
         }
         let x = b.x(b.cursor,axis)
-        PlotMark.Rule.paint(mut c,ui.canvas.Pt.new(x,0.0),ui.canvas.Pt.new(x,68.0),ink(p.focus),1.5,true)
+        PlotMark.Rule.paint(mut c,ui.canvas.Pt.new(x,0.0),ui.canvas.Pt.new(x,height),ink(p.focus),1.5,true)
         let previous: Option<ui.canvas.Pt> = .None
         for point in points {
             if point.time < b.first || point.time > b.last { continue }
@@ -83,6 +88,8 @@ pub fn TimeBrush.plot<Msg>(b: TimeBrush, mut v: ui.View<Msg>, key: str, name: st
             previous = .Some(pt)
         }
     }
+    v.decorative()
+    v.end(move plot)
     v.describe_image(name)
     v.describe(ui.SELECTABLE | ui.SELECTED,readout)
     let prev = if b.cursor > b.first { b.cursor-1 } else { b.first }
@@ -143,8 +150,13 @@ pub fn heat_row<Msg>(mut v: ui.View<Msg>, row: u64, rows: u64, name: str, cells:
         let bg = if high { p.warning } else if cells[i].level is .Missing { p.surface } else { p.control }
         let face = v.style(ui.Style { bg: .Some(ink(bg)),color: .Some(ink(if high { p.warning_text } else { p.text })),
             radius: p.tokens.corners.control,font: ui.Font.aligned(p.tokens.type_scale.body,ui.FACE_MEDIUM,.Center),
-            focus_for: v.scope_id().child("value"),pressed_border: .Some(ink(p.focus)),
-            border: .Some(ink(p.border)),border_w: p.tokens.interaction.stroke,pad: ui.Insets.xy(2.0,p.tokens.type_scale.button_inset(p.metrics().control)) })
+            // Amber and focus can have similar luminance. Keep the warning
+            // in the label while the focus border sits on a neutral surface.
+            pressed_bg: if high { .Some(ink(p.background)) } else { .None },
+            pressed_color: if high { .Some(ink(p.warning)) } else { .None },
+            pressed_border: .Some(ink(p.focus)),
+            border: .Some(ink(if high { p.warning } else { p.border })),
+            border_w: if high { 2.0 } else { p.tokens.interaction.stroke },pad: ui.Insets.xy(2.0,p.tokens.type_scale.button_inset(p.metrics().control)) })
         v.button_box("value",cells[i].label,.Fill,.Fill,face,visit(row,i))
         v.describe(0u8,cells[i].detail)
         if i > 0 { v.on_key(if rtl { .Right } else { .Left },ui.Mods {},visit(row,i-1)) }

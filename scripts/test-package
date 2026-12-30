@@ -58,7 +58,7 @@ desktop_grant=''
 # In a Git consumer this is a transitive FFI edge, unlike a local member.
 if [[ -f $work/linux/desktop/package.blood ]] &&
     grep -q 'name: "ui.desktop", source: .Blood, allow_ffi: true' "$work/linux/desktop/package.blood"; then
-    desktop_grant='Grant { via: ["plasma.desktop", "ui.desktop"], allow_ffi: true }'
+    desktop_grant='Grant { via: ["plasma.desktop", "ui.desktop"], source: .Blood, allow_ffi: true }'
 fi
 cat >workspace.blood <<WORKSPACE
 Workspace {

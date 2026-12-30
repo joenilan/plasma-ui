@@ -11,6 +11,8 @@ pub enum Msg {
     Actions(ActionEvent),
     Choices(ChoiceEvent),
     More(MoreEvent),
+    /// Open one of the further components straight from the filtered sidebar.
+    Component(MorePage),
     Inputs(InputsEvent),
     Loading(LoadingEvent),
     Media(MediaEvent),
@@ -204,6 +206,11 @@ pub fn State.update(mut s: State, move msg: Msg) {
         .Gain(i,n) => if s.page == SLIDER && i < 3 { s.mixer.gain[i] = n }
         .Mute(i) => if s.page == SLIDER && i < 3 { s.mixer.muted[i] = !s.mixer.muted[i] }
         .Balance(n) => if s.page == SLIDER { s.mixer.balance = n }
+        .Component(page) => {
+            s.update(.Page(SLIDER))
+            s.more.active = true
+            s.more.page = page
+        }
         .Page(i) => if i <= SLIDER {
             s.content = ContentDemo {}
             s.labels = LabelDemo {}

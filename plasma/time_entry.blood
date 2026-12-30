@@ -305,7 +305,10 @@ pub fn TimeEntry.handle<Msg>(mut t: TimeEntry, move e: TimeEvent, root: ui.Id, m
 priv fn TimeEntry.segment<Msg>(t: TimeEntry, mut v: ui.View<Msg>, key: str, name: str, part: TimePart,
     style: ui.StyleId, note: ui.Id, p: Palette, send: |move TimeEvent| -> Msg) {
     let bad = t.state is .Invalid | .Outside
-    v.field(key,name,t.part(part),ui.FieldSpec { w: .Fixed(40.0),h: .Fixed(p.metrics().control),style },
+    // Blood draws the name as the hint. It cannot fit here, so hide it.
+    let text = t.part(part)
+    let cell = if text.len == 0 { v.style(ui.Style { color: .Some(ui.Color.clear()),..v.lookup_style(style) }) } else { style }
+    v.field(key,name,text,ui.FieldSpec { w: .Fixed(40.0),h: .Fixed(p.metrics().control),style: cell },
         { move text => send(.Type(part,move text)) })
     editor_state(mut v,if bad { note } else { ui.Id.none() },t.spec.required,bad,false)
     if t.spec.disabled { v.describe(ui.DISABLED,""); return }
@@ -319,7 +322,7 @@ pub fn TimeEntry.render<Msg>(t: TimeEntry, mut v: ui.View<Msg>, key: str, p: Pal
     let bad = t.state is .Invalid | .Outside
     let m = p.metrics()
     let fg = if spec.disabled { p.disabled_ink() } else { p.text }
-    let edge = if bad { p.error } else if spec.disabled { p.outline } else { p.field_edge }
+    let edge = if bad { p.error } else if spec.disabled { p.disabled_edge() } else { p.field_edge }
     let root = v.open_col(key,ui.Box { gap: m.stack })
     defer v.end(move root)
     let note = v.scope_id().child("note")

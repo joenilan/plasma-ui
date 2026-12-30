@@ -2,6 +2,8 @@
 
 `DataGrid` shows a table with thousands of rows and draws only the ones in view. People can sort, resize and hide columns, select rows and copy them. Open **Slider & Toggle → More → Data Table**, or read the [demo](../../examples/gallery/data_grid.blood). For a small read-only slice, use the simpler [`data_table`](../api.md#data-table).
 
+The [header](../screenshots/data-table/light-narrow-compact-sorted.png) uses one continuous background. Click a label to sort or drag the short vertical grip to resize a column. The arrow beside the sorted label shows the direction.
+
 ## In an application
 
 ```blood
@@ -35,7 +37,7 @@ pub fn update(mut grid: plasma.DataGrid, e: plasma.DataGridEvent) -> bool {
 - `summary()` and the `.All` event cover only the current rows, so they suit a “select all” checkbox. `.Hide(id, true)` hides a column. The pinned column and the last visible one stay.
 - `tsv()` returns the selected rows among the current ones, without hidden columns, for the clipboard. It keeps spreadsheet formulas as they are, so only copy data you trust.
 - Set `loading`, `error` or `empty` for those messages, and `disabled` to keep the rows readable but inactive.
-- Draw with `render(mut v, key, width, p, send)`. The width must be at least 160. After `.Press` or `.Across`, focus `key/body`.
+- Draw with `render(mut v, key, width, p, send)`. The width must be at least 160. After `.Press` or `.Across`, focus `key/body`. The current cell has a neutral border at rest and the cyan edge while the body has keyboard focus.
 
 Text that does not fit ends in “…”. A screen reader still gets all of it.
 

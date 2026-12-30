@@ -148,6 +148,35 @@ test "data grid reveals the active cell on both axes and pins the first header" 
     }
 }
 
+test "data grid header joins each title to its edge and keeps the sort arrow off the text" {
+    for mode in [plasma.ThemeMode.Dark,.Light,.HighContrast] {
+        for density in [plasma.Density.Regular,.Compact] {
+            for rtl in [false,true] {
+                let a = GridApp { theme: plasma.Theme { mode,density },rtl }
+                let p = a.theme.palette()
+                let w = ui.Scene.new<GridMsg>(270.0,400.0)
+                grid_step(mut w,a)
+                let cell = grid_root().child("grid").child("head").index(0)
+                grid_press(mut w,mut a,cell.child("title").child("sort"),true)
+                let title = w.rect_of(cell.child("title")) ?? ui.Rect.zero()
+                let edge = w.rect_of(cell.child("edge")) ?? ui.Rect.zero()
+                assert title.w > 0.0 && (if rtl { edge.right() == title.x } else { title.right() == edge.x })
+                for id in [cell.child("title").child("sort"),cell.child("edge").child("resize")] {
+                    let .Some(ix) = w.slab.v.decl.find(id) else { assert false; return }
+                    let style = w.slab.v.decl.style_of(ix.to_u64())
+                    assert style.radius == 0.0 && style.bg == .Some(plasma.ink(p.control))
+                }
+                let .Some(grip) = w.slab.v.decl.find(cell.child("edge").child("mid").child("grip")) else { assert false; return }
+                assert w.slab.v.decl.style_of(grip.to_u64()).bg == .Some(plasma.ink(p.field_edge))
+                let name = w.rect_of(cell.child("title").child("label").child("name")) ?? ui.Rect.zero()
+                let arrow = w.rect_of(cell.child("title").child("label").child("chevron")) ?? ui.Rect.zero()
+                let gap = if rtl { name.x-arrow.right() } else { arrow.x-name.right() }
+                assert arrow.w > 0.0 && gap > 3.5 && gap < 4.5
+            }
+        }
+    }
+}
+
 test "data grid edge captures, cancels and resets in either direction" {
     for rtl in [false,true] {
         let a = GridApp { rtl }

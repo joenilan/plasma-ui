@@ -8,6 +8,8 @@ test "headless windows have no native title services" {
         assert !window_ready(w) && !state.movable && !state.menu && !state.decorations
         assert !state.minimize && !state.maximize && !state.restore
         assert begin_move(w,p) is .Unavailable
+        assert !resize_ready(w)
+        assert begin_resize(w,.BottomRight,p) is .Unavailable
         assert minimize(w) is .Unavailable
         assert maximize(w) is .Unavailable
         assert restore(w) is .Unavailable

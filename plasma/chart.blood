@@ -270,12 +270,17 @@ pub fn Chart.draw<Msg>(m: Chart, mut v: ui.View<Msg>, key: str, width: f32, acti
         v.end(move axis)
     }
     let area = v.open_col("area",ui.Box { w: .Fixed(w),gap: 5.0 })
-    let ring = v.style(ui.Style { focus_for: v.scope_id().child("plot"),radius: p.tokens.corners.control })
-    v.canvas_static_styled("plot",ui.Size { w,h: 180.0 },ring) { mut c =>
+    let edge = v.style(ui.Style { border_w: p.tokens.interaction.stroke,border: .Some(ui.Color.clear()),
+        pressed_border: .Some(ink(p.focus)),radius: p.tokens.corners.control })
+    // Blood paints no border on a canvas, so the focus edge needs a container.
+    let plot = v.open_row("plot",ui.Box { w: .Fixed(w),h: .Fixed(180.0),style: edge })
+    v.canvas_static("marks",ui.Size { w,h: 180.0 }) { mut c =>
         if n > 0 {
             if round { m.radial(mut c,p,at,step) } else { m.cartesian(mut c,p,band,at) }
         }
     }
+    v.decorative()
+    v.end(move plot)
     v.describe_image(m.name)
     if n == 0 { v.describe(ui.DISABLED,m.summary) }
     else { v.describe(if off { ui.DISABLED } else { ui.SELECTABLE | ui.SELECTED },m.rows[at].speech) }

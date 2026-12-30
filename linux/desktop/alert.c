@@ -64,7 +64,7 @@ static int start(const char *summary, int quiet) {
         delivery.match_signal(delivery.bus, NULL, name, path, name, "NotificationClosed", closed, NULL) < 0)
         return 0;
     return delivery.call_method_async(delivery.bus, NULL, name, path, name, "Notify", sent, NULL,
-        "susssasa{sv}i", "Plasma", 0u, "", summary, "", (size_t)2, "default", "Open",
+        "susssasa{sv}i", "Plasma UI for Blood", 0u, "", summary, "", (size_t)2, "default", "Open",
         (size_t)1, "suppress-sound", "b", quiet, 10000) >= 0;
 }
 #endif

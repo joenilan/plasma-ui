@@ -97,7 +97,7 @@ fn pane_schedule(s: PaneSchedule,mut v: ui.View<PaneStudioEvent>,p: plasma.Palet
     v.key(.Escape,ui.Mods {},.Schedule(.Back))
     let bar = v.open_row("bar",ui.Box { w: .Fill,align: .Center,gap: 8.0 })
     plasma.status_dot(mut v,"title","STUDIO SCHEDULE",p.accent,p)
-    plasma.typography(mut v,"date",s.date_label,.Body,p)
+    v.spacer("space",.Fill,.Fixed(1.0))
     pane_chip(mut v,"back","Back",p,.Schedule(.Back))
     pane_chip(mut v,"prev","Previous day",p,.Schedule(.Day(false)))
     pane_chip(mut v,"next","Next day",p,.Schedule(.Day(true)))
@@ -106,9 +106,12 @@ fn pane_schedule(s: PaneSchedule,mut v: ui.View<PaneStudioEvent>,p: plasma.Palet
     v.end(move bar)
 
     let timing = v.open_row("when",ui.Box { w: .Fill,h: .Fixed(90.0),align: .Center,gap: 16.0,
-        pad: ui.Insets.xy(12.0,0.0),style: v.style(ui.Style { bg: .Some(plasma.ink(p.surface)),radius: p.tokens.corners.control }) })
+        pad: pane_card_inset(p,12.0,0.0),style: v.style(pane_card(p)) })
     s.clock.render(mut v,"clock",p,{ move edit => .Schedule(.Time(move edit)) })
-    plasma.typography(mut v,"zone","America/New_York",.Body,p,.Hug)
+    let place = v.open_col("place",ui.Box { w: .Fill,gap: 6.0 })
+    plasma.typography(mut v,"date",s.date_label,.Body,p)
+    plasma.typography(mut v,"zone","America/New_York",.Caption,p)
+    v.end(move place)
     plasma.status_dot(mut v,"status",s.notice,if s.notice == "Available" { p.success } else { p.warning },p)
     v.end(move timing)
 

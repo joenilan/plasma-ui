@@ -2,7 +2,7 @@ namespace anchors
 
 pub fn main() -> u8 {
     provide { ui.WindowHost } {
-        let window = ui.Window.open(472.0,334.0,"Plasma UI · Parity",ui.tokens.Theme.Dark,ui.SurfaceMode.Standard {})
+        let window = ui.Window.open(472.0,334.0,"Plasma UI for Blood · Parity",ui.tokens.Theme.Dark,ui.SurfaceMode.Standard {})
         if !window.is_open() { return 2 }
         defer window.close()
         let _ = window.set_min_size(472.0,334.0)

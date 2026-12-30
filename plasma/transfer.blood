@@ -306,7 +306,7 @@ pub fn ItemTransfer.row<T: std.Copy, Msg>(t: ItemTransfer<T>, mut v: ui.View<Msg
     let rtl = v.rtl()
     let pad = ui.Insets { top: row*from.index.to_f32()+3.0,left: 4.0,right: 4.0 }
     let slot = v.open_stack_at("item",key,ui.Box { w: .Fill,h: .Fixed(row*(from.index+1).to_f32()-1.0),pad })
-    let style = v.style(ui.Style { focus_for: v.scope_id().child("action"),bg: .Some(ink(if held { p.surface } else { p.control })),
+    let style = v.style(ui.Style { pressed_border: .Some(ink(p.focus)),bg: .Some(ink(if held { p.surface } else { p.control })),
         hover_bg: .Some(ink(if disabled { p.control } else { p.hover })),radius: p.tokens.corners.control,
         border: .Some(if held { ink(p.focus) } else { ui.Color.clear() }),border_w: p.tokens.interaction.stroke,
         font: ui.Font.sized(0.0,0u8),color: .Some(ui.Color.clear()),pad: ui.Insets.zero() })

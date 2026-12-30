@@ -85,9 +85,16 @@ pub fn main() -> u8 {
             std.sys.Stdio.eprintln("page=${page} ns_per_redraw=${elapsed} allocations_per_1000=${allocs}")
             if allocs != 0 { return 1 }
         }
-        for page in 19..52u64 {
+        // Repeat the Studio tools at minimum size, then open the standalone segment chart.
+        for sample in 19..78u64 {
+            let compact = sample >= 65
+            let view = if compact { sample-13 } else { sample }
+            let narrow = view >= 52
+            let page = if view == 64 { 47u64 } else if narrow { view-12 } else { view }
             let docs = PaneWorkspace {}
-            let window = ui.Scene.new<PaneStudioEvent>(if page == 21 { 580.0 } else { 930.0 },if page == 21 { 410.0 } else { 480.0 })
+            if compact { docs.tool_density = .Some(.Compact); docs.theme.mode = .Light }
+            let window = ui.Scene.new<PaneStudioEvent>(if narrow { 540.0 } else if page == 21 { 580.0 } else { 930.0 },
+                if narrow { 400.0 } else if page == 21 { 410.0 } else { 480.0 })
             if page == 20 {
                 let cmds = ui.Cmds.new<PaneStudioEvent>()
                 let _ = docs.tabs.handle(.List,pane_tabs(),mut cmds)
@@ -158,6 +165,10 @@ pub fn main() -> u8 {
                 let _ = pane_update(mut docs,.Tools,ui.Cmds.new<PaneStudioEvent>())
                 let _ = pane_update(mut docs,.Broadcast(.Show),ui.Cmds.new<PaneStudioEvent>())
                 if !docs.broadcast.visible { return 3 }
+                if view == 64 {
+                    let _ = pane_update(mut docs,.Broadcast(.Segments),ui.Cmds.new<PaneStudioEvent>())
+                    if !docs.broadcast.segments { return 3 }
+                }
             }
             if page == 48 {
                 let _ = pane_update(mut docs,.Tools,ui.Cmds.new<PaneStudioEvent>())
@@ -189,7 +200,7 @@ pub fn main() -> u8 {
             for _ in 0..1000u64 { pane_redraw(docs,mut window) }
             let elapsed = (std.perf.now_ns()-start)/1000
             let allocs = std.perf.heap_allocs()-before
-            std.sys.Stdio.eprintln("page=${page} ns_per_redraw=${elapsed} allocations_per_1000=${allocs}")
+            std.sys.Stdio.eprintln("page=${sample} ns_per_redraw=${elapsed} allocations_per_1000=${allocs}")
             if allocs != 0 { return 1 }
         }
         0

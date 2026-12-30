@@ -249,6 +249,16 @@ pub fn grid_handle(root: ui.Id, key: u64, corner: bool = false) -> ui.Id {
     else { card.child("move").child("action") }
 }
 
+// Two strokes across the free corner, mirrored when rows run right to left.
+const GRID_GRIP: [VectorLine;2] = [
+    VectorLine { x: 13.0,y: 4.0,to_x: 4.0,to_y: 13.0 },
+    VectorLine { x: 13.0,y: 9.0,to_x: 9.0,to_y: 13.0 }
+]
+const GRID_GRIP_RTL: [VectorLine;2] = [
+    VectorLine { x: 3.0,y: 4.0,to_x: 12.0,to_y: 13.0 },
+    VectorLine { x: 3.0,y: 9.0,to_x: 7.0,to_y: 13.0 }
+]
+
 priv fn grid_button<Msg>(mut v: ui.View<Msg>, item: GridWidget, corner: bool, pitch: f32,
     active: bool, disabled: bool, detail: str, p: Palette, send: |GridEvent| -> Msg) {
     let key = item.key
@@ -256,7 +266,7 @@ priv fn grid_button<Msg>(mut v: ui.View<Msg>, item: GridWidget, corner: bool, pi
     let group = v.open_stack(if corner { "resize" } else { "move" },ui.Box {
         w: if corner { .Fixed(28.0) } else { .Fill },h: .Fixed(28.0),align: .Center,justify: .Center })
     defer v.end(move group)
-    let style = v.style(ui.Style { focus_for: v.scope_id().child("action"),bg: .Some(ink(p.control)),
+    let style = v.style(ui.Style { bg: .Some(ink(p.control)),
         hover_bg: .Some(ink(if disabled { p.control } else { p.hover })),radius: p.tokens.corners.control,
         border: .Some(ui.Color.clear()),border_w: p.tokens.interaction.stroke,pressed_border: .Some(ink(p.focus)),
         font: ui.Font.sized(0.0,0u8),color: .Some(ui.Color.clear()),pad: ui.Insets.zero() })
@@ -288,13 +298,16 @@ priv fn grid_button<Msg>(mut v: ui.View<Msg>, item: GridWidget, corner: bool, pi
             .Pass
         })
     }
-    let text = type_style(mut v,p.tokens.type_scale.body,ui.FACE_MEDIUM,
-        if disabled { p.disabled_ink() } else if active { p.focus } else { p.text })
+    let fg = if disabled { p.disabled_ink() } else if active { p.focus } else { p.text }
+    let text = type_style(mut v,p.tokens.type_scale.body,ui.FACE_MEDIUM,fg)
     let side = if corner { 0.0f32 } else { 8.0f32 }
     let face = v.open_row("face",ui.Box { w: .Fill,h: .Fill,align: .Center,
         justify: if corner { .Center } else { .Start },pad: ui.Insets { left: side,right: side } })
-    v.text("label",if corner { "+" } else { item.title },text)
-    v.decorative()
+    if corner { vector_ink(mut v,if rtl { GRID_GRIP_RTL } else { GRID_GRIP },16.0,fg) }
+    else {
+        v.text("label",item.title,text)
+        v.decorative()
+    }
     v.end(move face)
 }
 

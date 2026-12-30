@@ -18,8 +18,11 @@ def open_tool(name):
     position(home, 0)
     chord(b"Control_L", "g")
     check("STUDIO TOOLS", "focused Channel grid")
-    i = [f.__name__ for f in tools].index(name)
-    click(160 + 303 * (i % 3), 78 + 52 * (i // 3))
+    labels = {"tracks": "Channel grid", "schedule": "Schedule", "insights": "Insights",
+              "rules": "Rules and presets", "events": "Timeline and goals", "operations": "Control room",
+              "settings": "Preferences", "broadcast": "Control desk", "transport": "Clip timeline",
+              "artwork": "Artwork", "design": "Overlay designer", "patch": "Layers and routing"}
+    press(labels[name])
     return home
 
 
@@ -109,9 +112,9 @@ def rules():
 
 def schedule():
     home = open_tool("schedule")
-    check("November 3, 2024", "focused US dates", "America/New_York", "Ambiguous", "selected Sunday")
+    check("focused US dates", "November 3, 2024", "America/New_York", "Ambiguous", "selected Sunday")
     type_keys(["Return", "Tab"])
-    check("3 November 2024", "UK dates", "focused Local time, hour", "Ambiguous")
+    check("UK dates", "focused Local time, hour", "3 November 2024", "Ambiguous")
     type_keys(["Up"])
     check("3 November 2024", "America/New_York", "Unavailable", "maintenance")
     capture("schedule-zone", (930, 480))
@@ -341,6 +344,13 @@ def artwork():
     home = open_tool("artwork")
     check("focused Fit","16 × 9 px","2400%")
     first = capture("artwork",(930,480))
+    # From Fit, past the other tools, to the picture. Its edge must show.
+    type_keys(["Tab"]*5)
+    check("focused Artwork inspector")
+    ring = capture("artwork-focus",(930,480))
+    long = [y for y in range(480) if sum(1 for x in range(930)
+            if (lambda c: c[2] > 150 and c[1] > 130 and c[0] < 120)(ring.getpixel((x,y)))) > 400]
+    assert len(long) >= 2, ("no focus edge around the picture",long)
     assert first.getpixel((355,260)) != first.getpixel((355,90)), "missing bottom row"
     click(350,180,4)
     check("3000%")
@@ -415,8 +425,8 @@ def design():
     press("Reset")
     drag_row(x0+80,y0,x0+100,y0)
     check("180 × 80")
-    press("Free")
-    press("Resize")
+    press("Lock ratio")
+    press("Crop")
     drag_row(x0-80,y0,x0-62,y0)
     check("162 × 72")
     press("Reset")
@@ -484,6 +494,242 @@ def patch():
     close(home)
 
 
+def choose_appearance(mode, density):
+    # Ctrl+G starts on the first tool. Traverse the header as a keyboard user.
+    check("focused Channel grid")
+    for _ in range(3):
+        chord(b"Shift_L", "Tab")
+    check("focused Theme · Dark")
+    for _ in range(("Dark", "Light", "High contrast").index(mode)):
+        type_keys(["space"])
+    check("focused Theme · " + mode)
+    type_keys(["Tab"])
+    check("focused Density · Regular")
+    if density == "Compact":
+        type_keys(["space"])
+        check("focused Density · Compact")
+    type_keys(["Tab", "Tab"])
+    check("focused Channel grid")
+
+
+def focus_edge(shot, boxes, target, mode):
+    # At 1x check the painted edge of the actual AT-SPI target. A focus
+    # announcement alone can pass even when a clipped stack hides its ring.
+    match = next(box for box in boxes if box.endswith(target))
+    left, top, width, _ = map(int, match.split()[1:5])
+    ink = (0, 108, 121) if mode == "Light" else (0, 229, 255)
+    painted = sum(shot.getpixel((x, top)) == ink for x in range(left, left + width))
+    return painted > width / 2
+
+
+def check_appearance(name, shot, boxes, mode, density):
+    background = {"Dark": (11, 11, 11), "Light": (244, 245, 247), "High contrast": (0, 0, 0)}
+    assert shot.getpixel((2, 2)) == background[mode], (name, shot.getpixel((2, 2)))
+    for box in boxes:
+        left, top, width, height = map(int, box.split()[1:5])
+        if box.split()[5] == "button":
+            assert min(width, height) >= 24, (name, box)
+    targets = {"menu": "button Channel grid", "tracks": "button ▸ Studio",
+               "heatmap": "button 8 !", "design": "image Object transform"}
+    if name in targets:
+        assert focus_edge(shot, boxes, targets[name], mode), (mode, density, name)
+    if name == "menu":
+        tile = next(b for b in boxes if b.endswith("button Channel grid"))
+        assert int(tile.split()[4]) == (30 if density == "Compact" else 38), tile
+    if name == "preflight":
+        launch = next(b for b in boxes if b.endswith("button Go live"))
+        x, y, w, h = map(int, launch.split()[1:5])
+        accent = {"Dark": (169, 156, 244), "Light": (98, 76, 202), "High contrast": (199, 186, 255)}
+        assert shot.getpixel((x + 6, y + h // 2)) == accent[mode], (mode, launch)
+    if name == "expanded":
+        # An unspecified button fill can render near-black even on light
+        # surfaces. Check inside the unselected leaf, clear of its label.
+        leaf = next(b for b in boxes if b.endswith("button ▸ Mic B"))
+        x, y, w, h = map(int, leaf.split()[1:5])
+        assert shot.getpixel((x + w - 8, y + h // 2)) == background[mode], (mode, leaf)
+    if name == "heatmap":
+        highs = [b for b in boxes if b.endswith("button 8 !")]
+        assert len(highs) == 1, highs
+        assert int(highs[0].split()[4]) == (24 if density == "Compact" else 28), highs
+
+
+def narrow():
+    """Follow keyboard focus through all tools at the minimum Documents size."""
+    size = (540, 400)
+    home = lookup(b"Documents")
+    position(home, 0)
+    x.XResizeWindow(display, home, *size)
+    sync(.35)
+    chord(b"Control_L", "g")
+    variant = os.getenv("PLASMA_STUDIO_APPEARANCE", "dark-regular")
+    theme, spacing = variant.split("-")
+    mode = {"dark": "Dark", "light": "Light", "contrast": "High contrast"}[theme]
+    density = {"compact": "Compact", "regular": "Regular"}[spacing]
+    choose_appearance(mode, density)
+    failures = []
+
+    def inspect(name):
+        shot = capture("small-" + name, size)
+        report = tree(bounds=True)
+        boxes = [line for line in report.splitlines() if line.startswith("BOUNDS ")]
+        assert boxes, report
+        check_appearance(name, shot, boxes, mode, density)
+        for box in boxes:
+            left, top, width, height = map(int, box.split()[1:5])
+            if min(left, top) < 0 or min(width, height) <= 0 or left+width > size[0] or top+height > size[1]:
+                failures.append((name, box))
+                print("Clipped", name, box)
+        return boxes
+
+    inspect("menu")
+    for tool in tools:
+        name = tool.__name__
+        menu_focus = next(line for line in tree().splitlines() if line.startswith("focused "))
+        type_keys(["Return"])
+        boxes = inspect(name)
+        if tool is tracks:
+            type_keys(["Return"])
+            type_keys(["Down"])
+            type_keys(["Return"])
+            press("Widen")
+            check("Input 1")
+            inspect("expanded")
+            press("Gain")
+            check("selected Gain")
+            inspect("sorted")
+        elif tool is schedule:
+            type_keys(["Tab", "Up"])
+            check("Unavailable", "maintenance")
+            inspect("maintenance")
+        elif tool is insights:
+            press("Desk history")
+            type_keys(["Tab", "Tab", "Down", "Right", "Right"])
+            sync(.5)
+            reader = Speech()
+            try:
+                type_keys(["Right"])
+                check("focused 8 !")
+                sync(.7)
+                words = reader.read()
+                print("Heatmap speech", words)
+                assert "Guest, 12:06, 8, high" in " ".join(words), words
+            finally:
+                reader.log.close()
+            inspect("heatmap")
+            press("Add 12:09")
+            check("12:09 added")
+            inspect("appended")
+        elif tool is rules:
+            press("Learn")
+            inspect("learn")
+            press("Cancel")
+        elif tool is events:
+            type_keys(["Return"])
+            type_keys(["Return"])
+            press("Previous failure")
+            check("focused 09:05   Failure")
+            inspect("log")
+        elif tool is operations:
+            for button in ("Check for updates", "Receive version", "Download", "Receive half",
+                           "Join call", "Connect mic"):
+                press(button)
+            inspect("preflight")
+            press("Go live")
+            check("Finish download", "Mute guest", "Abort")
+            inspect("live")
+            # In-bounds controls can still ellipsize. Each download button
+            # needs at least as much space as its full-width stacked label.
+            def download_widths():
+                return {name: int(line.split()[3]) for line in tree(bounds=True).splitlines()
+                        if line.startswith("BOUNDS ") for name in
+                        ("Finish download", "Cancel download", "Network error") if line.endswith("button " + name)}
+            press("Advance")
+            check("focused Advance")
+            stacked = download_widths()
+            assert len(stacked) == 3, stacked
+            for width in (863, 864, 930):
+                x.XResizeWindow(display, home, width, size[1])
+                sync(.3)
+                columns = download_widths()
+                assert all(columns[name] >= w for name, w in stacked.items()), (width, stacked, columns)
+                check("focused Advance")
+            x.XResizeWindow(display, home, *size)
+            sync(.3)
+            press("Abort")
+            press("Finish cleanup")
+            check("Cleanup complete")
+            inspect("cleanup")
+        elif tool is settings:
+            press("Color preview")
+            press("Preview contrast")
+            inspect("theme")
+            type_keys(["Escape"])
+            check("focused Color preview")
+        elif tool is broadcast:
+            press("Take")
+            reader = Speech()
+            try:
+                press("Segments")
+                check("focused Next segment")
+                sync(.65)
+                words = reader.read()
+                print("Segment chart speech", words)
+                assert "Next segment" in " ".join(words), words
+            finally:
+                reader.log.close()
+            type_keys(["Right"])
+            press("Next outcome")
+            check("Outcome · News")
+            inspect("segments")
+            type_keys(["Escape"])
+            check("Pending", "focused Desk gain")
+            inspect("pending")
+        elif tool is transport:
+            check("0–50 s", "10–60 s")
+            press("Zoom in")
+            assert "0–50 s" not in tree()
+            inspect("zoom")
+            press("Zoom out")
+            press("Library")
+            press("Load artwork")
+            inspect("library")
+            type_keys(["Escape"])
+        elif tool is design:
+            check("focused Object transform")
+            type_keys(["Tab"])
+            check("focused Overlay label")
+            shot = ImageGrab.grab(bbox=(0, 0, *size), xdisplay=os.environ["DISPLAY"]).convert("RGB")
+            assert not focus_edge(shot, boxes, "image Object transform", mode)
+            chord(b"Shift_L", "Tab")
+            check("focused Object transform")
+            press("Right")
+            check("pressed Snap", "Label 120, 40")
+            for mode_name in ("Crop", "Lock ratio", "Snap"):
+                press(mode_name)
+            check("pressed Crop", "pressed Lock ratio")
+            assert "pressed Snap" not in tree()
+            inspect("modes")
+        elif tool is patch:
+            press("Sticker")
+            press("In caption")
+            check("Layer placed")
+            inspect("nested")
+        type_keys(["Escape"])
+        check("STUDIO TOOLS", menu_focus)
+        print(name, "returned to", menu_focus)
+        type_keys(["Tab"])
+    type_keys(["Escape"])
+    check("focused Quick open")
+    x.XResizeWindow(display, home, 930, 480)
+    sync(.35)
+    press("Tools")
+    check("Theme · " + mode, "Density · " + density, "focused Channel grid")
+    type_keys(["Escape"])
+    check("focused Tools")
+    close(home)
+    assert not failures, failures
+
+
 tools = (tracks,schedule,insights,rules,events,operations,settings,broadcast,transport,artwork,design,patch)
-workbench = [f for f in tools if not os.getenv("PLASMA_TOOL") or f.__name__ in os.environ["PLASMA_TOOL"].split(",")]
+workbench = [f for f in (*tools, narrow) if not os.getenv("PLASMA_TOOL") or f.__name__ in os.environ["PLASMA_TOOL"].split(",")]
 assert workbench

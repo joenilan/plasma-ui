@@ -1,8 +1,8 @@
-# Plasma 0.2.0 API
+# Plasma UI for Blood 0.3.0 API
 
-This guide targets [Plasma 0.2.0](consumer.md#verified-git-dependency) on [Blood 0.0.26](getting-started.md#blood-0026). Input Overlay uses an [earlier local snapshot](consumer.md#next-pin-for-input-overlay) of 0.2.0. Check the file hashes before relying on this workspace's newer APIs. Its last Git pin was 0.1.0.
+This guide targets [Plasma UI for Blood 0.3.0](../CHANGELOG.md#030--2026-12-30) on [Blood 0.0.28](getting-started.md#blood-0028). See [consumer verification](consumer.md) for the scope of the Input Overlay checks.
 
-For the new working-tree APIs, see the [desktop example and API contracts](desktop-example.md#reusable-apis). These additions are outside the tagged package. The [desktop gallery](desktop-example.md#color-and-layout) uses the same theme colors as the standard gallery. Applications can customize their local palette independently.
+The [desktop example and API contracts](desktop-example.md#reusable-apis) show how to use the desktop controls. The [desktop gallery](desktop-example.md#color-and-layout) shares the standard theme colors. Applications can customize their local palette independently.
 
 | Library area | Source files |
 | --- | --- |
@@ -17,7 +17,7 @@ The package has no entry point, declares `caps: []` and exports no native callba
 
 ## Optional Wayland host
 
-The [activation adapter](activation.md) adds `Window.can_activate_wayland()` and `Window.request_wayland_activation(mut bytes)` to a staged Blood 0.0.26 Linux host. Applications can forward a one-use launcher token to an existing or newly mapped window. The standard Plasma package and gallery use the unmodified SDK.
+The [activation adapter](activation.md) adds `Window.can_activate_wayland()` and `Window.request_wayland_activation(mut bytes)` to a staged Blood 0.0.28 Linux host. Applications can forward a one-use launcher token to an existing or newly mapped window. The standard Plasma package and gallery use the unmodified SDK.
 
 ## Theme and size
 
@@ -62,7 +62,7 @@ plasma.actions(mut v,"publish","Save",plasma.ButtonSpec { kind: .Primary },local
 | `elevation` · `Elevation` | `card` and `dialog` each take a `Shadow` with `blur`, `dy` and `alpha`. Use `shadow.apply(style)` for custom surfaces. `scrim` sets the modal backdrop opacity. |
 | `interaction` · `Interaction` | `stroke`, `hover_mix`, `selected_mix`, `notice_mix`, optional `disabled_text` |
 
-`p.disabled_ink()` falls back to `p.muted`. `p.selected_fill()`, `p.notice_fill(color)` and `p.filled_hover(fill,fg)` blend the current palette into Blood colors. Neutral hover and keyboard focus still use `p.hover` and `p.focus`. Supplying tokens to a control preserves its ID, input behavior and enabled state. [Appearance → Tokens](tokens.md#interactive-comparison) exercises inheritance, isolated overrides and reset. Height, line wrapping and fixed geometry still constrain custom type sizes. Check your layout at the smallest supported window.
+`p.disabled_ink()` falls back to `p.muted`. The high contrast palette sets `disabled_text` to a mid gray, because its muted text is nearly white. `p.disabled_edge()` is the matching outline for a disabled control. It equals `outline`, except in high contrast, where `outline` is as bright as a live field and the quieter `border` is used. If your app replaces `tokens` in high contrast, carry that value over. `p.selected_fill()`, `p.notice_fill(color)` and `p.filled_hover(fill,fg)` blend the current palette into Blood colors. Neutral hover and keyboard focus still use `p.hover` and `p.focus`. Supplying tokens to a control preserves its ID, input behavior and enabled state. [Appearance → Tokens](tokens.md#interactive-comparison) exercises inheritance, isolated overrides and reset. Height, line wrapping and fixed geometry still constrain custom type sizes. Check your layout at the smallest supported window.
 
 ### Density
 
@@ -86,8 +86,8 @@ Start with `plasma.Palette {}`, `plasma.Palette.light()` or `plasma.Palette.cont
 | --- | --- |
 | `background`, `surface`, `control`, `hover` | Window, panel, interactive surface and hover fill |
 | `border`, `outline` | Dividers and the outlines of panels and cards |
-| `field_edge` | The edge of text fields and select triggers, 3:1 or better against the page, surfaces and the control fill; a disabled select trigger keeps the quieter `outline` edge |
-| `focus` | Focus and pressed outlines on neutral controls, independent of accent |
+| `field_edge` | The edge of text fields and select triggers, 3:1 or better against the page, surfaces and the control fill; disabled fields and select triggers use the quieter `p.disabled_edge()` |
+| `focus` | The keyboard focus edge on every control except filled buttons, and pressed outlines on neutral controls, independent of accent |
 | `text`, `muted` | Primary and secondary labels |
 | `accent`, `active_thumb` | Selected fill and its foreground |
 | `track`, `thumb` | Off switch rail and knob |
@@ -95,6 +95,8 @@ Start with `plasma.Palette {}`, `plasma.Palette.light()` or `plasma.Palette.cont
 | `danger_fill`, `danger_text`, `warning_text` | Action colors. Warning buttons use `warning` as their fill. |
 
 `p.tone(tone)` accepts `plasma.Tone.Info`, `.Success`, `.Warning` or `.Error`. Info uses the accent. `plasma.ink(color)` returns a Blood `ui.Color`. Keep foregrounds legible when overriding the palette. The gallery tests use `ui.tokens.contrast_ratio` to check selected color pairs across the three built-in themes and five gallery accents. They do not certify custom themes or a particular screen reader. [Boundary tests](../examples/gallery/boundary_tests.blood) also hold the danger fill to 3:1 against background, surface and control, the accent and warning fills to 3:1 against control, and level segments to 3:1 against their track in dark and light.
+
+Keyboard focus is a single edge in the `focus` color, drawn inside the control. Lists, trees, tables and code slots draw it on the current row, cell or slot. Only filled buttons, whose edge would not show, keep Blood's outer ring in the `text` color.
 
 Switches and checkboxes use an inset outline on the full keyboard target. The same `pressed_border` appears during a press. Keep `focus` legible on all surrounding surfaces, including hovered rows. The gallery uses a contrasting inner border on colored swatches.
 
@@ -308,6 +310,8 @@ Open **Button → Surfaces** in the [gallery](../examples/gallery/surfaces.blood
 ## Menu
 
 Open **Button → Menus**. [Menu](../plasma/menu.blood) covers a dropdown, the arrow half of a split button and a context menu with one list of entries. The [gallery](../examples/gallery/menus.blood) shares one `MenuState` between all of them, since a window has one menu open at a time. **Options** opens a dialog with a menu inside.
+
+The [gallery](screenshots/menus/dark-narrow-regular-edit.png) puts the last action in a live region beside the heading so longer messages leave the trigger buttons in place.
 
 ```blood
 let entries: Vec<plasma.MenuEntry> = [
@@ -744,7 +748,7 @@ For another host, immediately handle `.Polite`, `.Assertive` or `.Silent`. Call 
 
 ## Interactive message rows
 
-Use [`VirtualList.actions`](virtual-list.md#limits) with [`MessageLine.render`](desktop-example.md#interactive-history) and independently keyed controls. Call [`node_label`](../plasma/controls.blood) immediately after rendering a leaf or opening a container. Supply a name and optional suffix, including the desired separator. The suffix can carry the logical position without allocating a combined string. Blood 0.0.25 ignores the label mark. Retain meaningful visible text. On Linux the [desktop launcher](../examples/desktop/main.blood) enables the bridge for named scroll panes and focus recovery.
+Use [`VirtualList.actions`](virtual-list.md#limits) with [`MessageLine.render`](desktop-example.md#interactive-history) and independently keyed controls. Call [`node_label`](../plasma/controls.blood) immediately after rendering a control or opening a container. A control made of several nodes, such as an icon `Chip`, is named as a whole. Supply a name and optional suffix, including the desired separator. The suffix can carry the logical position without allocating a combined string. Retain meaningful visible text. On Linux the [desktop launcher](../examples/desktop/main.blood) enables the bridge for named scroll panes and focus recovery.
 
 ## Optional Linux screen-reader bridge
 
@@ -773,7 +777,7 @@ Use the `plasma` namespace. Each call in the table takes `mut v: ui.View<Msg>` b
 | `card_surface(p, edge = .None)` | Takes no view argument. Returns the same unregistered `ui.Style` for callers that need to add clipping or hover behavior. |
 | `rule(key, p)` | Thin horizontal divider. |
 | `button(key, label, kind, p, move msg)` | Label-width action. `Action` accepts `.Primary`, `.Normal`, `.Quiet`, `.Danger` and `.Warning`. |
-| `button_with(key, label, spec, p, move msg)` | `ButtonSpec` takes `kind`, `width` (`ui.Sizing`), `height` and `disabled`. Defaults are Normal, Hug, theme height and enabled. Positive heights have a 24-point minimum. For .Quiet only, set `quiet: plasma.QuietStyle { transparent: true, face: ui.FACE_REGULAR, text: .Some(p.text) }` to show the parent surface at rest. By default the fill is `p.surface`, the face is medium and the text uses `p.text`. Disabled ink takes precedence. Choose text with sufficient contrast against both the parent and `p.hover`. Keyboard focus draws Blood's ring just outside the button, in the window theme's text color, so set the window theme to match the palette. |
+| `button_with(key, label, spec, p, move msg)` | `ButtonSpec` takes `kind`, `width` (`ui.Sizing`), `height` and `disabled`. Defaults are Normal, Hug, theme height and enabled. Positive heights have a 24-point minimum. A .Quiet button shows the parent surface at rest, with a medium face and `p.text`. Change those with `quiet: plasma.QuietStyle { face: ui.FACE_REGULAR, text: .Some(p.text) }`, or set `transparent: false` for an opaque `p.surface` fill over other content. Disabled buttons keep an outline without a fill, except .Quiet, which has neither. Disabled ink takes precedence. Choose text with sufficient contrast against both the parent and `p.hover`. Keyboard focus turns the edge of a .Normal or .Quiet button `p.focus`. The filled kinds would hide that edge, so they get Blood's ring just outside the button, in the window theme's text color. Set the window theme to match the palette. |
 | `toggle(key, label, spec, p, move msg, name)` | [Controlled two-state button](#controlled-toggle). The final argument is optional. |
 | `level(key, value, spec, p, label, formatted)` | [Read-only normalized level](#level-indicators). Label and formatted value are optional. |
 | `slider(key, label, value, formatted, spec, p, change)` | [Controlled horizontal or vertical slider](#controlled-slider). The callback constructs a proposal from an `f32`. |
@@ -787,7 +791,7 @@ Use the `plasma` namespace. Each call in the table takes `mut v: ui.View<Msg>` b
 | `setting(key, label, checked, p, move msg)` | Single-line row following density in the working tree. Pass 42 explicitly to `setting_row` to preserve the former height. |
 | `setting_row(key, label, detail, checked, height, p, move msg, availability = .Enabled)` | The height is a minimum. Zero follows density. Labels and descriptions wrap alongside the switch. Pass `.Disabled` as the optional `Availability` argument to lock the whole row, including its label and switch. It preserves the checked value and help text, skips focus and suppresses activation. |
 | `switch_row(key, label, detail, spec, p, move msg)` | `SwitchSpec` takes `checked`, `disabled` and `height`. Zero height follows density. The switch exposes its detail and state even when disabled. |
-| `field_style(p)` | Style for direct use with `v.field`. Use this when an existing editor must keep its own key. Pass the visible label to the editor as its accessible name. |
+| `field_style(p)`, `hinted_field_style(empty, p)` | Style for direct use with `v.field`. The hinted form mutes the label Blood draws in an empty field, so it does not read as a value. Use this when an existing editor must keep its own key. Pass the visible label to the editor as its accessible name. |
 | `field(key, label, value, note, p, send)` | Named text editor. The editor ID is the field ID followed by `.child("input")`. `FieldNote` is `.None`, `.Help(str)` or `.Error(str)`. The callback takes ownership of a new string. Validation and storing edits belong to the app. |
 | `status(key, label, color, p)` | Passive colored dot and text. The optional final palette supplies type and spacing in the working tree. Omitting it keeps the original defaults. |
 | `notice(key, title, detail, tone, p)` | Inline heading and optional body. Use [live announcements](#live-announcements) for changes. |
@@ -808,14 +812,14 @@ let style = plasma.card_style(mut v,p,edge)
 
 ### Quiet buttons on a custom surface
 
-The gallery uses this for Reset. A transparent button keeps the theme hover fill and focus treatment.
+Quiet buttons are transparent by default and keep the theme hover fill and focus edge. The gallery sets a lighter face for Reset.
 
 ```blood
-let quiet = plasma.QuietStyle { transparent: true, face: ui.FACE_REGULAR, text: .Some(p.text) }
+let quiet = plasma.QuietStyle { face: ui.FACE_REGULAR, text: .Some(p.text) }
 plasma.button_with(mut v,"reset","Reset",plasma.ButtonSpec { kind: .Quiet, quiet },p,.Reset)
 ```
 
-![Default, transparent and disabled buttons at both densities in dark, light and high contrast. Reset has keyboard focus in the first row.](quiet-buttons.png)
+![Opaque, transparent and disabled quiet buttons at both densities in dark, light and high contrast. The opaque one, labeled Default, sets transparent to false. Reset has keyboard focus in the first row.](quiet-buttons.png)
 
 Message factories such as `pick` run when the view is built. Keep them free of side effects. Activation delivers a prepared message. Always recheck application permissions and device availability before starting a session.
 
@@ -824,6 +828,8 @@ Message factories such as `pick` run when the view is built. Keep them free of s
 Use `tabs` for a short horizontal row where every arrow may switch the page at once and each tab can be its own Tab stop. Use `tabs_with` when the set should be one Tab stop, run vertically, skip disabled tabs or wait for Enter before switching.
 
 `tabs_with` takes the `KeyGroup` described under [Keyboard navigation](#keyboard-navigation). Its `axis` sets the layout, `activate_on_focus` picks automatic or manual activation, and `before` and `after` name the neighbors, which need `group_entry` as usual. Keep one `plasma.RovingFocus {}` and the selected index in application state. `disabled` follows the labels and missing entries are enabled. A disabled tab uses the theme's `disabled_text`, or halfway between muted text and the surface.
+
+In a [vertical tab list](screenshots/tabs/dark-narrow-regular-opened.png), the selection mark sits inside the panel-facing edge with a gap to the focus border. The mark moves to the left in right-to-left layouts.
 
 The [gallery example](../examples/gallery/tabs.blood) is a whole, compiled use of the set. Its shape:
 
@@ -992,7 +998,7 @@ plasma.toggle(mut v,"mute","Mute",button,p,.Mute(i),"Mute voice")
 
 ## Controlled Slider
 
-This API is in the local working tree. The published Git revision documented for the earlier 0.2.0 workspace predates it. See the [mixer example](../examples/gallery/slider.blood) and [test evidence](slider.md).
+This API is included in 0.3.0. See the [mixer example](../examples/gallery/slider.blood) and [test evidence](slider.md).
 
 ```blood
 let spec = plasma.SliderSpec {
@@ -1456,7 +1462,7 @@ plasma.confirmation(mut v, "review", plasma.Confirmation {
 
 ## Table
 
-Use `plasma.table` for small, read-only grids. See the [Status gallery sample](../examples/gallery/table.blood). Give each `TableColumn` a title and optional `.Start`, `.Center` or `.End` alignment. The flat slice contains row-major values. Empty columns draw nothing and an incomplete final row has no phantom targets. The current cell keeps the focus color. While the keyboard is in the table, Blood's own focus ring sits inside that cell. `data_table` and [`DataGrid`](components/data-grid.md) do the same.
+Use `plasma.table` for small, read-only grids. See the [Status gallery sample](../examples/gallery/table.blood). Give each `TableColumn` a title and optional `.Start`, `.Center` or `.End` alignment. The flat slice contains row-major values. Empty columns draw nothing and an incomplete final row has no phantom targets. The current cell keeps a quiet `field_edge` border. While the keyboard is in the table, that cell has the `focus` edge. `data_table` and [`DataGrid`](components/data-grid.md) do the same.
 
 Pass the current cell index, then store the index from each `.Cell(index)` and keep focus on the table ID. The table has one Tab stop. Arrow keys move to adjacent cells. Home and End stay in the row. The table group announces its header, value and row position. Other cells expose text. Blood does not supply native table roles. The [optional Linux bridge](semantics.md#tables) does.
 
@@ -1486,15 +1492,16 @@ Blood does not scroll to a control that gains focus, and Tab skips a control tha
 
 [ArtCamera](../plasma/artwork.blood) stores the world point at the viewport center. Pass local coordinates to `world` and the same viewport to `screen`. For a split comparison, stack three-row bands with the same camera. Each band fits the 128 triangles Blood allows in one canvas, including a pixel split at the divider. Use textures for larger images.
 
-[TransformBox](../plasma/transform_box.blood) measures rotation in radians. Store a press snapshot, call `hit` using the current world point and scale, then call `adjust` on the snapshot for each move. The last three arguments enable cropping, aspect lock and movement snapping in that order. Apply `crop` as normalized source coordinates. Cancel restores both shape and camera.
+[TransformBox](../plasma/transform_box.blood) measures rotation in radians. Store a press snapshot, call `hit` using the current world point and scale, then call `adjust` on the snapshot for each move. Pass `plasma.TransformOptions { crop: true, aspect: true, snap: true }` to enable cropping, aspect lock and movement snapping. Each setting defaults to false. Apply `crop` as normalized source coordinates. Cancel restores both shape and camera.
 
 [PatchBay](../plasma/patch.blood) allows one incoming connection per destination. Call `preview` with the output first and recheck both ports with `commit`. On a disconnect call `remove` even if the user has only previewed a route. Audio processing and device discovery belong to the host.
 
 [WorkItem, UpdateFlow and LaunchGate](../plasma/operations.blood) consume application events. [ProgramClock, ProgramSwitch and MixerStrip](../plasma/broadcast.blood) accept external timestamps, acknowledged source changes and validated stereo frames. [Transport and ClipSpan](../plasma/transport.blood) share a caller-selected time unit. Keep the pending seek separate from confirmed playback until `settle`.
 
-Open [Studio tools](desktop-example.md#studio-tools) with Ctrl+G in Documents.
-[TreeGrid](../plasma/tree_grid.blood) takes unique nonzero row keys in parent-first order. Use `GridPreferences` to store width, order and sort in application preferences. Supply validated `CellEdit` entries to `apply`. To reject a batch pass the same entries and `true`. The operation refuses stale values and duplicate cells before changing anything.
-[Recurrence](../plasma/recurrence.blood) uses Monday as day zero. `after` excludes its argument. [TimeBrush](../plasma/insights.blood) uses absolute integer ticks and resolves ties toward the earlier sample. [EventTimeline](../plasma/events.blood) keeps expansion by group ID.
+Open [Studio tools](desktop-example.md#studio-tools) with Ctrl+G in Documents. The launcher demonstrates `Theme.scoped` with a density override. The parent theme supplies the mode and accent. Tree branches and heatmap cells use the palette focus color. A focused high cell keeps its warning label and uses the background color behind it so the border remains visible.
+
+[TreeGrid](../plasma/tree_grid.blood) takes unique nonzero row keys in parent-first order. Headers align with the values in their columns. Pass the optional final `fit_width` argument to `TreeGrid.render` to share spare row width evenly up to each column’s maximum. This leaves the saved widths intact. The default uses the column widths as supplied. The branch button inherits the row fill, including the selected background. The active sort header exposes the selected state. Use `GridPreferences` to store width, order and sort in application preferences. Supply validated `CellEdit` entries to `apply`. To reject a batch pass the same entries and `true`. The operation refuses stale values and duplicate cells before changing anything.
+[Recurrence](../plasma/recurrence.blood) uses Monday as day zero. `after` excludes its argument. [TimeBrush](../plasma/insights.blood) uses absolute integer ticks and resolves ties toward the earlier sample. The optional final `height` argument to `TimeBrush.plot` sets the plot area in logical points. It defaults to 68 and excludes the readout. Nonfinite heights or heights below 24 skip the plot. Use matching heights and ceilings for shared comparisons. [EventTimeline](../plasma/events.blood) keeps expansion by group ID.
 
 - [`FileDrop`](components/item-transfer.md#external-files) validates local file offers. Use application-owned Browse for keyboard access.
 - [`Bridge.take_value()`](slider.md#numeric-requests) delivers Linux reader writes to application state. Use `slider_value` for a regular slider or range thumb.

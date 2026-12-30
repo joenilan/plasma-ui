@@ -53,7 +53,8 @@ priv fn NavigationLayout.offer(l: NavigationLayout, p: plasma.Palette, trigger: 
     let anchor = if vertical { ui.Rect.new(0.0,h,l.width,4.0*h-m.gap) }
         else { ui.Rect.new(if l.rtl { l.width-cell-lead } else { lead },h,cell,m.control) }
     let spec = plasma.Placement { direction: if l.rtl { .RightToLeft } else { .LeftToRight },gap: m.gap }
-    let size = ui.Size { w: 196.0,h: 2.0*h+m.gap }
+    let size = if vertical { ui.Size { w: l.width,h: m.control+2.0*m.gap } }
+        else { ui.Size { w: 196.0,h: 2.0*h+m.gap } }
     let .Some(out) = spec.place(anchor,ui.Rect.new(0.0,0.0,l.width,l.height),size) else { return .None }
     if out.rect.h < size.h { .None } else { .Some(out) }
 }
@@ -110,13 +111,19 @@ pub fn NavigationDemo.draw<Msg>(d: NavigationDemo, mut v: ui.View<Msg>, key: str
     defer v.end(move host)
     let popup = d.menu.popup(l.host)
     let group = l.group()
+    let offer = l.offer(p,d.menu.trigger())
     v.col("content",ui.Box { h: .Fill,gap: m.gap }) { mut v =>
         plasma.button(mut v,"reset","Start over",.Quiet,p,send(.Stack(.Reset(0))))
         plasma.group_entry(mut v,group,|nav| send(.Menu(.Nav(nav))))
         let items = navigation_items()
         let list = v.scope_id().child("menu")
         let current = if d.stack.current() == 0 { list.child("home") } else { list.child("browse") }
-        d.menu.render(mut v,"menu","Music",items,group,current,popup.panel().child("first"),d.layers,p,|e| send(.Menu(e)))
+        d.menu.render(mut v,"menu","Music",items,group,current,popup.panel().child("links").child("first"),d.layers,p,|e| send(.Menu(e)))
+        // The vertical list leaves no side column for the popup. Keep its
+        // portal and dismissal behavior while making room in the page flow.
+        if group.axis is .Vertical && popup.layer(d.layers) is .Some(_) && offer is .Some(placed) {
+            v.spacer("panel-space",.Fill,.Fixed(placed.rect.h))
+        }
         plasma.button(mut v,"albums","Replace with albums",.Quiet,p,send(.Stack(.Replace(1))))
         plasma.group_entry(mut v,group,|nav| send(.Menu(.Nav(nav))))
         let pages = navigation_pages()
@@ -145,9 +152,14 @@ pub fn NavigationDemo.draw<Msg>(d: NavigationDemo, mut v: ui.View<Msg>, key: str
     let surface = v.style(ui.Style { bg: .Some(plasma.ink(p.surface)),border: .Some(plasma.ink(p.outline)),
         border_w: p.tokens.interaction.stroke,radius: p.tokens.corners.panel })
     let box = ui.Box { style: surface,pad: ui.Insets.all(m.gap),gap: m.gap }
-    let _ = popup.render(mut v,d.layers,"navigation-panel",l.offer(p,d.menu.trigger()),box,{ mut v,move layer,move _ =>
+    let _ = popup.render(mut v,d.layers,"navigation-panel",offer,box,{ mut v,move layer,move _ =>
         v.describe(0u8,if saved { "Saved" } else { "Browse" })
         v.key(.Escape,ui.Mods {},send(.Menu(.Dismiss(layer.request(.Escape)))))
+        // Keep the same IDs across a resize. In the full-width panel the
+        // links fit beside one another, leaving both page actions visible.
+        let links = if group.axis is .Vertical { v.open_row("links",ui.Box { gap: m.gap }) }
+            else { v.open_col("links",ui.Box { gap: m.gap }) }
+        defer v.end(move links)
         plasma.button_with(mut v,"first",if saved { "Saved albums" } else { "All albums" },
             plasma.ButtonSpec { width: .Fill },p,send(.Stack(.Push(1))))
         v.on_key(.Tab,ui.Mods { shift: true },send(.Leave(true)))

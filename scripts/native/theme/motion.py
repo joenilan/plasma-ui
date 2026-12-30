@@ -40,7 +40,7 @@ def verify(h, baseline=None):
                 find("Outro selected" if on else "Intro selected")
 
             def press():
-                h.sp.run([h.home/"control","Plasma UI","space"],check=True)
+                h.sp.run([h.home/"control","Plasma UI for Blood","space"],check=True)
 
             click("Switch")
             find("Keyboard")
@@ -135,7 +135,7 @@ def changes(h, box):
     assert intro != outro
 
     def reach(expected):
-        h.sp.run([h.home/"control","Plasma UI","space"],check=True)
+        h.sp.run([h.home/"control","Plasma UI for Blood","space"],check=True)
         h.until(lambda: h.grab(box).tobytes()==expected,"settled pixels")
 
     reach(intro)

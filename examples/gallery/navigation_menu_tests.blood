@@ -54,11 +54,11 @@ test "navigation panels open on keyboard, transfer focus on Tab and dismiss to t
         assert w.focused() == browse && s.demo.layers.overlay_count() == 1
         assert w.a11y.node(browse) is .Some(n) && (n.flags & ui.EXPANDED) != 0
         way_key(mut s,mut w,.Tab)
-        assert w.focused() == panel.child("first")
+        assert w.focused() == panel.child("links").child("first")
         way_key(mut s,mut w,.Tab)
-        assert w.focused() == panel.child("last")
+        assert w.focused() == panel.child("links").child("last")
         way_key(mut s,mut w,.Escape)
-        assert w.focused() == browse && w.a11y.node(panel.child("first")) is .None
+        assert w.focused() == browse && w.a11y.node(panel.child("links").child("first")) is .None
     }
     way_key(mut s,mut w,.Enter)
     way_key(mut s,mut w,.Escape)
@@ -116,10 +116,46 @@ test "navigation geometry, pointer, inert hover, outside press and vertical arro
             way_step(mut s,mut w)
             assert w.focused() == saved && s.demo.layers.overlay_count() == 0
             way_click(mut s,mut w,browse)
-            way_click(mut s,mut w,panel.child("first"))
+            way_click(mut s,mut w,panel.child("links").child("first"))
             assert s.demo.stack.current() == 1 && s.demo.layers.overlay_count() == 0
             way_click(mut s,mut w,list.child("home"))
             assert s.demo.stack.current() == 0
+        }
+    }
+}
+
+test "narrow navigation reserves the panel width and restores the page on Escape" {
+    for rtl in [false,true] {
+        for compact in [false,true] {
+            let s = Wayfinding {}
+            s.layout = gallery.NavigationLayout { host: ui.key("nav"),width: 303.0,height: 364.0,rtl }
+            s.palette = plasma.Palette { density: if compact { .Compact } else { .Regular } }
+            let w = ui.Scene.new<gallery.NavigationMsg>(303.0,364.0)
+            let base = ui.key("nav").child("content")
+            let list = base.child("menu")
+            let panel = ui.key("nav").child("navigation-panel").child("panel")
+            way_step(mut s,mut w)
+            let initial = w.rect_of(base.child("albums")) ?? ui.Rect.zero()
+            for key in ["browse","saved"] {
+                way_click(mut s,mut w,list.child(key))
+                let box = w.rect_of(panel) ?? ui.Rect.zero()
+                let last = w.rect_of(list.child("saved")) ?? ui.Rect.zero()
+                let next = w.rect_of(base.child("albums")) ?? ui.Rect.zero()
+                assert box.w == last.w && box.w > 0.0 && box.y > last.bottom()
+                assert next.y > box.bottom() && next.bottom() <= s.layout.height
+                let actions = panel.child("links")
+                let a = w.rect_of(actions.child("first")) ?? ui.Rect.zero()
+                let b = w.rect_of(actions.child("last")) ?? ui.Rect.zero()
+                assert a.y == b.y && a.w >= 120.0 && b.w >= 120.0
+                let pages = base.child("pages").child("viewport")
+                let recent = w.rect_of(pages.child("recent")) ?? ui.Rect.zero()
+                assert recent.h >= 24.0 && recent.bottom() <= s.layout.height
+                way_key(mut s,mut w,.Tab)
+                assert w.focused() == actions.child("first")
+                way_key(mut s,mut w,.Escape)
+                assert w.focused() == list.child(key)
+                assert w.rect_of(base.child("albums")) is .Some(back) && back.y == initial.y
+            }
         }
     }
 }

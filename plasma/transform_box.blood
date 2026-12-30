@@ -37,10 +37,21 @@ pub fn TransformBox.hit(b: TransformBox,world: ui.canvas.Pt,scale: f32) -> BoxGr
 
 fn box_snap(n: f32) -> f32 { (std.f64.floor(n.to_f64()/8.0+0.5)*8.0).to_f32() }
 
+/// Constraints for one drag or keyboard nudge.
+@derive(Copy)
+pub struct TransformOptions {
+    crop: bool = false
+    aspect: bool = false
+    snap: bool = false
+}
+
 /// Compute every event from the press snapshot. Cropping changes the
 /// source rectangle too. The opposite edge stays fixed in world space.
 pub fn TransformBox.adjust(b: TransformBox,grip: BoxGrip,start: ui.canvas.Pt,at: ui.canvas.Pt,
-    crop: bool,aspect: bool,snap: bool) -> TransformBox {
+    options: TransformOptions = TransformOptions {}) -> TransformBox {
+    let crop = options.crop
+    let aspect = options.aspect
+    let snap = options.snap
     let result = b
     let dx = at.x-start.x
     let dy = at.y-start.y

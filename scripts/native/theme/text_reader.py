@@ -162,6 +162,6 @@ def exercise(h, root, theme, speech, proc, stats):
 
 def multi(h, x, y, clicks):
     """Press quickly enough for the host to count the clicks."""
-    procs = [str(h.home/'control'), 'Plasma UI', 'multi', str(x), str(y), str(clicks)]
+    procs = [str(h.home/'control'), 'Plasma UI for Blood', 'multi', str(x), str(y), str(clicks)]
     subprocess.run(procs, check=True)
     h.drain(.2)

@@ -382,6 +382,32 @@ def exercise_setup(window):
     click(105, 148)
 
 
+def exercise_window_buttons():
+    """The icon buttons show a hover fill and one cyan focus edge."""
+    row = (1262, 4, 1356, 38)
+
+    def cyan(shot):
+        return sum(1 for r, g, b in shot.crop(row).getdata() if b > 150 and g > 130 and r < 120)
+
+    xt.XTestFakeMotionEvent(display, -1, 700, 500, 0)
+    rest = capture("window-buttons")
+    xt.XTestFakeMotionEvent(display, -1, 1279, 21, 0)
+    changed(rest, capture("window-buttons-hover"), (1264, 6, 1294, 36))
+    xt.XTestFakeMotionEvent(display, -1, 700, 500, 0)
+    sync()
+    if cyan(rest):
+        raise RuntimeError("A window button showed focus at rest")
+    for _ in range(60):
+        type_keys(["Tab"])
+        shot = ImageGrab.grab(bbox=(0, 0, 1360, 880), xdisplay=os.environ["DISPLAY"]).convert("RGB")
+        if cyan(shot) > 40:
+            capture("window-buttons-focus")
+            break
+    else:
+        raise RuntimeError("No window button showed a focus edge")
+    click(105, 148)
+
+
 def exercise(process):
     window = find_window(process)
     sync(1)
@@ -389,6 +415,7 @@ def exercise(process):
     exercise_appearance(window)
     exercise_setup(window)
     exercise_files(window)
+    exercise_window_buttons()
     home = capture("conversation")
     click(95, 212)
     history = capture("history")

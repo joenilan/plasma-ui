@@ -70,7 +70,7 @@ pub fn status_bar<Msg>(mut v: ui.View<Msg>, key: str, label: str, items: [Status
 }
 
 priv fn status_text<Msg>(mut v: ui.View<Msg>, item: StatusItem, p: Palette) {
-    let color = if item.disabled { p.disabled_ink() } else { p.muted }
+    let color = if item.disabled { p.tab_off_ink() } else { p.muted }
     let text = type_style(mut v,p.tokens.type_scale.body,ui.FACE_MEDIUM,color)
     v.row(item.key,ui.Box { w: .Hug, align: .Center, gap: p.tokens.space.icon }) { mut v =>
         if item.tone is .Some(tone) {

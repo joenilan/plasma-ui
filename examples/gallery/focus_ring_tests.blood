@@ -16,7 +16,7 @@ priv fn ring_receive(mut s: gallery.State, move msg: gallery.Msg, move cmds: ui.
     move cmds
 }
 
-test "Tab puts the focus ring around every kind of button" {
+test "neutral buttons mark focus with a cyan edge and filled ones with the outer ring" {
     let s = gallery.State {}
     let w = ui.Scene.new<gallery.Msg>(360.0,320.0)
     let sh = ui.FakeShell {}
@@ -25,18 +25,37 @@ test "Tab puts the focus ring around every kind of button" {
         w.input_with(mut s,.Key { key: .Tab, mods: ui.Mods {} },ring_buttons,ring_receive)
         let _ = w.step_with(s,mut sh,ui.OutlineText {},ring_buttons)
         assert w.focused() == ui.key("ring").child(name)
-        assert w.slab.shown.focus_anchor != ui.NO_NODE
+        // One mark each: the edge would be lost on a filled button.
+        let neutral = name == "normal" || name == "quiet"
+        assert (w.slab.shown.focus_anchor == ui.NO_NODE) == neutral
+        if neutral {
+            let node = w.slab.v.decl.find(ui.key("ring").child(name)) ?? ui.NO_NODE
+            assert w.slab.v.decl.style_of(node.to_u64()).pressed_border == .Some(plasma.ink(s.palette().focus))
+        }
     }
 }
 
-// Blood would ring every row at once. The ring belongs inside the current cell.
+// The one cyan edge for a control that holds focus as a whole. It repeats the
+// ID of its owner, covers exactly `item` and never joins Blood's outer ring.
+priv fn edge_covers(d: ui.engine.Decl, shown: ui.engine.Shown, owner: ui.Id, r: ui.Rect) -> bool {
+    let count = 0u64
+    let hit = false
+    for i in 1..d.len() {
+        if d.id[i] != owner || d.find(owner) == .Some(i.to_u32()) { continue }
+        count += 1
+        let style = d.style_of(i)
+        let at = shown.presented[i]
+        hit = style.pressed_border == .Some(plasma.ink((plasma.Palette {}).focus)) && style.border_w > 0.0 &&
+            (at.x-r.x).abs() < 0.01 && (at.y-r.y).abs() < 0.01 && (at.w-r.w).abs() < 0.01 && (at.h-r.h).abs() < 0.01
+    }
+    count == 1 && hit && shown.focus_anchor == ui.NO_NODE
+}
+
 priv fn only_cell<Msg>(w: ui.Scene<Msg>, cell: ui.Id) {
-    let shown = w.slab.shown
-    assert shown.focus_visible && shown.focus_anchor != ui.NO_NODE
-    let ring = shown.presented[shown.focus_anchor.to_u64()].inset(-3.5)
+    assert w.slab.shown.focus_visible
     let r = w.rect_of(cell) ?? ui.Rect.zero()
-    assert ring.w > 20.0 && ring.h > 15.0
-    assert ring.x > r.x && ring.y > r.y && ring.right() < r.right() && ring.bottom() < r.bottom()
+    assert r.w > 20.0 && r.h > 15.0
+    assert edge_covers(w.slab.v.decl,w.slab.shown,w.focused(),r)
 }
 
 test "a table outlines its current cell or header instead of every row" {
@@ -70,4 +89,80 @@ test "a data grid outlines its current cell instead of every row" {
     grid_input(mut w,mut a,.Focus(body))
     grid_input(mut w,mut a,.Key { key: .Right })
     only_cell(w,body.index(100).index(1))
+}
+
+test "a tree outlines its current row and keeps the ids of that row" {
+    let a = TreeApp {}
+    let w = ui.Scene.new<gallery.TreeDemoMsg>(440.0,680.0)
+    let id = ui.key("root").child("devices")
+    tree_input(mut a,mut w,.Focus(id))
+    only_cell(w,id.index(0))
+    // Row 2 is disabled, so Down passes over it.
+    for row in [1u64,3] {
+        tree_key(mut a,mut w,.Down)
+        only_cell(w,id.index(row))
+        assert w.rect_of(id.index(row).child("name")) is .Some(_)
+        assert w.a11y.node(id.index(row).child("name")) is .Some(_)
+    }
+}
+
+priv struct EdgeCase {
+    plan: plasma.Plan = plasma.Plan.new()
+    output: plasma.Terminal = plasma.Terminal.new(8)
+    stack: plasma.StackTrace
+    code: plasma.InputOtp
+}
+
+priv fn edge_draw(e: EdgeCase, mut v: ui.View<u64>) {
+    let p = plasma.Palette {}
+    v.col("edges",ui.Box { gap: 8.0 }) { mut v =>
+        e.plan.render(mut v,"plan",p,{ _ => 0u64 })
+        e.output.render(mut v,"output",p,{ _ => 0u64 })
+        e.stack.render(mut v,"stack",p,{ _ => 0u64 })
+        e.code.render(mut v,"code","Code",p,{ move _c => 0u64 })
+    }
+}
+
+test "plans, output, stack traces and code slots share the cyan edge" {
+    let .Some(code) = move plasma.InputOtp.new(plasma.OtpSpec {}) else { assert false; return }
+    let e = EdgeCase { code: move code,stack: plasma.StackTrace.new("Error","Failed",[
+        plasma.StackFrame { key: 7,function: "inner",path: "a",line: 1,column: 1 },
+        plasma.StackFrame { key: 9,function: "app",path: "b",line: 2,column: 1 }]) }
+    e.plan.tasks.push(plasma.Task { title: "Read",status: .Done,detail: "Two edits." })
+    e.plan.refresh()
+    e.output.append("one\ntwo")
+    let w = ui.Scene.new<u64>(480.0,900.0)
+    let sh = ui.FakeShell {}
+    let root = ui.key("edges")
+    let _ = w.step_with(e,mut sh,ui.OutlineText {},edge_draw)
+    for part in [(root.child("plan").child("rows"),root.child("plan").child("rows").index(0)),
+        (root.child("output").child("rows"),root.child("output").child("rows").index(1)),
+        (root.child("stack").child("rows"),root.child("stack").child("rows").index(7)),
+        (root.child("code").child("input"),root.child("code").child("slots").child("a"))] {
+        w.input_with(mut e,.Focus(part.0),edge_draw,{ mut _s, move _m, move cmds => move cmds })
+        let _ = w.step_with(e,mut sh,ui.OutlineText {},edge_draw)
+        assert w.focused() == part.0
+        only_cell(w,part.1)
+    }
+    // The status icon and chevron keep clear of the edge.
+    let row = w.rect_of(root.child("plan").child("rows").index(0)) ?? ui.Rect.zero()
+    let icon = w.rect_of(root.child("plan").child("rows").index(0).child("icon")) ?? ui.Rect.zero()
+    assert icon.w > 0.0 && icon.x-row.x >= 4.0
+}
+
+test "a digit sits in the middle of its slot, with and without the edge" {
+    let .Some(code) = move plasma.InputOtp.new(plasma.OtpSpec {}) else { assert false; return }
+    let e = EdgeCase { code: move code,stack: plasma.StackTrace.new("Error","Failed",[]) }
+    assert e.code.change(ui.FieldChange { operation: .Paste,selection: (ui.TextField {}).selection,text: "123456" }) == .Completed
+    let w = ui.Scene.new<u64>(480.0,900.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(e,mut sh,ui.OutlineText {},edge_draw)
+    let slots = ui.key("edges").child("code").child("slots")
+    for key in ["a","d","f"] {
+        let slot = w.rect_of(slots.child(key)) ?? ui.Rect.zero()
+        let digit = w.rect_of(slots.child(key).child("face").child("digit")) ?? ui.Rect.zero()
+        assert slot.w > 20.0 && digit.w > 0.0 && digit.w < slot.w
+        assert ((slot.x+slot.w/2.0)-(digit.x+digit.w/2.0)).abs() < 1.0
+        assert ((slot.y+slot.h/2.0)-(digit.y+digit.h/2.0)).abs() < 1.0
+    }
 }

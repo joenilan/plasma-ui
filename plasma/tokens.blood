@@ -91,6 +91,12 @@ pub fn Palette.disabled_ink(p: Palette) -> u32 {
     p.tokens.interaction.disabled_text ?? p.muted
 }
 
+/// The edge of a disabled field or select trigger. A theme with strong outlines
+/// everywhere, such as high contrast, drops to the divider color here.
+pub fn Palette.disabled_edge(p: Palette) -> u32 {
+    if p.outline == p.field_edge { p.border } else { p.outline }
+}
+
 pub fn Palette.selected_fill(p: Palette) -> ui.Color {
     ui.Color.over_srgb(ink(p.surface),ink(p.accent),p.tokens.interaction.selected_mix)
 }

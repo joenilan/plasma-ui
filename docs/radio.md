@@ -19,4 +19,6 @@ The first child of the group is visible heading text at `root.child("title")` wi
 
 For either a standalone or grouped stack, `radio_id(stack)` returns `stack.child("control")`. This native button carries the full option label, checked state and disabled flag. The ring contains a dot only when checked.
 
+The ring and label sit inside the focus border with `space.related` on both sides. The whole option is clickable, including the padding. Long labels wrap and increase the target height.
+
 Both paths use Blood 0.0.25’s `v.describe_radio(checked)` to expose the native radio button role. The group name remains available as a visible heading. The optional Linux bridge links each grouped option to this heading with `DESCRIBED_BY`. Standalone radios have no group link. Blood does not expose a separate group role. See the [routing checks](choices.md).

@@ -98,7 +98,7 @@ def launch(binary, title):
 
 def check(app, binary, observe, seconds):
     gallery = app == "gallery"
-    title = "Plasma UI" if gallery else "Input Overlay"
+    title = "Plasma UI for Blood" if gallery else "Input Overlay"
     start = (169, 156, 244)
     stop = (196, 64, 83)
     with launch(binary, title) as (p, counters):

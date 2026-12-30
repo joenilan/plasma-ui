@@ -1,4 +1,4 @@
-# Accessibility in a Plasma app
+# Accessibility in a Plasma UI for Blood app
 
 Start with one task a person needs to finish. For a preferences window, try changing a setting, correcting an invalid field and closing the window. Check the same task with the keyboard, a screen reader and the pointer.
 

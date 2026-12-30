@@ -165,7 +165,7 @@ pub fn sidebar_action<Msg>(mut v: ui.View<Msg>, key: str, label: str, icon: Icon
 }
 
 priv fn sidebar_button<Msg>(mut v: ui.View<Msg>, key: str, label: str, icon: Icon, flags: u8, back: bool, p: Palette, move msg: Msg, move enter: Msg) {
-    let style = v.style(ui.Style { focus_for: v.scope_id().child(key).child("action"),font: ui.Font.sized(0.0,0u8),color: .Some(ui.Color.clear()),
+    let style = v.style(ui.Style { font: ui.Font.sized(0.0,0u8),color: .Some(ui.Color.clear()),
         bg: .Some(ink(p.control)),hover_bg: .Some(ink(p.hover)),radius: p.tokens.corners.control,
         border_w: p.tokens.interaction.stroke,pressed_border: .Some(ink(p.focus)),pad: ui.Insets.zero() })
     let h = p.metrics().control
@@ -186,7 +186,7 @@ priv fn sidebar_row<Msg>(mut v: ui.View<Msg>, item: SidebarItem, i: u64, icons: 
     let fg = if item.disabled { p.disabled_ink() } else if item.section { p.muted } else { p.text }
     let text = type_style(mut v,p.tokens.type_scale.label,ui.FACE_MEDIUM,fg)
     let fill = if item.current { p.selected_fill() } else { ink(p.surface) }
-    let style = v.style(ui.Style { focus_for: v.scope_id().child(item.key).child("action"),font: ui.Font.sized(0.0,0u8),color: .Some(ui.Color.clear()),
+    let style = v.style(ui.Style { font: ui.Font.sized(0.0,0u8),color: .Some(ui.Color.clear()),
         bg: .Some(fill),hover_bg: .Some(if item.disabled { fill } else { ink(p.hover) }),
         border: .Some(if item.current { ink(p.accent) } else { fill }),border_w: p.tokens.interaction.stroke,
         pressed_border: .Some(ink(p.focus)),radius: p.tokens.corners.control,pad: ui.Insets.zero() })
@@ -224,7 +224,10 @@ priv fn sidebar_row<Msg>(mut v: ui.View<Msg>, item: SidebarItem, i: u64, icons: 
         v.decorative()
         if !icons && item.nested { v.spacer("indent",.Fixed(p.tokens.space.panel),.Fill) }
         v.stack("icon",ui.Box { w: .Fixed(16.0),h: .Fixed(16.0),align: .Center,justify: .Center }) { mut v =>
-            if item.section { v.text_box("mark",if item.open { "−" } else { "+" },.Hug,.Hug,text) }
+            if item.section {
+                let glyph: Glyph = if item.open { .Down } else if v.rtl() { .Left } else { .Right }
+                Icon { glyph,color: .Some(fg) }.decorative(mut v,"mark",p)
+            }
             else if item.icon is .Some(glyph) { Icon { glyph,color: .Some(fg) }.decorative(mut v,"glyph",p) }
         }
         if !icons {

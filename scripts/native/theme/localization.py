@@ -128,6 +128,6 @@ def device_probe(h):
 
     def edits():
         for key, expected in [("c",filtered), ("BackSpace",full)]:
-            h.sp.run([h.home/"control","Plasma UI",key],check=True)
+            h.sp.run([h.home/"control","Plasma UI for Blood",key],check=True)
             h.until(lambda: results()==expected,"device results on "+key)
     return edits

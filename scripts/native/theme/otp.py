@@ -54,18 +54,35 @@ def exercise(h, root, theme, speech, proc, stats):
         node(h, root, text, role.LABEL)
 
     def painted(text):
-        # Every slot has an edge. Only the active one has the focus ring.
+        # Every slot has an edge. Only the active one has the focus colour, on all four sides.
         r = Atspi.Component.get_extents(node(h, root, label, entry), Atspi.CoordType.WINDOW)
         image = h.grab((r.x-5, r.y-5, r.x+r.width+5, r.y+r.height+5)).convert('RGB')
-        page, size, middle = image.getpixel((0, 0)), (r.width-40)/6, image.height//2
-        ringed = []
+        size, middle = (r.width-40)/6, image.height//2
+        focus = (0, 108, 121) if theme == 'light' else (0, 229, 255)
+
+        def lit(points):
+            return any(all(abs(a-b) < 40 for a, b in zip(image.getpixel(p), focus)) for p in points)
+
+        edged = []
         for i in range(6):
             left = 5+size*i+6*i+(10 if i > 2 else 0)
-            edge = {image.getpixel((round(left+dx), middle)) for dx in range(-1, 4)}
-            assert len(edge) > 1, (i, edge)
-            if image.getpixel((round(left+size/2), 2)) != page:
-                ringed.append(i)
-        assert ringed == [len(text)], ringed
+            x, near = round(left+size/2), range(-1, 3)
+            assert len({image.getpixel((round(left+dx), middle)) for dx in range(-1, 4)}) > 1, i
+            sides = [lit([(round(left)+d, middle) for d in near]), lit([(round(left+size)-1-d, middle) for d in near]),
+                lit([(x, 5+d) for d in near]), lit([(x, image.height-6-d) for d in near])]
+            assert all(sides) or not any(sides), (i, sides)
+            if all(sides):
+                edged.append(i)
+            if i < len(text):
+                # The digit sits in the middle of its slot.
+                inside = image.crop((round(left)+3, 8, round(left+size)-3, image.height-8)).convert('L')
+                fill = inside.getpixel((0, 0))
+                ink = inside.point([255 if abs(c-fill) > 60 else 0 for c in range(256)]).getbbox()
+                off = (ink[0]+ink[2]-inside.width)/2, (ink[1]+ink[3]-inside.height)/2
+                assert max(map(abs, off)) <= 2.5, (i, off)
+        assert edged == [len(text)], edged
+        # The page outside the slots stays clear: no second ring.
+        assert len({image.getpixel((x, 2)) for x in range(image.width)}) == 1, 'outer ring shows'
         for x in range(image.width):
             c = image.getpixel((x, middle))
             assert c[2] <= c[0]+80 or c[2] <= c[1]+40, 'native selection shows'

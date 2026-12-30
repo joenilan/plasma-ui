@@ -18,6 +18,17 @@ pub fn InputSpec.height(spec: InputSpec, p: Palette) -> f32 {
     })
 }
 
+// Blood draws the label as the hint of an empty field in the field's own ink.
+// Mute it so it does not read as a value. The caret keeps the full text color.
+/// `field_style` for a caller's own `v.field`. Pass whether the field is empty,
+/// so its hint is muted and its value is not.
+pub fn hinted_field_style<Msg>(mut v: ui.View<Msg>, empty: bool, p: Palette) -> ui.StyleId {
+    let style = field_style(mut v,p)
+    if !empty { return style }
+    let base = v.lookup_style(style)
+    v.style(ui.Style { color: .Some(ink(p.muted)),..base })
+}
+
 /// One native leaf at key. Keep read_only, selection and history on the
 /// caller's field. Apply the emitted change with field.apply_change(change).
 @inline
@@ -32,9 +43,10 @@ priv fn input_leaf<Msg>(mut v: ui.View<Msg>, key: str, label: str, field: ui.Tex
     spec: InputSpec, p: Palette, send: |move ui.FieldChange| -> Msg) {
     let m = p.metrics()
     let fg = if spec.disabled { p.disabled_ink() } else { p.text }
-    let edge = if spec.invalid { p.error } else if spec.disabled { p.outline } else { p.field_edge }
+    let hint = if !spec.disabled && field.value.len == 0 { p.muted } else { fg }
+    let edge = if spec.invalid { p.error } else if spec.disabled { p.disabled_edge() } else { p.field_edge }
     let style = v.style(ui.Style {
-        bg: .Some(ink(p.control)), color: .Some(ink(fg)), caret_ink: .Some(ink(fg)),
+        bg: .Some(ink(p.control)), color: .Some(ink(hint)), caret_ink: .Some(ink(fg)),
         pad: ui.Insets.xy(m.gap,m.row_pad), radius: p.tokens.corners.control,
         font: ui.Font.sized(p.tokens.type_scale.body,ui.FACE_REGULAR),
         border_w: p.tokens.interaction.stroke, border: .Some(if spec.joined { ui.Color.clear() } else { ink(edge) }),

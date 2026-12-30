@@ -212,3 +212,27 @@ test "fractional gap stays at least the requested distance after rounding on eit
         assert s.count == 1
     }
 }
+
+test "the focus edge surrounds the thumb being moved, not its half of the rail" {
+    for rtl in [false,true] {
+        let s = LoopCase { rtl }
+        let w = ui.Scene.new<LoopMsg>(320.0,240.0)
+        let sh = ui.FakeShell {}
+        let _ = w.step_with(s,mut sh,ui.OutlineText {},loop_draw)
+        let rail = w.rect_of(loop_root()) ?? ui.Rect.zero()
+        for ratio in [0.25f32,0.75] {
+            loop_input(mut s,mut w,mut sh,.Key { key: .Tab })
+            let shown = w.slab.shown
+            assert shown.focus_visible && shown.focus_anchor == ui.NO_NODE
+            let ring = ui.Rect.zero()
+            for i in 0..w.slab.v.decl.len() {
+                if w.slab.v.decl.id[i] == w.focused() { ring = shown.presented[i] }
+            }
+            let along = plasma.SLIDER_END_INSET+ratio*plasma.slider_travel(rail.w)
+            let center = rail.x+(if rtl { rail.w-along } else { along })
+            assert (ring.x+ring.w*0.5-center).abs() < 0.01
+            assert (ring.y+ring.h*0.5-rail.y-rail.h*0.5).abs() < 0.01
+            assert ring.w < 30.0 && ring.h < 34.0
+        }
+    }
+}

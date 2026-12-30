@@ -46,6 +46,6 @@ pub fn GridLayoutDemo.draw<Msg>(d: GridLayoutDemo, mut v: ui.View<Msg>, width: f
     }
     v.end(move root)
     let help = if small { "Widen to edit the layout" } else if d.edit.announcement.len > 0 { d.edit.announcement }
-        else { "Drag a title or +. Enter to move, Shift + arrows to resize." }
+        else { "Drag a title or corner. Enter to move, Shift + arrows to resize." }
     plasma.typography(mut v,"grid-help",help,.Caption,p)
 }

@@ -185,7 +185,7 @@ fn pane_sources(s: PaneSources,mut v: ui.View<PaneStudioEvent>,p: plasma.Palette
     pane_chip(mut v,"back","Back",p,.Sources(.Back))
     v.end(move bar)
     let filters = v.open_row("filters",ui.Box { w: .Fill,h: .Fixed(34.0),align: .Center,gap: 6.0 })
-    let style = plasma.field_style(mut v,p)
+    let style = plasma.hinted_field_style(mut v,s.query.len == 0,p)
     v.field("search","Find source",s.query,ui.FieldSpec { w: .Fill,h: .Fixed(34.0),style },{ move text => .Sources(.Query(move text)) })
     let labels = ["All","Favorites","Recent"]
     for i in 0..3u64 {

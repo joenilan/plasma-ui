@@ -96,7 +96,7 @@ pub fn DataGridDemo.draw<Msg: std.Storable>(d: DataGridDemo, mut v: ui.View<Msg>
     let root = v.open_col("tracks",ui.Box { w: .Fixed(width),gap: 8.0,pad: ui.Insets.all(6.0) })
     let row = ui.Box { gap: 6.0,align: .Center }
     let search = v.open_row("search",row)
-    let field = plasma.field_style(mut v,p)
+    let field = plasma.hinted_field_style(mut v,d.query.len == 0,p)
     v.field("query","Filter tracks",d.query,ui.FieldSpec { w: .Fill,h: .Fixed(p.metrics().control),style: field },
         { move q => send(.Query(move q)) })
     v.describe(0u8,"")

@@ -121,3 +121,30 @@ test "input keeps direct IDs and size contracts, skips disabled and preserves re
         assert !disabled.can_clear(s.blocked) && !normal.can_clear(s.locked)
     }
 }
+
+// The text and caret colors of a declared editor.
+priv fn editor_inks<Msg>(w: ui.Scene<Msg>, id: ui.Id) -> (Option<ui.Color>,Option<ui.Color>) {
+    let .Some(ix) = w.slab.v.decl.find(id) else { return (.None,.None) }
+    let style = w.slab.v.decl.style_of(ix.to_u64())
+    (style.color,style.caret_ink)
+}
+
+test "an empty input mutes its hint, keeps a full caret and restores the text color for a value" {
+    let s = InputFixture {}
+    s.blocked.value = ""
+    let p = plasma.Palette {}
+    let w = ui.Scene.new<InputTestMsg>(320.0,180.0)
+    let sh = ui.FakeShell {}
+    let id = plasma.input_editor_id(input_test_root())
+    let _ = w.step_with(s,mut sh,ui.OutlineText {},draw_inputs)
+    let empty = editor_inks(w,id)
+    assert empty.0 == .Some(plasma.ink(p.muted)) && empty.1 == .Some(plasma.ink(p.text))
+    // Read-only text is still a value. A disabled field keeps the disabled ink.
+    assert editor_inks(w,ui.key("inputs").child("locked")).0 == .Some(plasma.ink(p.text))
+    assert editor_inks(w,ui.key("inputs").child("blocked")).0 == .Some(plasma.ink(p.disabled_ink()))
+    w.input_with(mut s,.Focus(id),draw_inputs,input_test_update)
+    w.input_with(mut s,.Commit { text: "A" },draw_inputs,input_test_update)
+    let _ = w.step_with(s,mut sh,ui.OutlineText {},draw_inputs)
+    let typed = editor_inks(w,id)
+    assert s.editor.value == "A" && typed.0 == .Some(plasma.ink(p.text)) && typed.1 == empty.1
+}

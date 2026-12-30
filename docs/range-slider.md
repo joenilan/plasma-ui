@@ -16,7 +16,7 @@ The demo starts at 25–75 seconds. Its `SliderSpec` covers 0–100 in one-secon
 
 ## Input
 
-- Tab visits lower then upper horizontally, upper then lower vertically. Shift+Tab reverses that order. Arrows and wheel move one step, Page Up and Page Down ten. Home and End reach the focused thumb’s current limits. Activation advances one step.
+- Tab visits lower then upper horizontally, upper then lower vertically. Shift+Tab reverses that order. Arrows and wheel move one step, Page Up and Page Down ten. Home and End reach the focused thumb’s current limits. Activation advances one step. A thin `focus` edge surrounds the thumb being moved.
 - Horizontal RTL reverses Left, Right and horizontal wheel. Up always increases. A zero step gives continuous pointer input and one-percent key steps.
 - Press picks the nearest center and captures that thumb through release. The exact midpoint belongs to the right or bottom target. Coincident thumbs split there too. At either extreme the split moves one point toward the outer edge so pressing the shared center moves the thumb that can travel. The remaining outer margin still targets the stationary thumb.
 

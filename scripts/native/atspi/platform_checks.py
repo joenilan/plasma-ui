@@ -78,7 +78,7 @@ def recovery():
     with child(out/'accessible') as proc:
         # Navigate while the configured bus is missing. A later connection
         # must publish this page without an input event or another draw.
-        wait_for(lambda: sp.run([home/'control','Plasma UI','68','235']).returncode == 0, 'offline input')
+        wait_for(lambda: sp.run([home/'control','Plasma UI for Blood','68','235']).returncode == 0, 'offline input')
         time.sleep(.55)
         for attempt in range(2):
             with ExitStack() as bus:
@@ -103,7 +103,7 @@ def recovery():
                     print('Full bus restart matched, same application process')
                     sp.run([sys.executable, '-B', Path(__file__).with_name('values.py')],
                            check=True, timeout=25)
-                    control('Plasma UI')
+                    control('Plasma UI for Blood')
                     assert proc.wait(timeout=6) == 0
                 daemon.terminate()
                 daemon.wait(timeout=5)
@@ -131,7 +131,7 @@ def press(obj, name):
 def registered(proc, count):
     def lookup():
         assert proc.poll() is None
-        apps = [x for x in children(Atspi.get_desktop(0)) if x and x.get_name() == 'Plasma UI']
+        apps = [x for x in children(Atspi.get_desktop(0)) if x and x.get_name() == 'Plasma UI for Blood']
         if len(apps) == 1 and apps[0].get_child_count() == count:
             return apps[0]
     return wait_for(lookup, 'application registration')
@@ -254,7 +254,7 @@ with ExitStack() as stack:
     env = dict(os.environ)
     if is_x:
         late = stack.enter_context(child(out/'accessible', env=env))
-        wait_for(lambda: sp.run([home/'control','Plasma UI','68','235']).returncode == 0, 'late service input')
+        wait_for(lambda: sp.run([home/'control','Plasma UI for Blood','68','235']).returncode == 0, 'late service input')
         time.sleep(.4)
     stack.enter_context(child(libexec/'at-spi-bus-launcher','--launch-immediately'))
     sp.run(['gdbus','wait','--session','--timeout','5','org.a11y.Bus'],check=True)
@@ -267,7 +267,7 @@ with ExitStack() as stack:
         if is_x:
             late_root = registered(late, 1)
             wait_for(lambda: find(late_root, 'Session active'), 'late service snapshot')
-            control('Plasma UI')
+            control('Plasma UI for Blood')
             assert late.wait(timeout=6) == 0
             wait_for(lambda: late_root not in children(Atspi.get_desktop(0)), 'first application exit')
             print('Late session service discovery preserved the offline page')

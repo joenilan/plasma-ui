@@ -7,7 +7,6 @@ pub struct DockPanel { id: u64, title: str, locked: bool = false, required: bool
 @derive(Copy)
 pub enum DockSite { Tab(u64), Leading, Trailing, Above, Below }
 
-@derive(Copy)
 struct DockNode {
     tabs: [u64;8] = [0u64;8]
     count: u64 = 0
@@ -22,7 +21,12 @@ struct DockCut { column: bool = false, percent: u64 = 50 }
 /// Eight leaves imply at most seven binary splits and seven levels below root.
 /// Slot zero means absent. Node indices are valid only within one revision.
 pub struct DockLayout {
-    priv nodes: [DockNode;16] = [DockNode {};16]
+    priv nodes: [DockNode;16] = [
+        DockNode {}, DockNode {}, DockNode {}, DockNode {},
+        DockNode {}, DockNode {}, DockNode {}, DockNode {},
+        DockNode {}, DockNode {}, DockNode {}, DockNode {},
+        DockNode {}, DockNode {}, DockNode {}, DockNode {}
+    ]
     priv cuts: [DockCut;16] = [DockCut {};16]
     priv root: u64 = 1
     priv current: u64 = 1
@@ -86,7 +90,7 @@ fn DockLayout.replace_node(mut d: DockLayout, old: u64, next: u64) {
 
 // Splice the sibling into the parent's place when the last tab leaves.
 fn DockLayout.detach(mut d: DockLayout, g: u64, id: u64, keep: bool) {
-    let n = d.nodes[g]
+    let n = d.nodes[g].clone()
     let at = 0u64
     for i in 0..n.count {
         if n.tabs[i] != id { n.tabs[at] = n.tabs[i]; at += 1 }
@@ -94,7 +98,7 @@ fn DockLayout.detach(mut d: DockLayout, g: u64, id: u64, keep: bool) {
     n.tabs[at] = 0
     n.count = at
     if n.active == id { n.active = n.tabs[0] }
-    d.nodes[g] = n
+    d.nodes[g] = move n
     if at > 0 || g == d.root || keep { return }
     for i in 1u64..16u64 {
         let parent = d.nodes[i]
@@ -119,13 +123,13 @@ pub fn DockLayout.close(mut d: DockLayout, id: u64) -> bool {
 }
 
 fn DockLayout.insert_tab(mut d: DockLayout, g: u64, id: u64, index: u64) {
-    let n = d.nodes[g]
+    let n = d.nodes[g].clone()
     let j = n.count
     while j > index { n.tabs[j] = n.tabs[j-1]; j -= 1 }
     n.tabs[index] = id
     n.count += 1
     n.active = id
-    d.nodes[g] = n
+    d.nodes[g] = move n
     d.current = g
     d.serial += 1
 }
@@ -282,7 +286,7 @@ pub fn DockLayout.restore(base: DockLayout, text: str) -> DockLayout {
     }
     for p in base.catalog { d.catalog.push(p.clone()) }
     for i in 1u64..16u64 {
-        let n = d.nodes[i]
+        let n = d.nodes[i].clone()
         for j in 0..n.count {
             let key = n.tabs[j]
             if d.find(key) == d.catalog.len() { d.detach(i,key,false) }

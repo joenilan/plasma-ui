@@ -1,4 +1,4 @@
-# Plasma 0.2.0 · Blood package candidate
+# Plasma UI for Blood 0.2.0 · Blood package candidate
 
 **2026-12-29 · [412460a](https://github.com/zomlit/plasma-ui/commit/412460a823175d227571e1379946772dcd3c0d8b) · Unreleased**
 

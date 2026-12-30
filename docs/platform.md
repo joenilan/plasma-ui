@@ -16,7 +16,7 @@ the consuming workspace. It covers the SDK's native notification calls.
 
 ```blood
 grants: [
-    Grant { via: ["plasma.desktop", "ui.desktop"], allow_ffi: true }
+    Grant { via: ["plasma.desktop", "ui.desktop"], source: .Blood, allow_ffi: true }
 ]
 ```
 

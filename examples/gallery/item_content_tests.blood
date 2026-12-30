@@ -118,7 +118,8 @@ test "empty guidance wraps above the optional action and passive states add no t
         let button = w.rect_of(action) ?? ui.Rect.zero()
         assert title.h > 0.0 && title.bottom() <= guidance.y
         assert guidance.h > 20.0 && guidance.bottom() <= button.y
-        assert button.h >= plasma.MIN_TARGET && button.w == guidance.w
+        assert button.h >= plasma.MIN_TARGET && button.x == guidance.x
+        assert button.w > plasma.MIN_TARGET && button.w < guidance.w
         assert button.x > 0.0 && button.right() < 300.0
         for _ in 0..3u64 { w.input_with(mut s,.Key { key: .Tab },draw_item_content,item_content_hit) }
         assert w.focused() == plasma.item_id(root.child("plain"))

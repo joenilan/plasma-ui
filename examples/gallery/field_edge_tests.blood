@@ -36,7 +36,7 @@ priv fn edge_names(s: gallery.State, mut v: ui.View<gallery.Msg>) {
     }
 }
 
-priv fn edge_of(w: ui.Scene<gallery.Msg>, id: ui.Id) -> ui.Style {
+priv fn edge_of<Msg>(w: ui.Scene<Msg>, id: ui.Id) -> ui.Style {
     for i in 0..w.slab.v.decl.len() {
         if w.slab.v.decl.id[i] == id { return w.slab.v.decl.style_of(i) }
     }
@@ -54,6 +54,39 @@ test "a select trigger has the field edge, and the quieter outline when disabled
         let some = plasma.select_trigger_id(ui.key("edges").child("some"))
         let none = plasma.select_trigger_id(ui.key("edges").child("none"))
         assert edge_of(w,some).border == .Some(plasma.ink(p.field_edge))
-        assert edge_of(w,none).border == .Some(plasma.ink(p.outline))
+        assert edge_of(w,none).border == .Some(plasma.ink(p.disabled_edge()))
+    }
+}
+
+test "a disabled edge is at least 1.5 times fainter than a live one in every theme" {
+    for p in [plasma.Palette {},plasma.Palette.light(),plasma.Palette.contrast()] {
+        for ground in [p.background,p.surface,p.control] {
+            let live = ui.tokens.contrast_ratio(p.field_edge,ground)
+            let off = ui.tokens.contrast_ratio(p.disabled_edge(),ground)
+            assert live >= off*1.5
+        }
+    }
+    let high = plasma.Palette.contrast()
+    assert ui.tokens.contrast_ratio(high.disabled_edge(),high.background) >= 3.0
+}
+
+fn edge_switches(p: plasma.Palette, mut v: ui.View<u64>) {
+    v.col("switches",ui.Box {}) { mut v =>
+        for i in 0..4u64 {
+            plasma.Switch { checked: i%2 == 1,disabled: i > 1 }.render(mut v,"abcd"[i..i+1],"Sync",p,i)
+        }
+    }
+}
+
+test "a disabled switch is an outline and never matches a live one" {
+    for p in [plasma.Palette {},plasma.Palette.light(),plasma.Palette.contrast()] {
+        let w = ui.Scene.new<u64>(360.0,300.0)
+        let sh = ui.FakeShell {}
+        let _ = w.step_with(p,mut sh,ui.OutlineText {},edge_switches)
+        for i in 0..4u64 {
+            let rail = edge_of(w,ui.key("switches").child("abcd"[i..i+1]).child("face").child("rail"))
+            assert rail.bg.is_none() == (i > 1)
+            assert rail.border == (if i > 1 { .Some(plasma.ink(p.disabled_ink())) } else { .None })
+        }
     }
 }

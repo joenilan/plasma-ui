@@ -70,16 +70,6 @@ priv fn mark_header<Msg>(mut v: ui.View<Msg>, column: u64, table: ui.Id) {
     mark_grid(mut v,MARK_TABLE_HEADER,column,table.bits & 0xffffffff,table.bits >> 32)
 }
 
-// Blood rings the last shape that names the focused control, 3.5 points out.
-// This one sits far enough inside the current cell to keep the whole ring
-// between its outline and its text, where no neighbor can cover it.
-fn cell_ring<Msg>(mut v: ui.View<Msg>, owner: ui.Id, p: Palette) {
-    let style = v.style(ui.Style { focus_for: owner })
-    v.col("focus",ui.Box { w: .Fill,h: .Fill,pad: ui.Insets.all(3.5+p.tokens.interaction.stroke) }) { mut v =>
-        v.rect("ring",ui.Box { w: .Fill,h: .Fill,style })
-    }
-}
-
 priv fn table_input<Msg>(mut v: ui.View<Msg>, columns: [TableColumn], cells: [str], p: Palette,
     pos: TableCursor, visible: u64, sortable: bool, selected: Option<u64>, heading: str, send: |TableEvent| -> Msg) {
     let n = columns.len()
@@ -174,10 +164,10 @@ priv fn table_rows<Msg>(mut v: ui.View<Msg>, columns: [TableColumn], cells: [str
     let text = type_style(mut v,p.tokens.type_scale.body,ui.FACE_REGULAR,p.text)
     let cell = ui.Style { bg: .Some(ink(p.surface)),font: ui.Font.sized(0.0,0u8),color: .Some(ui.Color.clear()),
         hover_bg: .Some(ink(p.hover)),border_w: p.tokens.interaction.stroke,
-        border: .Some(ui.Color.clear()),pressed_border: .Some(ink(p.focus)),radius: p.tokens.corners.row }
+        border: .Some(ui.Color.clear()),radius: p.tokens.corners.row }
     let target = v.style(cell)
-    let focus = v.style(ui.Style { border: .Some(ink(p.focus)),..cell })
-    let focus_selected = v.style(ui.Style { bg: .Some(p.selected_fill()),border: .Some(ink(p.focus)),..cell })
+    let here_style = v.style(ui.Style { border: .Some(ink(p.field_edge)),..cell })
+    let here_chosen = v.style(ui.Style { bg: .Some(p.selected_fill()),border: .Some(ink(p.field_edge)),..cell })
     let chosen = v.style(ui.Style { bg: .Some(p.selected_fill()),hover_bg: .Some(p.selected_fill()),..cell })
     for i in cursor.first..std.num.min<u64>(rows,cursor.first+limit) {
         v.row_ix(i,ui.Box { h: .Fixed(m.control) }) { mut v =>
@@ -191,12 +181,12 @@ priv fn table_rows<Msg>(mut v: ui.View<Msg>, columns: [TableColumn], cells: [str
                     let style = if selected == .Some(i) { chosen } else { target }
                     let flags = if selected == .Some(i) { ui.SELECTED | ui.SELECTABLE } else if sortable { ui.SELECTABLE } else { 0u8 }
                     v.row("face",ui.Box { w: .Fill,h: .Fill,align: .Center,pad: padding,
-                        style: if !here { style } else if selected == .Some(i) { focus_selected } else { focus },
+                        style: if !here { style } else if selected == .Some(i) { here_chosen } else { here_style },
                         justify: match columns[j].align { .Start => .Start, .End => .End, .Center => .Center } }) { mut v =>
                         v.text("value",cells[at],if selected == .Some(i) { accent } else { text })
                         v.describe(flags,"${columns[j].title}, ${i+1} / ${rows}")
                     }
-                    if here { cell_ring(mut v,owner,p) }
+                    if here { focus_edge(mut v,owner,p.tokens.corners.row,p) }
                 }
             }
         }
@@ -241,8 +231,8 @@ pub fn data_table<Msg>(mut v: ui.View<Msg>, key: str, columns: [TableColumn], ce
     let head = type_style(mut v,p.tokens.type_scale.caption,ui.FACE_SEMIBOLD,p.text)
     let style = v.style(ui.Style { bg: .Some(ink(p.control)),hover_bg: .Some(ink(p.hover)),
         color: .Some(ui.Color.clear()),font: ui.Font.sized(0.0,0u8),radius: p.tokens.corners.row })
-    let focus = v.style(ui.Style { bg: .Some(ink(p.control)),border_w: p.tokens.interaction.stroke,
-        border: .Some(ink(p.focus)),radius: p.tokens.corners.row })
+    let here_style = v.style(ui.Style { bg: .Some(ink(p.control)),border_w: p.tokens.interaction.stroke,
+        border: .Some(ink(p.field_edge)),radius: p.tokens.corners.row })
     let pos = if (cursor.header && cursor.at >= n) || (!cursor.header && cursor.at >= cells.len()) {
         TableCursor {}
     } else { cursor }
@@ -260,7 +250,7 @@ pub fn data_table<Msg>(mut v: ui.View<Msg>, key: str, columns: [TableColumn], ce
                 v.stack_ix(i,ui.Box { w: .Fill,h: .Fill }) { mut v =>
                     mark_header(mut v,i,owner)
                     v.row("face",ui.Box { w: .Fill,h: .Fill,align: .Center,pad: ui.Insets.xy(m.action_pad,0.0),
-                        style: if here { focus } else { style },
+                        style: if here { here_style } else { style },
                         justify: match columns[i].align { .Start => .Start, .End => .End, .Center => .Center } }) { mut v =>
                         v.text("title",columns[i].title,head)
                         v.describe(0u8,"${words.sort_by} ${columns[i].title} ${order}")
@@ -272,7 +262,7 @@ pub fn data_table<Msg>(mut v: ui.View<Msg>, key: str, columns: [TableColumn], ce
                             }
                         }
                     }
-                    if here { cell_ring(mut v,owner,p) }
+                    if here { focus_edge(mut v,owner,p.tokens.corners.row,p) }
                 }
             }
         }

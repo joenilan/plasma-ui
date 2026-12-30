@@ -11,6 +11,12 @@ if os.getenv("PLASMA_PRIVATE_XVFB") != "1" or os.getenv("PLASMA_PRIVATE_ATSPI") 
     raise SystemExit("Use scripts/test-panes on its private display.")
 
 out = Path("build/panes-check")
+if os.getenv("PLASMA_STUDIO_APPEARANCE"):
+    variant = os.environ["PLASMA_STUDIO_APPEARANCE"]
+    if variant not in {f"{m}-{d}" for m in ("dark", "light", "contrast") for d in ("regular", "compact")}:
+        raise ValueError("Invalid Studio appearance")
+    out = out / variant
+    out.mkdir(exist_ok=True)
 x = C.CDLL("libX11.so.6")
 xt = C.CDLL("libXtst.so.6")
 x.XOpenDisplay.restype = C.c_void_p
@@ -105,7 +111,7 @@ def close(window):
     sync(.36)
 
 
-def tree(target=None):
+def tree(target=None, bounds=False):
     # A new reader avoids testing a stale, cached accessibility tree.
     result = subprocess.run(["python3", "-B", "-c", """
 import gi, sys
@@ -113,12 +119,18 @@ target = sys.argv[1]
 gi.require_version("Atspi", "2.0")
 from gi.repository import Atspi
 def walk(obj):
+    if sys.argv[2] == "1" and obj.get_component_iface() and obj.get_name() and obj.get_role() not in (
+            Atspi.Role.APPLICATION, Atspi.Role.FRAME, Atspi.Role.DESKTOP_FRAME, Atspi.Role.PANEL):
+        r = Atspi.Component.get_extents(obj, Atspi.CoordType.WINDOW)
+        print("BOUNDS", r.x, r.y, r.width, r.height, obj.get_role_name(), obj.get_name())
     if target and target == obj.get_name() and obj.get_component_iface():
         r = Atspi.Component.get_extents(obj, Atspi.CoordType.WINDOW)
         print("LOCATION", r.x + r.width//2, r.y + r.height//2)
     print(obj.get_role_name(), obj.get_name() or "", obj.get_description() or "", Atspi.Text.get_text(obj, 0, -1) if obj.get_text_iface() else "")
     if obj.get_state_set().contains(Atspi.StateType.FOCUSED):
         print("focused", obj.get_name())
+    if obj.get_role() == Atspi.Role.TOGGLE_BUTTON and obj.get_state_set().contains(Atspi.StateType.PRESSED):
+        print("pressed", obj.get_name())
     if obj.get_state_set().contains(Atspi.StateType.SELECTED):
         print("selected", obj.get_name())
     if obj.get_role() == Atspi.Role.SLIDER and obj.get_value_iface():
@@ -142,7 +154,7 @@ try:
     walk(Atspi.get_desktop(0))
 finally:
     Atspi.exit()
-""", target or ""], check=True, text=True, stdout=subprocess.PIPE, timeout=4)
+""", target or "", "1" if bounds else "0"], check=True, text=True, stdout=subprocess.PIPE, timeout=4)
     return result.stdout
 
 
@@ -895,7 +907,7 @@ def lifecycle():
     position(other, 950)
     type_keys("memo")
     capture("two", (1530, 480))
-    check("heading Episode structure", "frame Plasma · Detached", "heading Recording notes", "entry Add a note  studiomemo")
+    check("heading Episode structure", "frame Plasma UI for Blood · Detached", "heading Recording notes", "entry Add a note  studiomemo")
     click(1430, 32)
     sync(.38)
     scaled = capture("scale", (1675, 514))
@@ -909,7 +921,7 @@ def lifecycle():
     geom = [C.c_ulong(), C.c_int(), C.c_int()] + [C.c_uint() for _ in range(4)]
     x.XGetGeometry(display, other, *[C.byref(i) for i in geom])
     assert (geom[3].value, geom[4].value) == (725, 513)
-    check("frame Plasma · Detached", "button 125%", "studiomemo")
+    check("frame Plasma UI for Blood · Detached", "button 125%", "studiomemo")
     close(other)
     lookup(b"Detached", False)
     x.XSetInputFocus(display, home, 2, 0)
@@ -936,7 +948,7 @@ def lifecycle():
         raise RuntimeError("Wrong survivor")
     type_keys("next")
     capture("promoted", (1530, 470))
-    check("frame Plasma · Documents", "heading Recording notes", "entry Add a note  studiomemohometracknext")
+    check("frame Plasma UI for Blood · Documents", "heading Recording notes", "entry Add a note  studiomemohometracknext")
     chord(b"Control_L", "s")
     check("page tab Notes Saved", "heading Recording notes", "label Saved", "studiomemohometracknext")
     close(replacement)

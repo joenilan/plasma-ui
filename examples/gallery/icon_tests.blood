@@ -33,7 +33,7 @@ test "icon size falls back for invalid input and clamps finite positive extremes
 test "glyph strokes stay inside their square including caps and scale without drift" {
     let w = ui.Scene.new<u64>(100.0,100.0)
     let sh = ui.FakeShell {}
-    for glyph in [plasma.Glyph.Camera,.Mic,.Music,.Headphones,.Arrow,.Check,.Close,.Alert,.Monitor,.Sliders,.Copy,.Menu,.Up,.Down] {
+    for glyph in [plasma.Glyph.Camera,.Mic,.Music,.Headphones,.Arrow,.Check,.Close,.Alert,.Monitor,.Sliders,.Copy,.Menu,.Up,.Down,.Left,.Right,.Plus,.Minus,.More,.Minimize,.Maximize] {
         for size in [8.0f32,16.0,48.0] {
             let s = IconFixture { icon: plasma.Icon { glyph, size } }
             w.invalidate()

@@ -185,7 +185,7 @@ pub fn slider<Msg>(mut v: ui.View<Msg>, key: str, label: str, value: f32, format
             let end = s.length-start
             let at = start+(end-start)*ratio
             let center = cross*0.5
-            let rail = if s.disabled { p.outline } else { s.style.rail ?? p.track }
+            let rail = if s.disabled { p.disabled_edge() } else { s.style.rail ?? p.track }
             let fill = if s.disabled { p.track } else { s.style.fill ?? p.accent }
             stroke(mut c,s.vertical,start,end,center,4.0,rail)
             stroke(mut c,s.vertical,start,at,center,4.0,fill)

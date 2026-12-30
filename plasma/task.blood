@@ -61,7 +61,8 @@ pub fn Task.render<Msg>(t: Task, mut v: ui.View<Msg>, key: str, open: bool, p: P
         pad: ui.Insets.zero(),pressed_border: .Some(ink(p.focus)) })
     v.button_box("control",t.title,.Fill,.Fill,hit,send(.Toggle))
     v.describe((if t.disabled { ui.DISABLED } else { 0u8 }) | (if open { ui.EXPANDED } else { 0u8 }),t.status.label())
-    let face = v.open_row("face",ui.Box { w: .Fill,min_h: p.metrics().control,align: .Center,gap: 6.0 })
+    let face = v.open_row("face",ui.Box { w: .Fill,min_h: p.metrics().control,align: .Center,gap: 6.0,
+        pad: ui.Insets.xy(p.tokens.space.row,0.0) })
     v.decorative()
     t.face(mut v,p,.Some(open))
     v.end(move face)
@@ -143,16 +144,15 @@ pub fn Plan.render<Msg>(d: Plan, mut v: ui.View<Msg>, key: str, p: Palette, send
     let caption = type_style(mut v,p.tokens.type_scale.caption,ui.FACE_MEDIUM,p.muted)
     v.text("summary",d.summary,caption)
     let h = p.metrics().control
-    let focus_for = v.scope_id().child("rows")
+    let owner = v.scope_id().child("rows")
     let rows = v.open_col("rows",ui.Box { w: .Fill })
     for i in 0..d.tasks.len() {
         let active = d.enabled(i) && i == d.cursor
-        let style = v.style(ui.Style { clip_children: true,radius: p.tokens.corners.row,
-            border: .Some(ui.Color.clear()),border_w: p.tokens.interaction.stroke,
-            focus_for: if active { focus_for } else { ui.Id.none() },pressed_border: .Some(ink(p.focus)) })
-        let row = v.open_row_ix(i,ui.Box { w: .Fill,h: .Fixed(h),align: .Center,gap: 6.0,style })
+        let style = v.style(ui.Style { clip_children: true,radius: p.tokens.corners.row })
+        let row = open_item(mut v,i,active,ui.Box { w: .Fill,h: .Fixed(h),align: .Center,gap: 6.0,
+            pad: ui.Insets.xy(p.tokens.space.row,0.0),style })
         d.tasks[i].face(mut v,p,.Some(d.expanded == .Some(i)))
-        v.end(move row)
+        end_item(mut v,move row,owner,p.tokens.corners.row,p)
     }
     v.end(move rows)
     if d.enabled(d.cursor) {

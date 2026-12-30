@@ -101,7 +101,8 @@ fn pane_artwork(s: PaneArtwork,mut v: ui.View<PaneStudioEvent>,p: plasma.Palette
     pane_chip(mut v,"back","Back",p,.Artwork(.Back))
     v.end(move bar)
     let size = ui.Size { w,h: 238.0 }
-    let bg = v.style(ui.Style { focus_for: v.scope_id().child("raster").child("pixels"),radius: p.tokens.corners.row })
+    let edge = v.style(ui.Style { border: .Some(ui.Color.clear()),border_w: p.tokens.interaction.stroke,
+        pressed_border: .Some(plasma.ink(p.focus)),radius: p.tokens.corners.row })
     let frame = v.open_stack("raster",ui.Box { w: .Fixed(w),h: .Fixed(size.h) })
     let percent = if s.missing { 100.0 } else { s.split }
     v.canvas_static("upper",size) { mut c =>
@@ -112,13 +113,17 @@ fn pane_artwork(s: PaneArtwork,mut v: ui.View<PaneStudioEvent>,p: plasma.Palette
         s.view.compare(mut c,size,s.width.to_u64(),s.height.to_u64(),s.pixels,s.alternate,percent,3)
     }
     v.decorative()
-    v.canvas_static_styled("pixels",size,bg) { mut c =>
+    v.canvas_static("lower",size) { mut c =>
         s.view.compare(mut c,size,s.width.to_u64(),s.height.to_u64(),s.pixels,s.alternate,percent,6)
         if !s.missing {
             let x = w*percent/100.0
             c.line(ui.canvas.Pt.new(x,0.0),ui.canvas.Pt.new(x,238.0),ui.canvas.StrokeStyle { width: 2.0,ink: plasma.ink(p.focus) })
         }
     }
+    v.decorative()
+    // Blood paints no border on a canvas. This clear layer takes the input and
+    // draws the focus edge above the picture.
+    v.rect("pixels",ui.Box { w: .Fixed(w),h: .Fixed(size.h),style: edge })
     v.describe_image("Artwork inspector")
     v.describe(0u8,s.info)
     v.on_key(.Home,ui.Mods {},.Artwork(.Fit(w)))

@@ -37,18 +37,19 @@ pub fn Switch.render<Msg>(s: Switch, mut v: ui.View<Msg>, key: str, label: str, 
         if s.disabled || detail.len > 0 { v.describe(if s.disabled { ui.DISABLED } else { 0u8 },detail) }
 
         // Let Blood mirror both rows together, including the thumb's spacer.
+        // The label needs more room than the round rail beside the focus ring.
+        let near: f32 = if s.placement is .Before { p.tokens.space.related } else { p.tokens.space.tight }
+        let far: f32 = if s.placement is .After { p.tokens.space.related } else { p.tokens.space.tight }
         let face = direction_style(mut v,if s.rtl { .RightToLeft } else { .LeftToRight })
         v.row("face",ui.Box { style: face, w: .Hug, min_h: h, align: .Center,
-            gap: m.gap, pad: ui.Insets.xy(3.0,0.0) }) { mut v =>
+            gap: m.gap, pad: ui.Insets { left: near,right: far } }) { mut v =>
             v.decorative()
             let fg = if s.disabled { p.disabled_ink() } else { p.text }
             let text = type_style(mut v,p.tokens.type_scale.label,ui.FACE_MEDIUM,fg)
             if s.placement is .Before {
                 v.text("label",label,text)
             }
-            let fill = if s.disabled { p.disabled_ink() } else if s.checked { p.accent } else { p.track }
-            let rail = v.style(ui.Style { corners: .Capsule, bg: .Some(ink(fill)) })
-            let knob = v.style(ui.Style { corners: .Circle, bg: .Some(ink(if s.checked { p.active_thumb } else { p.thumb })) })
+            let (rail,knob) = switch_look(mut v,s.checked,s.disabled,p)
             v.row("rail",ui.Box { w: .Fixed(width), h: .Fixed(diameter+4.0), style: rail,
                 pad: ui.Insets.all(2.0), align: .Center }) { mut v =>
                 if s.checked { v.space() }
@@ -59,4 +60,16 @@ pub fn Switch.render<Msg>(s: Switch, mut v: ui.View<Msg>, key: str, label: str, 
             }
         }
     }
+}
+
+/// The rail and knob. A disabled switch keeps an outline and loses its fill, as
+/// buttons do. A gray fill would look the same as a switch that is merely off.
+priv fn switch_look<Msg>(mut v: ui.View<Msg>, checked: bool, disabled: bool, p: Palette) -> (ui.StyleId, ui.StyleId) {
+    if disabled {
+        let off = ink(p.disabled_ink())
+        return (v.style(ui.Style { corners: .Capsule,border: .Some(off),border_w: p.tokens.interaction.stroke }),
+            v.style(ui.Style { corners: .Circle,bg: .Some(off),border: .Some(ink(p.surface)),border_w: 1.0 }))
+    }
+    (v.style(ui.Style { corners: .Capsule,bg: .Some(ink(if checked { p.accent } else { p.track })) }),
+        v.style(ui.Style { corners: .Circle,bg: .Some(ink(if checked { p.active_thumb } else { p.thumb })) }))
 }

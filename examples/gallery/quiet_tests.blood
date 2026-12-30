@@ -10,12 +10,19 @@ test "quiet overrides keep themed focus, disabled ink and other actions intact" 
             plasma.button(mut v,"base","Base",.Quiet,p,1)
             plasma.button_with(mut v,"reset","Reset",spec,p,2)
             plasma.button_with(mut v,"disabled","Reset",plasma.ButtonSpec { disabled: true, ..spec },p,3)
+            plasma.button_with(mut v,"opaque","Base",plasma.ButtonSpec { kind: .Quiet, quiet: plasma.QuietStyle { transparent: false } },p,5)
+            plasma.button_with(mut v,"off","Save",plasma.ButtonSpec { kind: .Primary, disabled: true },p,6)
             plasma.button_with(mut v,"save","Save",plasma.ButtonSpec { kind: .Primary, quiet },p,4)
             let base = v.decl.style_of(0)
             let reset = v.decl.style_of(1)
             let disabled = v.decl.style_of(2)
-            let save = v.decl.style_of(3)
-            assert base.bg == .Some(plasma.ink(p.surface)) && base.font.face == ui.FACE_MEDIUM
+            let opaque = v.decl.style_of(3)
+            let off = v.decl.style_of(4)
+            let save = v.decl.style_of(5)
+            assert opaque.bg == .Some(plasma.ink(p.surface)) && opaque.pressed_border == base.pressed_border
+            // A disabled action keeps an outline but no longer looks like a neutral button.
+            assert off.bg == .Some(ui.Color.clear()) && off.hover_bg == off.bg && off.border == .Some(plasma.ink(p.border))
+            assert base.bg == .Some(ui.Color.clear()) && base.font.face == ui.FACE_MEDIUM
             assert reset.bg == .Some(ui.Color.clear()) && reset.border == .Some(ui.Color.clear())
             assert reset.color == .Some(plasma.ink(p.focus)) && reset.font.face == ui.FACE_REGULAR
             assert reset.hover_bg == .Some(plasma.ink(p.hover)) && reset.pressed_border == base.pressed_border

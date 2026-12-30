@@ -48,7 +48,7 @@ def until(fn, name):
 
 
 def control(*args):
-    sp.run([home/"control", "Plasma UI", *map(str,args)], check=True)
+    sp.run([home/"control", "Plasma UI for Blood", *map(str,args)], check=True)
     drain(.18)
 
 
@@ -117,7 +117,7 @@ def measure(exe, name, run, probe=None):
 
                 def edits():
                     for key, color in [("Right",light),("Left",dark)]:
-                        sp.run([home/"control","Plasma UI",key],check=True)
+                        sp.run([home/"control","Plasma UI for Blood",key],check=True)
                         expect(color)
             before = sample()
             for _ in range(10):
@@ -149,7 +149,7 @@ def tree(obj):
 
 
 def app():
-    return next((x for x in children(Atspi.get_desktop(0)) if x.get_name() == "Plasma UI"), None)
+    return next((x for x in children(Atspi.get_desktop(0)) if x.get_name() == "Plasma UI for Blood"), None)
 
 
 def setting(root, name):
