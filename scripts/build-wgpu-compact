@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Build a private Linux wgpu-native v29.0.1.1 with smaller Vulkan pools.
+# Same upstream archive and header as the LinX Blood console memory trial.
+set -euo pipefail
+[[ $# == 2 ]] || { echo "usage: $0 wgpu-native.tar.gz NEW_OUTPUT_DIRECTORY" >&2; exit 2; }
+archive=$(realpath -e "$1")
+header=$(dirname "$0")/../build/wgpu-native/include/webgpu/webgpu.h
+revision=6aed50955d934ac36049ba8d002034841633ae02
+printf '%s  %s\n' bff001ca2f891d13dd9b5bd1fd6efc2003c54cfed9cdb21d3f84fc16d549e335 "$archive" \
+    a483031c3fed05ea5dd1c74082a71676c46c5b2b820ccca10da515c033efc997 "$header" | sha256sum -c -
+mkdir -m 700 -- "$2"
+out=$(realpath "$2")
+tar --exclude="*/rust-toolchain.toml" -xzf "$archive" -C "$out"
+src="$out/wgpu-native-$revision"
+cmp "$(dirname "$header")/wgpu.h" "$src/ffi/wgpu.h"
+cp "$header" "$src/ffi/webgpu-headers/webgpu.h"
+cd "$src"
+python3 - <<'PY'
+from pathlib import Path
+file = Path("src/conv.rs")
+source = file.read_text()
+old = "memory_hints: Default::default(),"
+if source.count(old) != 1:
+    raise SystemExit("Unexpected WebGPU descriptor")
+file.write_text(source.replace(old, "memory_hints: wgt::MemoryHints::MemoryUsage,"))
+PY
+cargo rustc --lib --crate-type cdylib --release --frozen -j4 \
+    --message-format=json-render-diagnostics | python3 -c '
+import json, sys
+from pathlib import Path
+artifacts = [p for row in map(json.loads, sys.stdin)
+             if row.get("reason") == "compiler-artifact" and row["target"]["name"] == "wgpu_native"
+             for p in row["filenames"] if p.endswith("/libwgpu_native.so")]
+if len(artifacts) != 1:
+    raise SystemExit("Expected one wgpu-native library")
+Path("../library.path").write_text(str(Path(artifacts[0]).resolve(strict=True)) + "\n")
+'
+mkdir "$out/lib"
+cp "$(cat "$out/library.path")" "$out/lib/libwgpu_native.so"
+sha256sum "$out/lib/libwgpu_native.so" Cargo.lock src/conv.rs
