@@ -50,7 +50,7 @@ priv fn reverse_button(mut v: ui.View<Msg>, d: MediaDemo, p: plasma.Palette) {
 }
 
 fn media_example(d: MediaDemo, art: Artwork, mut v: ui.View<Msg>, p: plasma.Palette, inner: f32) {
-    let label = plasma.type_style(mut v,p.tokens.type_scale.caption,ui.FACE_MEDIUM,p.accent)
+    let label = plasma.type_style(mut v,p.tokens.type_scale.caption,ui.FACE_MEDIUM,p.muted)
     let title = plasma.type_style(mut v,p.tokens.type_scale.label,ui.FACE_SEMIBOLD,p.text)
     let note = plasma.type_style(mut v,p.tokens.type_scale.body,ui.FACE_REGULAR,p.muted)
     let row = if p.density is .Compact { 40.0f32 } else { 46.0f32 }

@@ -324,7 +324,7 @@ priv fn grid_header<Msg>(mut v: ui.View<Msg>, c: DataGridColumn, column: u64, ta
     mark_header(mut v,column,table)
     // Square, so each title and its edge join into one band like the cells below.
     let action = ui.Style { bg: .Some(ink(p.control)),hover_bg: .Some(ink(p.hover)),color: .Some(ui.Color.clear()),
-        border: .Some(ui.Color.clear()),border_w: p.tokens.interaction.stroke,pressed_border: .Some(ink(p.focus)),
+        border: .Some(ui.Color.clear()),border_w: p.tokens.interaction.stroke,pressed_border: p.focus_border(),
         font: ui.Font.sized(0.0,0u8),pad: ui.Insets.zero() }
     let face = v.open_stack("title",ui.Box { w: .Fill,h: .Fill,align: .Center,justify: .Center })
     let hit = v.style(action)
@@ -431,9 +431,8 @@ pub fn DataGrid.render<Msg: std.Storable>(g: DataGrid, mut v: ui.View<Msg>, key:
     let val_font = ui.Font.sized(p.tokens.type_scale.body,ui.FACE_MEDIUM)
     let val_style = v.style(ui.Style { font: val_font,color: .Some(ink(color)) })
     let hover_ink = ink(p.hover)
-    let here_ink = ink(p.field_edge)
     let sel_ink: Option<ui.Color> = .None
-    let cell_styles: [Option<ui.StyleId>;4] = [.None,.None,.None,.None]
+    let cell_styles: [Option<ui.StyleId>;2] = [.None,.None]
     for r in g.first..end {
         let record = g.rows[r]
         let on = g.selected(record.id)
@@ -451,7 +450,7 @@ pub fn DataGrid.render<Msg: std.Storable>(g: DataGrid, mut v: ui.View<Msg>, key:
             left -= w
             let c = g.columns[i]
             let here = !g.disabled && r == g.row && i == g.column
-            let key_ix = (if on { 1u64 } else { 0u64 }) | (if here { 2u64 } else { 0u64 })
+            let key_ix = if on { 1u64 } else { 0u64 }
             let cell = match cell_styles[key_ix] {
                 .Some(id) => id
                 .None => {
@@ -462,7 +461,7 @@ pub fn DataGrid.render<Msg: std.Storable>(g: DataGrid, mut v: ui.View<Msg>, key:
                         }
                     } else { surface_ink }
                     let id = v.style(ui.Style { bg: .Some(bg),
-                        border_w: p.tokens.interaction.stroke,border: .Some(if here { here_ink } else { ui.Color.clear() }),
+                        border_w: p.tokens.interaction.stroke,border: .Some(ui.Color.clear()),
                         hover_bg: .Some(if on { bg } else { hover_ink }),clip_children: true })
                     cell_styles[key_ix] = .Some(id)
                     id

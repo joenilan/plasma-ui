@@ -144,7 +144,7 @@ pub fn calendar<Msg>(mut v: ui.View<Msg>, key: str, c: Calendar, locale: Locale,
         let day_plain: Option<ui.StyleId> = .None
         let day_active: Option<ui.StyleId> = .None
         let hover_ink = ink(p.hover)
-        let focus_ink = ink(p.focus)
+        let focus_ink = p.focus_border()
         let stroke = p.tokens.interaction.stroke
         let radius = p.tokens.corners.row
         for week in 0..((skip+last+6)/7) {
@@ -161,7 +161,7 @@ pub fn calendar<Msg>(mut v: ui.View<Msg>, key: str, c: Calendar, locale: Locale,
                         .None => {
                             let id = v.style(ui.Style { bg: .Some(p.selected_fill()),
                                 hover_bg: .Some(hover_ink),border_w: stroke,border: .Some(ui.Color.clear()),
-                                pressed_border: .Some(focus_ink),radius,font: ui.Font.sized(0.0,0u8),
+                                pressed_border: focus_ink,radius,font: ui.Font.sized(0.0,0u8),
                                 color: .Some(ui.Color.clear()) })
                             day_active = .Some(id)
                             id
@@ -173,7 +173,7 @@ pub fn calendar<Msg>(mut v: ui.View<Msg>, key: str, c: Calendar, locale: Locale,
                         .None => {
                             let id = v.style(ui.Style { bg: .Some(ink(p.surface)),
                                 hover_bg: .Some(hover_ink),border_w: stroke,border: .Some(ui.Color.clear()),
-                                pressed_border: .Some(focus_ink),radius,font: ui.Font.sized(0.0,0u8),
+                                pressed_border: focus_ink,radius,font: ui.Font.sized(0.0,0u8),
                                 color: .Some(ui.Color.clear()) })
                             day_plain = .Some(id)
                             id

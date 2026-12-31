@@ -5,6 +5,8 @@ Open **Button → Actions** in the [gallery](../examples/gallery/actions.blood).
 | Control | Exercise | Expected result |
 | --- | --- | --- |
 | [Button](button.md) | Press Save mix, Tab to the plus and press Space. Select Simulate load. | The plus has the accessible name Add channel. The Save mix button shows Saving, keeps its name and rejects activation. Finish restores it. |
+| Lit button | Tab to Arm and press Space. | It fills red and stays the same size. A screen reader reports a toggle button that is pressed. |
+| Explaining button | Press Export before saving the mix. | It looks disabled but takes focus, and the readout says Save the mix first. Save mix makes it an ordinary button. |
 | [Button Group](button-group.md) | Tab from Simulate load into Transport. Use Right and then Enter. | Focus skips Record and reaches Stop. Only activation changes the playback readout. |
 | [Toggle Group](toggle-group.md) | Tab through the mode selector to Voice. Press Right and Space. | Music joins Voice in Multiple mode. Optional permits clearing the last choice. Required keeps one choice. |
 | Both groups | Choose Vertical. Shift+Tab into Monitor, then use Up or Down. | Each group remembers its own enabled stop. The same keys identify the buttons after the axis changes. |

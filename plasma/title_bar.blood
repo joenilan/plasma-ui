@@ -94,7 +94,7 @@ priv fn title_button<Msg>(mut v: ui.View<Msg>, key: str, name: str, request: Tit
     } else { ink(p.hover) }
     let style = v.style(ui.Style { hover_bg: .Some(hover),bg: .Some(ui.Color.clear()),
         radius: p.tokens.corners.control,color: .Some(ui.Color.clear()),font: ui.Font.sized(0.0,0u8),
-        border_w: p.tokens.interaction.stroke,border: .Some(ui.Color.clear()),pressed_border: .Some(ink(p.focus)) })
+        border_w: p.tokens.interaction.stroke,border: .Some(ui.Color.clear()),pressed_border: p.focus_border() })
     v.button_box("control",name,.Fill,.Fill,style,send(.Request(request)))
     if b.disabled { v.describe(ui.DISABLED,"") }
     let face = v.open_row("face",ui.Box { w: .Fill,h: .Fill,align: .Center,justify: .Center })
@@ -120,7 +120,7 @@ priv fn TitleBar.buttons<Msg>(b: TitleBar, mut v: ui.View<Msg>, p: Palette, send
 priv fn TitleBar.caption<Msg>(b: TitleBar, mut v: ui.View<Msg>, title: str, width: f32,
     p: Palette, send: |TitleEvent| -> Msg) {
     let fg = if b.active { p.text } else { p.muted }
-    let style = v.style(ui.Style { border: .Some(ui.Color.clear()),border_w: p.tokens.interaction.stroke,pressed_border: .Some(ink(p.focus)),
+    let style = v.style(ui.Style { border: .Some(ui.Color.clear()),border_w: p.tokens.interaction.stroke,pressed_border: p.focus_border(),
         radius: p.tokens.corners.control })
     let area = v.open_row("caption",ui.Box { style,w: .Fill,h: .Fill,align: .Center,gap: 6.0 })
     Icon { glyph: b.icon,color: .Some(fg) }.decorative(mut v,"icon",p)

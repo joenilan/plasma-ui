@@ -202,7 +202,7 @@ fn more_example(d: MoreDemo, root: plasma.RootView, mut v: ui.View<Msg>, p: plas
             .Steps => d.steps.view(mut v,p,{ e => Msg.More(.Steps(e)) },width)
             .Scroll => d.scroll.view(mut v,p,{ e => Msg.More(.Scroll(e)) })
             .Status => d.status.view(mut v,p,width,{ e => Msg.More(.Status(e)) })
-            .Tree => d.tree.draw(mut v,p,{ move e => Msg.More(.Tree(move e)) })
+            .Tree => d.tree.draw(mut v,p,{ move e => Msg.More(.Tree(move e)) },width)
             .List => d.list.render(mut v,p,{ e => Msg.More(.List(e)) })
             .Workspace => v.col("desk",ui.Box { w: .Fill }) { mut v => d.desk.draw(mut v,width,DESK_HEIGHT,p,desk_send) }
             .Nav => d.nav.draw(mut v,"nav",nav_layout(width),p,nav_send)

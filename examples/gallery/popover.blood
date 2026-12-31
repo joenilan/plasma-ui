@@ -113,7 +113,7 @@ fn options_panel(mut v: ui.View<Msg>, s: State, p: plasma.Palette) {
 
 fn options_example(mut v: ui.View<Msg>, demo: PopoverDemo, p: plasma.Palette) {
     let m = p.metrics()
-    let heading = plasma.type_style(mut v,p.tokens.type_scale.caption,ui.FACE_MEDIUM,p.accent)
+    let heading = plasma.type_style(mut v,p.tokens.type_scale.caption,ui.FACE_MEDIUM,p.muted)
     let label = plasma.type_style(mut v,p.tokens.type_scale.label,ui.FACE_MEDIUM,p.text)
     let hint = plasma.type_style(mut v,p.tokens.type_scale.body,ui.FACE_REGULAR,p.muted)
     let mono = plasma.type_style(mut v,p.tokens.type_scale.body,ui.FACE_MONO,p.muted)

@@ -45,7 +45,7 @@ test "tabs follow the pointer, arrows, Home and End and name the current page" {
             }
             let _ = w.step_with(s,mut sh,ui.OutlineText {},paged)
             assert w.a11y.speak(plasma.tab_id(strip,1)) == "Devices, button, 2 of 3, selected"
-            assert w.a11y.node(strip.child("tab1").child("mark").child("line")) is .None
+            assert w.a11y.node(strip.child("plasma-tab-line")) is .None
         }
     }
 }

@@ -143,6 +143,9 @@ priv const DAY: u8 = 229u8
 // exists in the access tree, so its child count is not the dataset size.
 priv const ACTION_VIEWPORT: u8 = 227u8
 
+// A Button that stays lit. The second word is the length of its state text.
+priv const TOGGLE: u8 = 226u8
+
 priv fn box_mark(extra: u8) -> bool { extra == ACTION_VIEWPORT || (extra >= MENU && extra <= TABLE) }
 
 priv fn progress_node(d: ui.engine.Decl, i: u64) -> bool {
@@ -244,6 +247,14 @@ priv fn identify_control(d: ui.engine.Decl, mut node: ui.engine.A11yNode, mut cu
             return
         }
         if choice { continue }
+        if !image && m.extra == TOGGLE {
+            node.role = TOGGLE_ROLE
+            // The role reports the state, so drop the leading "unchecked, ".
+            let state = std.num.min<u32>(m.aux1,node.value_len)
+            node.value_at += state
+            node.value_len -= state
+            return
+        }
         if !image && m.extra == DAY {
             node.role = DAY
             node.pos_in_set = m.aux0

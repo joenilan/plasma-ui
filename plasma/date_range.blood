@@ -306,7 +306,7 @@ priv fn month_arrow<Msg>(mut v: ui.View<Msg>, next: bool, s: DateRange, layer: D
     let words = s.locale.date_words()
     let title = if next { words.next } else { words.previous }
     let key = if next { "next" } else { "prev" }
-    let style = v.style(ui.Style { border_w: p.tokens.interaction.stroke,border: .Some(ui.Color.clear()),pressed_border: .Some(ink(p.focus)),
+    let style = v.style(ui.Style { border_w: p.tokens.interaction.stroke,border: .Some(ui.Color.clear()),pressed_border: p.focus_border(),
         bg: .Some(ink(p.control)),hover_bg: .Some(ink(if off { p.control } else { p.hover })),
         radius: p.tokens.corners.row,color: .Some(ui.Color.clear()),font: ui.Font.sized(0.0,0u8) })
     v.stack(key,ui.Box { w: .Fixed(32.0),h: .Fill }) { mut v =>
@@ -384,7 +384,7 @@ priv fn grid_body<Msg>(s: DateRange, mut v: ui.View<Msg>, pop: Popup, layer: Dis
                 let day = CalendarDay { day: slot-skip+1,..d }
                 let off = !s.rules.allows(day)
                 let active = preview.selected(day)
-                let style = v.style(ui.Style { pressed_border: .Some(ink(p.focus)),
+                let style = v.style(ui.Style { pressed_border: p.focus_border(),
                     bg: .Some(if active { p.selected_fill() } else { ink(p.surface) }),
                     hover_bg: .Some(ink(if off { p.surface } else { p.hover })),
                     border_w: p.tokens.interaction.stroke,border: .Some(if day == s.today { ink(p.accent) } else { ui.Color.clear() }),

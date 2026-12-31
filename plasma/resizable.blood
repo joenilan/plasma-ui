@@ -159,7 +159,7 @@ priv fn resize_handle<Msg>(mut v: ui.View<Msg>, a: Pane, b: Pane, i: u64, name: 
     vertical: bool, rtl: bool, drag: ResizeDrag, p: Palette, action: ui.Style, send: |u64,ResizeEvent| -> Msg) {
     let active = drag.active && drag.index == i
     let stack = v.open_stack("handle",ui.Box { w: if vertical { .Fill } else { .Fixed(hit) },
-        h: if vertical { .Fixed(hit) } else { .Fill },align: .Center,justify: .Center })
+        h: if vertical { .Fixed(hit) } else { .Fill } })
     defer v.end(move stack)
     let style = v.style(action)
     v.button_box("action",name,.Fill,.Fill,style,send(i,.Toggle))
@@ -174,9 +174,12 @@ priv fn resize_handle<Msg>(mut v: ui.View<Msg>, a: Pane, b: Pane, i: u64, name: 
     })
     let line = v.style(ui.Style { bg: .Some(ink(if active { p.focus } else { p.field_edge })) })
     let thin = p.tokens.space.seam
+    let mid = v.open_row("mid",ui.Box { w: .Fill,h: .Fill,align: .Center,justify: .Center })
+    v.decorative()
     v.rect("line",ui.Box { style: line,w: if vertical { .Fill } else { .Fixed(thin) },
         h: if vertical { .Fixed(thin) } else { .Fill } })
     v.decorative()
+    v.end(move mid)
 }
 
 /// Pass the hit width returned by resize_fit. Each body is a clipped column
@@ -194,7 +197,7 @@ pub fn resizable<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, panes: [Pane]
     let clear = ui.Color.clear()
     let action = ui.Style { font: ui.Font.sized(0.0,0u8),color: .Some(clear),bg: .Some(clear),
         border_w: p.tokens.interaction.stroke,border: .Some(clear),hover_bg: .Some(ink(p.hover)),
-        pressed_border: .Some(ink(p.focus)),pad: ui.Insets.zero() }
+        pressed_border: p.focus_border(),pad: ui.Insets.zero() }
     for i in 0..panes.len {
         let a = panes[i]
         let wrap = if vertical { v.open_col_at("pane",i,ui.Box { w: .Fill }) } else { v.open_row_at("pane",i,ui.Box { w: .Hug,h: .Fill }) }

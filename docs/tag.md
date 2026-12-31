@@ -1,6 +1,6 @@
 # Tag
 
-Use [tag](../plasma/tag.blood) for a selectable label and `removable_tag` when the user can also remove it. Both use a compact outline that hugs the content. The removable variant adds a separate × button inside the outline.
+Use [tag](../plasma/tag.blood) for a selectable label and `removable_tag` when the user can also remove it. Both are a filled chip with an outline that hugs the content. The removable variant adds a thin divider and a separate × button inside the outline.
 
 ```blood
 let state = plasma.TagSpec { selected: s.audio, disabled: s.locked }

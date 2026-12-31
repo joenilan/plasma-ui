@@ -32,7 +32,7 @@ pub fn DismissableLayer.live(layer: DismissableLayer, root: RootView) -> bool {
 
 // While a dialog has an open popup, pointer presses, Escape and focus belong
 // to the popup.
-priv fn DismissableLayer.exposed(layer: DismissableLayer, root: RootView) -> bool {
+fn DismissableLayer.exposed(layer: DismissableLayer, root: RootView) -> bool {
     layer.live(root) && (layer.instance != 0 || root.overlay_count() == 0)
 }
 

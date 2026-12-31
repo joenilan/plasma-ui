@@ -36,7 +36,7 @@ priv fn grouped_toggle<Msg>(mut v: ui.View<Msg>, item: ToggleItem, g: KeyGroup, 
     let fg = if item.disabled { p.disabled_ink() } else if item.pressed { p.accent } else { p.text }
     let style = v.style(ui.Style {
         bg: .Some(fill), hover_bg: .Some(if item.disabled || item.pressed { fill } else { ink(p.hover) }),
-        border_w: p.tokens.interaction.stroke, border: .Some(ui.Color.clear()), pressed_border: .Some(ink(p.focus)),
+        border_w: p.tokens.interaction.stroke, border: .Some(ui.Color.clear()), pressed_border: p.focus_border(),
         radius: p.tokens.corners.mark, color: .Some(ink(fg)),
         font: ui.Font.aligned(p.tokens.type_scale.body,ui.FACE_MEDIUM,.Center),
         pad: ui.Insets.xy(p.tokens.space.tight,p.tokens.type_scale.button_inset(h))

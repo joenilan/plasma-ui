@@ -58,7 +58,7 @@ pub fn Task.render<Msg>(t: Task, mut v: ui.View<Msg>, key: str, open: bool, p: P
     defer v.end(move root)
     let head = v.open_stack("header",ui.Box { w: .Fill,min_h: p.metrics().control })
     let hit = v.style(ui.Style { font: ui.Font.sized(0.0,0u8),color: .Some(ui.Color.clear()),
-        pad: ui.Insets.zero(),pressed_border: .Some(ink(p.focus)) })
+        pad: ui.Insets.zero(),pressed_border: p.focus_border() })
     v.button_box("control",t.title,.Fill,.Fill,hit,send(.Toggle))
     v.describe((if t.disabled { ui.DISABLED } else { 0u8 }) | (if open { ui.EXPANDED } else { 0u8 }),t.status.label())
     let face = v.open_row("face",ui.Box { w: .Fill,min_h: p.metrics().control,align: .Center,gap: 6.0,

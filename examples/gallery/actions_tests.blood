@@ -22,6 +22,8 @@ test "gallery links both roving groups through the selection mode button" {
                 let row = body_id(1).child("session")
                 let save = plasma.button_id(row.child("save"))
                 let add = plasma.button_id(row.child("add"))
+                let arm = plasma.button_id(row.child("arm"))
+                let export = plasma.button_id(body_id(1).child("heading").child("export"))
                 let a = transport_targets()
                 let b = monitor_targets(s.actions)
                 let mode = transport_group(s.actions).after
@@ -31,6 +33,11 @@ test "gallery links both roving groups through the selection mode button" {
                 assert w.focused() == add && w.a11y.speak(add) == "Add channel, button"
                 action_key(mut w,mut s,.Enter)
                 assert s.actions.status == 2
+                action_key(mut w,mut s,.Tab)
+                assert w.focused() == arm && w.a11y.speak(arm) == "Arm, button, unchecked"
+                let size = w.rect_of(arm)
+                action_key(mut w,mut s,.Space)
+                assert s.actions.armed && w.a11y.speak(arm) == "Arm, button, checked" && w.rect_of(arm) == size
                 action_key(mut w,mut s,.Tab)
                 action_key(mut w,mut s,.Space)
                 assert s.actions.busy && w.control(save) is .None
@@ -73,7 +80,7 @@ test "gallery links both roving groups through the selection mode button" {
                 action_key(mut w,mut s,.Tab,true)
                 action_key(mut w,mut s,.Down)
                 assert w.focused() == b[2].id
-                for id in [save,add,a[0].id,a[2].id,mode,b[0].id,b[2].id,axis] {
+                for id in [export,save,add,arm,a[0].id,a[2].id,mode,b[0].id,b[2].id,axis] {
                     let r = w.rect_of(id) ?? ui.Rect.zero()
                     assert r.w >= 24.0 && r.h >= 24.0 && r.right() <= width && r.bottom() <= 449.0
                 }
@@ -100,4 +107,20 @@ test "warm action surfaces use no Blood heap on redraw" {
         }
         assert std.perf.heap_allocs() == blocks
     }
+}
+
+test "Export explains itself until the mix is saved" {
+    let s = State { page: 1,actions: ActionDemo { active: true } }
+    let w = ui.Scene.new<Msg>(820.0,470.0)
+    let export = plasma.button_id(body_id(1).child("heading").child("export"))
+    action_step(mut w,s)
+    assert w.a11y.speak(export) == "Export, button, Save the mix first"
+    w.input_with(mut s,.Focus(export),draw,on)
+    action_key(mut w,mut s,.Enter)
+    assert w.focused() == export && s.actions.status == 6
+    ui.dispatch_with(mut w,mut s,.Actions(.Save),draw,on)
+    action_step(mut w,s)
+    assert w.a11y.speak(export) == "Export, button" && w.focused() == export
+    action_key(mut w,mut s,.Enter)
+    assert s.actions.status == 5
 }

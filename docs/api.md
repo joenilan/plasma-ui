@@ -1,6 +1,6 @@
-# Plasma UI for Blood 0.3.0 API
+# Plasma UI for Blood 0.4.0 API
 
-This guide targets [Plasma UI for Blood 0.3.0](../CHANGELOG.md#030--2026-12-30) on [Blood 0.0.28](getting-started.md#blood-0028). See [consumer verification](consumer.md) for the scope of the Input Overlay checks.
+This guide targets [Plasma UI for Blood 0.4.0](../CHANGELOG.md#040--2026-12-31) on [Blood 0.0.28](getting-started.md#blood-0028). See [consumer verification](consumer.md) for the scope of the Input Overlay checks.
 
 The [desktop example and API contracts](desktop-example.md#reusable-apis) show how to use the desktop controls. The [desktop gallery](desktop-example.md#color-and-layout) shares the standard theme colors. Applications can customize their local palette independently.
 
@@ -60,7 +60,7 @@ plasma.actions(mut v,"publish","Save",plasma.ButtonSpec { kind: .Primary },local
 | `space` · `Spacing` | `seam`, `mini`, `tight`, `stack`, `row`, `related`, `icon`, `inline_gap`, `inset`, `group`, `block`, `panel` |
 | `corners` · `Corners` | `mark`, `stripe`, `row`, `control`, `panel`, `code`, `dialog` |
 | `elevation` · `Elevation` | `card` and `dialog` each take a `Shadow` with `blur`, `dy` and `alpha`. Use `shadow.apply(style)` for custom surfaces. `scrim` sets the modal backdrop opacity. |
-| `interaction` · `Interaction` | `stroke`, `hover_mix`, `selected_mix`, `notice_mix`, optional `disabled_text` |
+| `interaction` · `Interaction` | `stroke`, `hover_mix`, `selected_mix`, `notice_mix`, optional `disabled_text`, and `focus_mark` · `FocusMark.Control` or `.App` |
 
 `p.disabled_ink()` falls back to `p.muted`. The high contrast palette sets `disabled_text` to a mid gray, because its muted text is nearly white. `p.disabled_edge()` is the matching outline for a disabled control. It equals `outline`, except in high contrast, where `outline` is as bright as a live field and the quieter `border` is used. If your app replaces `tokens` in high contrast, carry that value over. `p.selected_fill()`, `p.notice_fill(color)` and `p.filled_hover(fill,fg)` blend the current palette into Blood colors. Neutral hover and keyboard focus still use `p.hover` and `p.focus`. Supplying tokens to a control preserves its ID, input behavior and enabled state. [Appearance → Tokens](tokens.md#interactive-comparison) exercises inheritance, isolated overrides and reset. Height, line wrapping and fixed geometry still constrain custom type sizes. Check your layout at the smallest supported window.
 
@@ -96,7 +96,7 @@ Start with `plasma.Palette {}`, `plasma.Palette.light()` or `plasma.Palette.cont
 
 `p.tone(tone)` accepts `plasma.Tone.Info`, `.Success`, `.Warning` or `.Error`. Info uses the accent. `plasma.ink(color)` returns a Blood `ui.Color`. Keep foregrounds legible when overriding the palette. The gallery tests use `ui.tokens.contrast_ratio` to check selected color pairs across the three built-in themes and five gallery accents. They do not certify custom themes or a particular screen reader. [Boundary tests](../examples/gallery/boundary_tests.blood) also hold the danger fill to 3:1 against background, surface and control, the accent and warning fills to 3:1 against control, and level segments to 3:1 against their track in dark and light.
 
-Keyboard focus is a single edge in the `focus` color, drawn inside the control. Lists, trees, tables and code slots draw it on the current row, cell or slot. Only filled buttons, whose edge would not show, keep Blood's outer ring in the `text` color.
+Keyboard focus is a single edge in the `focus` color, drawn inside the control. Lists, trees, tables and code slots draw it on the current row, cell or slot. Only filled buttons, whose edge would not show, use Blood's outer ring in the `text` color instead. Their own edge does not change. `p.app_focus()` turns these marks off for an application that [draws one ring itself](button.md#one-focus-mark-for-the-whole-application). Use `p.focus_border()` as the `pressed_border` of your own controls to follow that setting.
 
 Switches and checkboxes use an inset outline on the full keyboard target. The same `pressed_border` appears during a press. Keep `focus` legible on all surrounding surfaces, including hovered rows. The gallery uses a contrasting inner border on colored swatches.
 
@@ -307,6 +307,10 @@ Open **Button → Surfaces** in the [gallery](../examples/gallery/surfaces.blood
 
 [Private input checks and measurements](surfaces.md) cover all four controls.
 
+### One tooltip and one focus ring per window
+
+[`WindowTips`, `FocusRing` and `RegionFocus`](components/window-focus.md) work for a whole window, so controls need no state of their own. `Button` supplies its `help` as a tooltip, and an icon button its name and `shortcut` too. Use `plasma.tip_for` for other controls.
+
 ## Menu
 
 Open **Button → Menus**. [Menu](../plasma/menu.blood) covers a dropdown, the arrow half of a split button and a context menu with one list of entries. The [gallery](../examples/gallery/menus.blood) shares one `MenuState` between all of them, since a window has one menu open at a time. **Options** opens a dialog with a menu inside.
@@ -326,7 +330,7 @@ let menu = plasma.Menu.new(host,trigger,"edit-menu","Edit")
 menu.trigger(mut v,s.menu,root,"edit","Edit",plasma.ButtonSpec {},p,{ ev => .Menu(ev) })
 ```
 
-- Entries are one flat list in reading order. The entries of a submenu follow it with a `depth` one higher. Four levels are drawn. Kinds are `.Action`, `.Check(on)`, `.Radio(on)`, `.Submenu`, `.Heading` and `.Rule`. A `hint` shows a shortcut. It does not bind one. Set `stays` to keep the menu open after a choice.
+- Entries are one flat list in reading order. The entries of a submenu follow it with a `depth` one higher. Four levels are drawn. Kinds are `.Action`, `.Check(on)`, `.Radio(on)`, `.Submenu`, `.Heading` and `.Rule`. A `hint` shows a shortcut. It does not bind one. Set `stays` to keep the menu open after a choice. Give a disabled entry a `reason`, such as “Copy a layer first”. It is shown under the label and read.
 - `menu.trigger` declares a button that opens the menu on a press, on Down at the first entry and on Up at the last. `menu.split` draws an action and its menu arrow in one outline. Pass `plasma.split_arrow_id(id)` as the trigger. `plasma.split_main_id(id)` is the action. `menu.arrow` draws the arrow alone, with `plasma.menu_arrow_id(id)` as its trigger. Follow a list row with `menu.context(mut v,root,send)` to open at a right press, or below the row with Shift+F10.
 - Handle every event with `menu.handle(mut s.menu,mut root,mut cmds,entries,ev,order,rtl,send)`. It returns the index of a chosen entry. `order` is the focus order that remains when the menu closes, with the trigger first.
 - Render last in the window's root stack with `menu.render(mut v,s.menu,root,entries,p,words,send)`. The panel flips and shrinks to stay inside the window. A long menu scrolls to the focused entry. A right press outside closes it, and on another row with a menu it opens that one.
@@ -825,7 +829,7 @@ Message factories such as `pick` run when the view is built. Keep them free of s
 
 ## Tabs
 
-Use `tabs` for a short horizontal row where every arrow may switch the page at once and each tab can be its own Tab stop. Use `tabs_with` when the set should be one Tab stop, run vertically, skip disabled tabs or wait for Enter before switching.
+Use `tabs` for a short horizontal row where every arrow may switch the page at once and each tab can be its own Tab stop. Use `tabs_with` when the set should be one Tab stop, run vertically, skip disabled tabs or wait for Enter before switching. In both, the line under the selected tab slides to a new one. With reduced motion it jumps.
 
 `tabs_with` takes the `KeyGroup` described under [Keyboard navigation](#keyboard-navigation). Its `axis` sets the layout, `activate_on_focus` picks automatic or manual activation, and `before` and `after` name the neighbors, which need `group_entry` as usual. Keep one `plasma.RovingFocus {}` and the selected index in application state. `disabled` follows the labels and missing entries are enabled. A disabled tab uses the theme's `disabled_text`, or halfway between muted text and the surface.
 
@@ -890,7 +894,7 @@ Open **Button → Actions** in the [gallery](../examples/gallery/actions.blood).
 
 | Control | Use it for | Focus and state |
 | --- | --- | --- |
-| [Button](button.md) | Named glyphs, loading text and small, normal or large actions | Use `button_id(root)` for the native control. Strong focus adds a keyboard ring. Loading keeps the name and blocks activation. |
+| [Button](button.md) | Icons, dots, small arrows, shortcuts, loading text, buttons that stay lit and three sizes | Use `button_id(root)` for the native control. `state` makes it a toggle, a choice or an opener. `explain` lets a disabled button say why. Loading keeps the name and blocks activation. |
 | [Button Group](button-group.md) | A strip of commands such as Play and Stop | `button_group_id(root,key)` identifies each action. The application receives activation separately from focus movement. |
 | [Toggle Group](toggle-group.md) | Required, optional or multiple selection | `toggle_group_id(root,key)` identifies the native toggle. Compute every next value with `toggle_change` against the same original items. |
 
@@ -1022,7 +1026,8 @@ Pass a stable key, accessible name and current `f32` value. Supply the formatted
 - The default is horizontal, left to right in LTR and mirrored in RTL. Vertical values increase upward. `length` defaults to 160 points with a 32-point minimum. Thickness is 28 points in Regular and 24 in Compact.
 - Center an adjacent meter on the slider’s long axis and give it `length: plasma.slider_travel(spec.length)`. This returns the distance between the thumb’s two end positions after applying the same length default and minimum as the Slider. For scale ticks, use `plasma.SLIDER_END_INSET + plasma.slider_travel(spec.length) * t`, where `t` runs from 0 to 1 measured from the top or left. The inset is 8 logical points at each end in both densities. See the [alignment tests](slider.md#slider-alignment).
 - Bounds default to 0 and 1. A positive step snaps pointer input to stops measured from the minimum, including a final shorter interval when necessary. Nonpositive or nonfinite steps give continuous pointer movement and one-percent keyboard increments. Reversed, equal or nonfinite bounds disable the control. The displayed thumb clamps out-of-range values. Supply matching formatted text.
-- Click or drag anywhere on the track. Pointer capture continues outside, release sets the final position and cancellation keeps the last accepted value. A vertical wheel event moves one step. Horizontal wheel movement follows the horizontal layout direction.
+- Click or drag anywhere on the track. Pointer capture continues outside, release sets the final position and cancellation keeps the last accepted value. A vertical wheel event moves one step. Horizontal wheel movement follows the horizontal layout direction. Inside a scroll area or list the wheel scrolls instead, so that scrolling past a slider can't change it. Set `wheel: .Value` or `.Scroll` to choose. Nested views from `View.scope` can't see the scroll area around them, so set it there.
+- `normal: .Some(0.0)` marks a usual value beside the rail. A double press or Backspace returns to it. `knob` does the same with its `reset` value.
 - Focus `plasma.slider_id(root)` or use Tab. Arrows move one step, Page Up and Page Down move ten, Home and End reach the bounds. Enter and Space propose a single increment. The generic Blood button also accepts press activation. Disabled controls skip Tab and reject input.
 - The control emits `describe_range` and the supplied text. Blood 0.0.25 exposes the button role in the generic desktop tree. The [optional Linux bridge](slider.md#linux-slider-reader) exposes a slider with numeric bounds, current value and formatted text. Assistive clients can request focus and use keyboard input. The slider has no AT-SPI setter or click action.
 
@@ -1476,7 +1481,7 @@ Call `cursor.apply(event, column_count, cell_count, visible_rows)` on each event
 
 `Labels` supplies the empty message and sort vocabulary. The table announces the current header and sort order as a polite update. Blood exposes a group and text. The [optional Linux bridge](semantics.md#tables) turns them into a table with rows, cells and column headers. Sort order stays in the announcement. Only visible rows enter the accessibility tree.
 
-`TableSort.choose` toggles the current column or starts another in ascending order. `order` returns a stable lexicographic permutation for small complete datasets. Cache it when the input changes. Use a domain comparator for numeric values and dates. The [Status example](../examples/gallery/table.blood) uses zero-padded counts. For an empty slice, the caller supplies the message.
+`TableSort.choose` toggles the current column or starts another in ascending order. `order` returns a stable permutation for small complete datasets. Cells made only of digits come first and go by value, so 24 is before 128. The rest goes by text. Cache it when the input changes. Use your own comparator for signed numbers, decimals and dates. For an empty slice, the caller supplies the message.
 
 ## Selects and charts
 

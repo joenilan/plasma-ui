@@ -11,6 +11,11 @@ priv fn gain_label(n: f32) -> str {
     if n == -60.0 { "Silent" } else { "${n.to_i32()} dB" }
 }
 
+// The printed value uses a real minus sign. Screen readers get the plain one.
+priv fn gain_face(n: f32) -> str {
+    if n < 0.0 && n > -60.0 { "−${(0.0-n).to_i32()} dB" } else { gain_label(n) }
+}
+
 // A static signal for the example, independent of the host clock or devices.
 priv fn level_of(m: Mixer, i: u64) -> f32 {
     if m.muted[i] { 0.0 } else { (60.0+m.gain[i])/60.0 }
@@ -64,7 +69,7 @@ fn slider_example(m: Mixer, mut v: ui.View<Msg>, p: plasma.Palette, width: f32) 
                                 hold: .None, ..meters },p)
                         }
                     }
-                    v.text("value",if locked { "Locked" } else { display },if locked { hint } else { readout })
+                    v.text("value",if locked { "Locked" } else { gain_face(value) },if locked { hint } else { readout })
                     v.decorative()
                     let button = plasma.ToggleSpec { pressed: m.muted[i], disabled: locked, width: .Fixed(58.0) }
                     plasma.toggle(mut v,"mute","Mute",button,p,.Mute(i),mute[i])

@@ -268,7 +268,7 @@ priv fn grid_button<Msg>(mut v: ui.View<Msg>, item: GridWidget, corner: bool, pi
     defer v.end(move group)
     let style = v.style(ui.Style { bg: .Some(ink(p.control)),
         hover_bg: .Some(ink(if disabled { p.control } else { p.hover })),radius: p.tokens.corners.control,
-        border: .Some(ui.Color.clear()),border_w: p.tokens.interaction.stroke,pressed_border: .Some(ink(p.focus)),
+        border: .Some(ui.Color.clear()),border_w: p.tokens.interaction.stroke,pressed_border: p.focus_border(),
         font: ui.Font.sized(0.0,0u8),color: .Some(ui.Color.clear()),pad: ui.Insets.zero() })
     v.button_box("action",if corner { "Resize " } else { "Move " },.Fill,.Fill,style,
         send(GridEvent { key,corner,action: .Activate }))

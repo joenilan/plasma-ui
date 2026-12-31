@@ -119,7 +119,7 @@ The [progress tracker](PROGRESS.md) records every verified checkpoint. The [pari
 
 ## Updating Blood
 
-Plasma UI for Blood 0.3.0 was tested on Blood 0.0.28. The workspace leaves the compiler version unset. On Linux, `./run.sh` and `source scripts/blood-env` select the newest installed release unless you set `BLOOD_TOOLCHAIN`. Standalone `blood` commands otherwise use your shell’s compiler. To reproduce this release when newer versions are installed, export `BLOOD_TOOLCHAIN=0.0.28` first.
+Plasma UI for Blood 0.4.0 was tested on Blood 0.0.28. The workspace leaves the compiler version unset. On Linux, `./run.sh` and `source scripts/blood-env` select the newest installed release unless you set `BLOOD_TOOLCHAIN`. Standalone `blood` commands otherwise use your shell’s compiler. To reproduce this release when newer versions are installed, export `BLOOD_TOOLCHAIN=0.0.28` first.
 
 Review [Blood releases](https://github.com/anomalyco/blood/releases) for security fixes, features and platform support. Install the chosen compiler with `blood toolchain install X.Y.Z`. In a fresh shell, source `scripts/blood-env`, check `blood --version`, then run `blood pkg update`. Check out the matching SDK tag in `build/blood-X.Y.Z` and review the `package.lock` diff. The Linux staging scripts compare the SDK revision with the resolver’s `ui` entry. Recheck host adapters and run the checks below before adopting an update. The scripts do not download compilers or change the system default.
 

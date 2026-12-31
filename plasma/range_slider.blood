@@ -68,7 +68,9 @@ pub fn range_slider<Msg>(mut v: ui.View<Msg>, key: str, lower: RangeThumb, upper
     gap: f32, spec: SliderSpec, p: Palette, change: |f32,f32| -> Msg) {
     if key.len == 0 || std.text.trim_start_view(lower.label).len() == 0 ||
         std.text.trim_start_view(upper.label).len() == 0 || lower.label == upper.label { return }
-    let s = spec.safe()
+    // A pair has no single normal value.
+    let s = SliderSpec { normal: .None,..spec.safe() }
+    s.wheel = slider_wheel(v,s)
     let width = s.max.to_f64()-s.min.to_f64()
     let distance = gap
     if !std.f32.is_finite(gap) || gap < 0.0 || gap.to_f64() > width {

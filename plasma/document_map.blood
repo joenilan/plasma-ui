@@ -74,7 +74,7 @@ pub fn DocumentMap.render<Msg: std.Storable>(m: DocumentMap,mut v: ui.View<Msg>,
             let hit = m.hits[pick]
             let label = "Match ${pick+1} of ${m.len()}"
             let style = v.style(ui.Style { bg: .Some(ui.Color.clear()),hover_bg: .Some(ink(p.hover)),radius: 5.0,
-                border: .Some(ui.Color.clear()),border_w: p.tokens.interaction.stroke,pressed_border: .Some(ink(p.focus)),color: .Some(ui.Color.clear()),font: ui.Font.sized(0.0,ui.FACE_REGULAR),
+                border: .Some(ui.Color.clear()),border_w: p.tokens.interaction.stroke,pressed_border: p.focus_border(),color: .Some(ui.Color.clear()),font: ui.Font.sized(0.0,ui.FACE_REGULAR),
                 pad: ui.Insets.zero() })
             v.button_box("mark",label,.Fill,.Fill,style,send(hit.key))
             if active { v.describe(ui.SELECTABLE | ui.SELECTED,"") }

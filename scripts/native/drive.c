@@ -42,7 +42,7 @@ static void ready(void) {
         }
         XWindowAttributes a;
         if (win && XGetWindowAttributes(d, win, &a) && a.map_state == IsViewable &&
-            a.width == 820 && a.height == 486 && pixel(679,149) == 0xa99cf4) {
+            a.width == 820 && a.height == 486 && pixel(674,149) == 0xa99cf4) {
             x0 = a.x;
             y0 = a.y;
             XSetInputFocus(d, win, RevertToParent, CurrentTime);

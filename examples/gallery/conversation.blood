@@ -107,7 +107,10 @@ priv fn conversation_row<Msg: std.Storable>(s: ConversationDemo, mut v: ui.View<
             detail: "WAV · 4 MB",state: s.transfer,disabled: s.disabled,mark: .Symbol(.Music) }
         file.render(mut v,"file",limit-2.0*p.metrics().inset,p,|e| send(.File(e)),{ mut _v,_size => () })
     }
-    let actions = msg.actions(mut v,p,send(.Retry))
+    // The message can go out again once its file is up, so one Retry shows at a time.
+    let waiting = mine && s.attached && !(s.transfer is .Ready)
+    let actions = if waiting { v.open_row("actions",ui.Box { gap: p.metrics().stack,align: .Center }) }
+        else { msg.actions(mut v,p,send(.Retry)) }
     if id == 60 { plasma.reaction(mut v,"like",if s.reacted { "Like 3" } else { "Like 2" },s.reacted,p,send(.React)) }
     if id == 70 { plasma.Button { size: .Small }.render(mut v,"dismiss","Dismiss",p,send(.Dismiss)) }
     v.end(move actions)

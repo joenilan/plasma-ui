@@ -23,14 +23,37 @@ pub fn ScrollFade.render<Msg>(f: ScrollFade, mut v: ui.View<Msg>, key: str, size
     let d = p.tokens.space.related
     if scroll_length(size.w) <= 2.0*d || scroll_length(size.h) <= 2.0*d { return }
     v.canvas_static(key,size) { mut c =>
-        // Three hairlines, strongest beside the content they cut.
-        for i in 0..3u64 {
-            let a = d-0.5-i.to_f32()
-            let stroke = ui.canvas.StrokeStyle { ink: ui.Color.from_rgb(p.field_edge,0.7/(1u64 << (2u64*i)).to_f32()),width: 1.0 }
-            if f.top { c.line(ui.canvas.Pt.new(d,a),ui.canvas.Pt.new(size.w-d,a),stroke) }
-            if f.bottom { c.line(ui.canvas.Pt.new(d,size.h-a),ui.canvas.Pt.new(size.w-d,size.h-a),stroke) }
-            if f.left { c.line(ui.canvas.Pt.new(a,d),ui.canvas.Pt.new(a,size.h-d),stroke) }
-            if f.right { c.line(ui.canvas.Pt.new(size.w-a,d),ui.canvas.Pt.new(size.w-a,size.h-d),stroke) }
+        // Three hairlines, strongest beside the content they cut. Each is six
+        // strokes, shorter every time, so it thins out toward both ends and two
+        // edges never meet in a bright corner that looks like a broken frame.
+        for i in 0..18u64 {
+            let a = d-0.5-(i/6).to_f32()
+            let trim = d+(i%6).to_f32()/12.0*(size.w-2.0*d)
+            let rise = d+(i%6).to_f32()/12.0*(size.h-2.0*d)
+            let stroke = ui.canvas.StrokeStyle { ink: ui.Color.from_rgb(p.field_edge,0.16/(1u64 << (i/6)).to_f32()),width: 1.0 }
+            if f.top { c.line(ui.canvas.Pt.new(trim,a),ui.canvas.Pt.new(size.w-trim,a),stroke) }
+            if f.bottom { c.line(ui.canvas.Pt.new(trim,size.h-a),ui.canvas.Pt.new(size.w-trim,size.h-a),stroke) }
+            if f.left { c.line(ui.canvas.Pt.new(a,rise),ui.canvas.Pt.new(a,size.h-rise),stroke) }
+            if f.right { c.line(ui.canvas.Pt.new(size.w-a,rise),ui.canvas.Pt.new(size.w-a,size.h-rise),stroke) }
+        }
+    }
+    v.decorative()
+}
+
+/// Fades the content itself into the surface, for a viewport without an inset.
+/// Paint last in a stack, over the viewport. No hit target.
+fn ScrollFade.cover<Msg>(f: ScrollFade, mut v: ui.View<Msg>, key: str, size: ui.Size, p: Palette) {
+    if !f.top && !f.bottom && !f.left && !f.right { return }
+    let steps = p.tokens.space.panel.to_u64()
+    if scroll_length(size.w) <= 2.0*steps.to_f32() || scroll_length(size.h) <= 2.0*steps.to_f32() { return }
+    v.canvas_static(key,size) { mut c =>
+        for i in 0..steps {
+            let a = i.to_f32()+0.5
+            let stroke = ui.canvas.StrokeStyle { ink: ui.Color.from_rgb(p.surface,0.9*(1.0-i.to_f32()/steps.to_f32())),width: 1.0 }
+            if f.top { c.line(ui.canvas.Pt.new(0.0,a),ui.canvas.Pt.new(size.w,a),stroke) }
+            if f.bottom { c.line(ui.canvas.Pt.new(0.0,size.h-a),ui.canvas.Pt.new(size.w,size.h-a),stroke) }
+            if f.left { c.line(ui.canvas.Pt.new(a,0.0),ui.canvas.Pt.new(a,size.h),stroke) }
+            if f.right { c.line(ui.canvas.Pt.new(size.w-a,0.0),ui.canvas.Pt.new(size.w-a,size.h),stroke) }
         }
     }
     v.decorative()

@@ -202,7 +202,7 @@ priv fn picker_surface(mut c: ui.canvas.Ctx, hsv: Hsv, width: f32, rtl: bool) {
 priv fn picker_target<Msg>(mut v: ui.View<Msg>, name: str, value: str, disabled: bool, p: Palette, move msg: Msg) {
     let style = v.style(ui.Style { font: ui.Font.sized(0.0,0u8),pad: ui.Insets.zero(),
         bg: .Some(ink(p.control)),color: .Some(ui.Color.clear()),border_w: p.tokens.interaction.stroke,
-        border: .Some(ink(p.outline)),pressed_border: .Some(ink(p.focus)),radius: p.tokens.corners.control })
+        border: .Some(ink(p.outline)),pressed_border: p.focus_border(),radius: p.tokens.corners.control })
     v.button_box("action",name,.Fill,.Fill,style,move msg)
     v.describe(if disabled { ui.DISABLED } else { 0u8 },value)
 }

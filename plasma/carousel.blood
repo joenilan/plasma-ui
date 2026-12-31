@@ -123,7 +123,7 @@ pub fn Carousel.controls<Msg>(c: Carousel, mut v: ui.View<Msg>, p: Palette, send
     let nav = v.open_row("nav",ui.Box { gap: 8.0,align: .Center,justify: .Center })
     Button { disabled: !c.can_step(false) }.icon(mut v,"previous","Previous slide",if rtl { "›" } else { "‹" },p,send(.Previous))
     let edge = v.style(ui.Style { border_w: p.tokens.interaction.stroke,border: .Some(ui.Color.clear()),
-        pressed_border: .Some(ink(p.focus)),radius: p.tokens.corners.control })
+        pressed_border: p.focus_border(),radius: p.tokens.corners.control })
     let markers = v.open_row("markers",ui.Box { w: .Hug,h: .Fixed(h),style: edge })
     for i in 0..n {
         let cell = v.open_col_ix(c.keys[i],ui.Box { w: .Fixed(28.0),h: .Fill,align: .Center,justify: .Center })

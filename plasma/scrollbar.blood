@@ -105,7 +105,7 @@ fn scroll_key(key: ui.KeyIn, mods: ui.Mods, r: ScrollRange, axis: Axis, rtl: boo
 fn scroll_action<Msg>(mut v: ui.View<Msg>, p: Palette) -> ui.StyleId {
     v.style(ui.Style { font: ui.Font.sized(0.0,0u8),pad: ui.Insets.zero(),radius: p.tokens.corners.control,
         color: .Some(ui.Color.clear()),bg: .Some(ui.Color.clear()),border_w: p.tokens.interaction.stroke,
-        border: .Some(ui.Color.clear()),pressed_border: .Some(ink(p.focus)) })
+        border: .Some(ui.Color.clear()),pressed_border: p.focus_border() })
 }
 
 /// Render a named range. Apply both fields of each accepted change before the next input.

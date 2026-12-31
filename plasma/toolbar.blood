@@ -165,7 +165,7 @@ pub fn Bar.render<Msg>(b: Bar, mut v: ui.View<Msg>, s: BarState, count: u64, p: 
         let fill = if open || on { p.selected_fill() } else { ink(p.surface) }
         let style = v.style(ui.Style { bg: .Some(fill),hover_bg: .Some(if off { fill } else { ink(p.hover) }),
             color: .Some(ui.Color.clear()),radius: p.tokens.corners.control,border_w: p.tokens.interaction.stroke,
-            border: .Some(ui.Color.clear()),pressed_border: .Some(ink(p.focus)) })
+            border: .Some(ui.Color.clear()),pressed_border: p.focus_border() })
         let from = b.id(i)
         let act = BarEvent.Nav(.Activate(from))
         if i == n { v.button_box("control",b.more,.Fill,.Fill,style,send(act)) }

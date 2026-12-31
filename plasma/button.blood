@@ -3,10 +3,53 @@ namespace plasma
 @derive(Copy, Eq)
 pub enum ButtonSize { Small, Normal, Large }
 
+/// Strong marks keyboard focus with Blood's outer ring in place of the edge.
+/// A solid button always does, because its fill would hide an edge.
 @derive(Copy, Eq)
 pub enum ButtonFocus { Normal, Strong }
 
+/// A button that stays lit. The payload says whether it is lit now.
+@derive(Copy, Eq)
+pub enum ButtonState {
+    /// An ordinary action.
+    Plain
+    /// Turns something on or off. Read as a toggle button.
+    Pressed(bool)
+    /// One of several choices.
+    Selected(bool)
+    /// Opens something, such as a menu.
+    Expanded(bool)
+}
+
+pub enum MarkArt {
+    Glyph(Glyph)
+    /// A character in a face the application registered, such as an icon font.
+    Symbol { text: str, face: u8 }
+    /// A status dot. Say the same in the label, `name` or `help`.
+    Dot
+}
+
+/// A decorative picture beside a label. Zero size picks one for the position.
+/// Without a color it follows the label.
+pub struct ButtonMark {
+    art: MarkArt
+    size: f32 = 0.0
+    color: Option<u32> = .None
+}
+
+/// Replace single colors of a button, for a brand or a swatch. A fill makes it
+/// a solid button. Keep the text at 4.5:1 or better against every fill.
+@derive(Copy)
+pub struct ButtonColors {
+    fill: Option<u32> = .None
+    text: Option<u32> = .None
+    edge: Option<u32> = .None
+    hover: Option<u32> = .None
+    held: Option<u32> = .None
+}
+
 pub struct Button {
+    /// With a `state`, a solid kind shows its fill only while it is lit.
     kind: Action = .Normal
     size: ButtonSize = .Normal
     focus: ButtonFocus = .Normal
@@ -15,7 +58,31 @@ pub struct Button {
     loading_label: str = "Working"
     /// Leads the label, or replaces the symbol of an icon button.
     glyph: Option<Glyph> = .None
+    /// Like `glyph`, with any picture, size and color. Replaces it when set.
+    lead: Option<ButtonMark> = .None
+    /// Follows the label, such as a small arrow on a button that opens a menu.
+    trail: Option<ButtonMark> = .None
+    state: ButtonState = .Plain
+    colors: ButtonColors = ButtonColors {}
+    width: ui.Sizing = .Hug
+    /// Zero follows `size`. The minimum is 24 pt.
+    height: f32 = 0.0
+    face: u8 = ui.FACE_MEDIUM
+    /// Read in place of the label. It should contain the label's words.
+    name: str = ""
+    /// Read after the name. On a disabled button, say why it is.
+    help: str = ""
+    /// The shortcut to show after the label, not a binding.
+    shortcut: str = ""
+    /// Look disabled but stay in the Tab order and send the message, so the
+    /// application can explain. Only with `disabled`, and give the reason in `help`.
+    explain: bool = false
+    /// Read while a Pressed button is off.
+    unchecked: str = "unchecked"
 }
+
+/// Tells the optional Linux bridge that a button is a toggle.
+pub const MARK_TOGGLE: u8 = 226u8
 
 /// The native target within a Button.render or Button.icon scope.
 pub fn button_id(root: ui.Id) -> ui.Id { root.child("control") }
@@ -72,63 +139,130 @@ fn symbol_glyph(symbol: str) -> Option<Glyph> {
     }
 }
 
-priv fn button_face<Msg>(b: Button, mut v: ui.View<Msg>, key: str, name: str, square: bool,
+priv fn button_mark<Msg>(mut v: ui.View<Msg>, key: str, m: ButtonMark, usual: f32, fg: u32, blocked: bool, p: Palette) {
+    let side = if std.f32.is_finite(m.size) && m.size > 0.0 { std.num.min<f32>(m.size,64.0) } else { usual }
+    let color = if blocked { fg } else { m.color ?? fg }
+    match m.art {
+        .Glyph(glyph) => Icon { glyph,size: side,color: .Some(color) }.decorative(mut v,key,p)
+        .Symbol { text, face } => {
+            let style = v.style(ui.Style { font: ui.Font.aligned(side,face,.Center),color: .Some(ink(color)) })
+            v.text_box(key,text,.Fixed(side+2.0),.Hug,style)
+        }
+        .Dot => {
+            let dot = if m.size > 0.0 { side } else { 7.0f32 }
+            v.rect(key,ui.Box { w: .Fixed(dot),h: .Fixed(dot),style: v.style(ui.Style { bg: .Some(ink(color)),corners: .Circle }) })
+        }
+    }
+}
+
+priv fn button_face<Msg>(b: Button, mut v: ui.View<Msg>, key: str, label: str, square: bool,
     item: str, symbol: str, p: Palette, move msg: Msg, art: [VectorLine] = []) {
     let m = p.metrics()
-    let h = m.height(match b.size {
+    let h = if b.height > 0.0 { m.height(b.height) } else { m.height(match b.size {
         .Small => m.control-4.0, .Normal => m.control, .Large => m.control+8.0
-    })
+    }) }
     let pad = if square { 0.0f32 } else { match b.size {
         .Small => std.num.max<f32>(0.0,m.action_pad-2.0), .Normal => m.action_pad, .Large => m.action_pad+4.0
     } }
     let blocked = b.disabled || b.loading
-    let quiet = b.kind is .Quiet
-    let fill = match b.kind {
-        .Primary => p.accent, .Danger => p.danger_fill, .Warning => p.warning, .Normal => p.control, .Quiet => p.surface
+    // An explaining button only looks blocked.
+    let inert = b.loading || (b.disabled && !b.explain)
+    let plain = b.state is .Plain
+    let on = match b.state { .Plain => false, .Pressed(x) => x, .Selected(x) => x, .Expanded(x) => x }
+    let strong = b.kind is .Primary || b.kind is .Danger || b.kind is .Warning
+    let solid = b.colors.fill is .Some(_) || (strong && (plain || on))
+    let lit = on && !solid
+    let open = b.state is .Expanded(_)
+    let quiet = b.kind is .Quiet && !solid && !lit
+    let fill = b.colors.fill ?? (if solid { match b.kind {
+        .Danger => p.danger_fill, .Warning => p.warning, _ => p.accent
+    } } else if lit { p.hover } else { p.control })
+    let text = b.colors.text ?? (if solid { match b.kind {
+        .Danger => p.danger_text, .Warning => p.warning_text, .Primary => p.active_thumb, _ => p.text
+    } } else if lit && !open { p.accent } else { p.text })
+    let fg = if blocked { p.disabled_ink() } else { text }
+    let chosen = lit && !open && b.colors.fill is .None
+    // A blocked button has no fill, except a neutral one that says it is lit.
+    let bg = if blocked { if on { ink(p.hover) } else { ui.Color.clear() } } else if quiet { ui.Color.clear() } else if chosen { p.selected_fill() } else { ink(fill) }
+    let edge = if quiet && (blocked || b.colors.edge is .None) { ui.Color.clear() } else if blocked { ink(p.border) }
+        else if b.colors.edge is .Some(c) { ink(c) } else if chosen { p.selected_edge() }
+        else if solid { ink(fill) } else { ink(if lit { p.outline } else { p.border }) }
+    let over = if blocked { bg } else if b.colors.hover is .Some(c) { ink(c) } else if solid { p.filled_hover(fill,fg) }
+        else if chosen { ui.Color.over_srgb(bg,ink(fg),p.tokens.interaction.hover_mix) } else { ink(p.hover) }
+    let own = p.tokens.interaction.focus_mark is .Control
+    let outer = solid || b.focus is .Strong
+    let held: Option<ui.Color> = if blocked { .None } else if b.colors.held is .Some(c) { .Some(ink(c)) }
+        else if solid || (chosen && !own) { .Some(p.filled_held(bg,fg)) } else if own && !outer { .None } else { .Some(p.neutral_held(quiet)) }
+    let lead: Option<ButtonMark> = match b.lead {
+        .Some(own) => .Some(own.clone())
+        .None => match (if square && b.glyph is .None { symbol_glyph(symbol) } else { b.glyph }) {
+            .Some(glyph) => .Some(ButtonMark { art: .Glyph(glyph) })
+            .None => .None
+        }
     }
-    let bg = if quiet || blocked { ui.Color.clear() } else { ink(fill) }
-    let fg = if blocked { p.disabled_ink() } else { match b.kind {
-        .Primary => p.active_thumb, .Danger => p.danger_text, .Warning => p.warning_text, _ => p.text
-    } }
-    let neutral = b.kind is .Normal || quiet
-    let edge = if quiet { ui.Color.clear() } else if blocked || neutral { ink(p.border) } else { ink(fill) }
-    let mark = if square && b.glyph is .None { symbol_glyph(symbol) } else { b.glyph }
-    let width: ui.Sizing = if square { .Fixed(h) } else { .Hug }
+    let width: ui.Sizing = if square { .Fixed(h) } else { b.width }
+    let room: ui.Sizing = if square || width is .Hug { width } else { .Fill }
     v.stack(key,ui.Box { w: width, min_w: MIN_TARGET, h: .Fixed(h) }) { mut v =>
-        let ring = if !blocked && b.focus is .Strong { button_id(v.scope_id()) } else { ui.Id.none() }
         let style = v.style(ui.Style {
             bg: .Some(bg), radius: p.tokens.corners.control,
             border: .Some(edge),
             border_w: p.tokens.interaction.stroke,
-            pressed_border: .Some(if blocked { edge } else { ink(if neutral { p.focus } else { fg }) }),
-            hover_bg: .Some(if blocked { bg } else if neutral { ink(p.hover) } else { p.filled_hover(fill,fg) }),
-            focus_for: ring,
+            // One mark: the outer ring, or the edge.
+            focus_for: if own && outer && !inert { button_id(v.scope_id()) } else { ui.Id.none() },
+            pressed_border: .Some(if own && !outer && !inert { ink(p.focus) } else { edge }),
+            pressed_bg: held,
+            hover_bg: .Some(over),
             font: ui.Font.sized(0.0,0u8), color: .Some(ui.Color.clear()), pad: ui.Insets.zero()
         })
-        v.button_box("control",name,.Fill,.Fill,style,move msg)
+        v.button_box("control",if b.name.len > 0 { b.name } else { label },.Fill,.Fill,style,move msg)
         if item.len > 0 {
             name_suffix(mut v," ")
             name_suffix(mut v,item)
         }
         let fallback = b.loading && std.text.trim_start_view(b.loading_label).len() == 0
-        if b.loading && !fallback { v.describe(ui.DISABLED,b.loading_label) }
-        else if blocked { v.describe(ui.DISABLED,if b.loading { "Working" } else { "" }) }
+        let flags = (if inert { ui.DISABLED } else { 0u8 }) | (match b.state {
+            .Plain => 0u8, .Pressed(x) => if x { ui.CHECKED } else { 0u8 }
+            .Selected(x) => if x { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }
+            .Expanded(x) => if x { ui.EXPANDED } else { 0u8 }
+        })
+        let off = b.state is .Pressed(_) && !on
+        if b.loading { v.describe(flags,if fallback { "Working" } else { b.loading_label }) }
+        else if flags != 0 || off || b.help.len > 0 || b.shortcut.len > 0 {
+            v.describe(flags,if off { b.unchecked } else { "" })
+            say_more(mut v,b.help)
+            say_more(mut v,b.shortcut)
+        }
+        // For a window with WindowTips. A text button shows its shortcut itself.
+        if square { tip(mut v,b.help,b.shortcut,true) } else { tip(mut v,b.help) }
+        // The optional Linux bridge gives it a toggle role, which speaks the
+        // state itself, so say how much of the value to leave out.
+        if b.state is .Pressed(_) && !b.loading {
+            let more = b.help.len > 0 || b.shortcut.len > 0
+            mark_grid(mut v,MARK_TOGGLE,0,if off { lead_len(b.unchecked,more) } else { 0u64 })
+        }
 
         // The face sizes the stack without changing the native button's name.
-        let text = type_style(mut v,p.tokens.type_scale.body,ui.FACE_MEDIUM,fg)
-        v.row("face",ui.Box { w: width, h: .Fill, justify: .Center, align: .Center,
+        let words = type_style(mut v,p.tokens.type_scale.body,b.face,fg)
+        v.row("face",ui.Box { w: room, h: .Fill, justify: .Center, align: .Center,
             gap: m.gap, pad: ui.Insets.xy(pad,0.0) }) { mut v =>
             v.decorative()
-            if art.len > 0 && !b.loading {
+            if b.loading {
+                v.text("label",if square { "…" } else if fallback { "Working" } else { b.loading_label },words)
+                return
+            }
+            if art.len > 0 {
                 vector_ink(mut v,art,match b.size { .Small => 12.0, .Normal => 16.0, .Large => 20.0 },fg)
-            } else if mark is .Some(glyph) && !b.loading {
-                Icon { glyph,size: 14.0,color: .Some(fg) }.decorative(mut v,"glyph",p)
+            } else if lead is .Some(mark) {
+                button_mark(mut v,"glyph",mark,14.0,fg,blocked,p)
                 if square { return }
             }
-            if !b.loading { v.text("label",symbol,text) }
-            else if square { v.text("label","…",text) }
-            else if fallback { v.text("label","Working",text) }
-            else { v.text("label",b.loading_label,text) }
+            v.text("label",symbol,words)
+            if square { return }
+            if b.shortcut.len > 0 {
+                let hint = type_style(mut v,p.tokens.type_scale.caption,ui.FACE_REGULAR,if solid || blocked { fg } else { p.muted })
+                v.text("shortcut",b.shortcut,hint)
+            }
+            if b.trail is .Some(mark) { button_mark(mut v,"trail",mark,10.0,fg,blocked,p) }
         }
     }
 }

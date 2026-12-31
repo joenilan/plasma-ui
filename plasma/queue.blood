@@ -59,7 +59,7 @@ priv fn queue_button<Msg>(mut v: ui.View<Msg>, key: str, label: str, glyph: Glyp
     defer v.end(move root)
     let style = v.style(ui.Style { bg: .Some(ink(p.control)),radius: p.tokens.corners.control,
         hover_bg: .Some(ink(if enabled { p.hover } else { p.control })),
-        pressed_border: .Some(ink(p.focus)),border: .Some(ink(p.border)),border_w: p.tokens.interaction.stroke,
+        pressed_border: p.focus_border(),border: .Some(ink(p.border)),border_w: p.tokens.interaction.stroke,
         font: ui.Font.sized(0.0,0u8),color: .Some(ui.Color.clear()),pad: ui.Insets.zero() })
     v.button_box("control",label,.Fill,.Fill,style,send(event))
     name_suffix(mut v," ")

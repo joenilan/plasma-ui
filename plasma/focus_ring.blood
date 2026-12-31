@@ -1,0 +1,93 @@
+namespace plasma
+
+/// One keyboard focus mark for a whole window. Give its controls a palette from
+/// `Palette.app_focus`, so that they leave out their own. Keep one per window,
+/// call `follow` after each scene step and `render` last in the root stack.
+@derive(Copy)
+pub struct FocusRing {
+    priv box: ui.Rect = ui.Rect.zero()
+    priv radius: f32 = 0.0
+    priv pointer: bool = false
+}
+
+priv const RING: f32 = 2.0
+
+pub fn FocusRing.new() -> FocusRing { FocusRing {} }
+
+pub fn FocusRing.visible(r: FocusRing) -> bool { r.box.w > 0.0 }
+
+/// The rectangle around the control, or around the part of it that a scroll
+/// area shows, in window points.
+pub fn FocusRing.rect(r: FocusRing) -> ui.Rect { r.box }
+
+/// Pass each host event before Blood routes it. After a click, focus that the
+/// application moves itself, such as from a closed menu to its button, gets no
+/// ring until the next key. A text field always keeps its ring.
+pub fn FocusRing.input(mut r: FocusRing, ev: ui.engine.HostEvent) { r.pointer = by_pointer(r.pointer,ev) }
+
+/// Take the place of the focused control from the last frame. True when the ring
+/// changed. Then invalidate the scene. A control that marks its own current row
+/// or cell keeps that mark and gets no ring.
+pub fn FocusRing.follow<Msg>(mut r: FocusRing, scene: ui.Scene<Msg>) -> bool {
+    let next = FocusRing { pointer: r.pointer }
+    if focus_shown(scene,r.pointer) { ring_around(mut next,scene,scene.focused()) }
+    let changed = next.box != r.box || next.radius != r.radius
+    r = next
+    changed
+}
+
+// Whether a click came last, after this event. A screen reader acts for someone
+// who does not use the pointer.
+fn by_pointer(was: bool, ev: ui.engine.HostEvent) -> bool {
+    if ev.kind == ui.engine.EV_DOWN { true } else if ev.kind == ui.engine.EV_KEY || ev.kind == ui.engine.EV_A11Y_ACTION { false } else { was }
+}
+
+// Blood shows focus after any focus command, also one a click has caused.
+fn focus_shown<Msg>(scene: ui.Scene<Msg>, pointer: bool) -> bool {
+    if !scene.focus_visible() { return false }
+    if !pointer { return true }
+    let id = scene.focused()
+    for f in scene.slab.v.fields { if f.id == id { return !f.read_only } }
+    false
+}
+
+priv fn ring_around<Msg>(mut r: FocusRing, scene: ui.Scene<Msg>, id: ui.Id) {
+    let .Some(at) = scene.rect_of(id) else { return }
+    let d = scene.slab.v.decl
+    let .Some(node) = d.find(id) else { return }
+    // A passive layer with the same ID is a mark inside the control.
+    for i in node.to_u64()+1..d.len() { if d.id[i] == id { return } }
+    if !(scene.slab.shown.alpha[node.to_u64()] > 0.0) { return }
+    let vp = scene.vp()
+    let window = ui.Rect.new(0.0,0.0,vp.w,vp.h)
+    let clip = scene.slab.shown.clip[node.to_u64()]
+    let shown = if ui.engine.is_no_clip(clip) { at } else { overlap(clip,at) }
+    if overlap(window,shown).w <= 0.0 { return }
+    // All four sides stay in view, around the part a scroll area or the window
+    // still shows.
+    r.box = overlap(window,grown(shown,RING))
+    let style = d.style_of(node.to_u64())
+    let round = if style.corners is .Circle { std.num.min<f32>(at.w,at.h)*0.5 } else { style.radius }
+    r.radius = std.num.min<f32>(round,std.num.min<f32>(at.w,at.h)*0.5)+RING
+}
+
+priv fn grown(r: ui.Rect, by: f32) -> ui.Rect { ui.Rect.new(r.x-by,r.y-by,r.w+by*2.0,r.h+by*2.0) }
+
+fn overlap(a: ui.Rect, b: ui.Rect) -> ui.Rect {
+    let x = std.num.max<f32>(a.x,b.x)
+    let y = std.num.max<f32>(a.y,b.y)
+    let w = std.num.min<f32>(a.right(),b.right())-x
+    let h = std.num.min<f32>(a.bottom(),b.bottom())-y
+    if w <= 0.0 || h <= 0.0 { ui.Rect.zero() } else { ui.Rect.new(x,y,w,h) }
+}
+
+/// Draw the ring over the page and any dialog. It takes no input.
+pub fn FocusRing.render<Msg>(r: FocusRing, mut v: ui.View<Msg>, key: str, p: Palette) {
+    if !r.visible() { return }
+    let layer = v.style(ui.Style { overlay: true,blocks_input: false,direction: .LeftToRight })
+    let line = v.style(ui.Style { border: .Some(ink(p.focus)),border_w: RING,radius: r.radius })
+    v.col(key,ui.Box { h: .Fill,style: layer,snap: true,pad: ui.Insets { left: r.box.x,top: r.box.y } }) { mut v =>
+        v.decorative()
+        v.rect("ring",ui.Box { w: .Fixed(r.box.w),h: .Fixed(r.box.h),style: line })
+    }
+}

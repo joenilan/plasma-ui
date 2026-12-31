@@ -10,7 +10,7 @@ pub fn page_dots<Msg>(mut v: ui.View<Msg>, key: str, names: [str], active: u64, 
     let row = v.open_row(key,ui.Box { w: .Hug,h: .Fixed(30.0) })
     let rtl = v.rtl()
     let hit = v.style(ui.Style { color: .Some(ui.Color.clear()),bg: .Some(ui.Color.clear()),
-        border: .Some(ui.Color.clear()),pressed_border: .Some(ink(p.focus)),border_w: p.tokens.interaction.stroke,
+        border: .Some(ui.Color.clear()),pressed_border: p.focus_border(),border_w: p.tokens.interaction.stroke,
         hover_bg: .Some(ink(p.hover)),radius: 6.0,font: ui.Font.sized(0.0,ui.FACE_REGULAR),pad: ui.Insets.zero() })
     for i in 0..names.len {
         let item = v.open_stack_ix(i,ui.Box.fixed(30.0,30.0))

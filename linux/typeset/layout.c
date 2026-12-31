@@ -114,6 +114,12 @@ uint32_t plasma_typeset_render(const uint8_t *bytes, uint64_t length,
     int pixels=(int)floorf(width*scale);
     if (pixels < 1) return NARROW;
     PangoContext *context=pango_font_map_create_context(pango_cairo_font_map_get_default());
+    // The texture is transparent, so a desktop's LCD smoothing would leave
+    // colored edges on the text. Its hinting choices still apply.
+    cairo_font_options_t *smooth=cairo_font_options_create();
+    cairo_font_options_set_antialias(smooth,CAIRO_ANTIALIAS_GRAY);
+    pango_cairo_context_set_font_options(context,smooth);
+    cairo_font_options_destroy(smooth);
     PangoLayout *layout=pango_layout_new(context);
     g_object_unref(context);
     PangoFontDescription *font=pango_font_description_new();

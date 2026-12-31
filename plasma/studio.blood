@@ -127,10 +127,12 @@ pub fn Scope.render<Msg>(s: Scope,mut v: ui.View<Msg>,key: str,label: str,p: Pal
 }
 
 /// Same accessible action ID and adjustment semantics as slider. Drag up
-/// the face, use arrows or Page Up/Down, or press Backspace to reset.
+/// the face, use arrows or Page Up/Down. A double press or Backspace resets it
+/// to `reset`, which gets a small mark.
 pub fn knob<Msg>(mut v: ui.View<Msg>, key: str, label: str, value: f32, formatted: str,
     reset: f32, spec: SliderSpec, p: Palette, change: |f32| -> Msg) {
-    let s = SliderSpec { vertical: true,..spec.safe() }
+    let s = SliderSpec { vertical: true,normal: .Some(reset),..spec.safe() }
+    s.wheel = slider_wheel(v,s)
     let current = bounded(value,s)
     let ratio = if s.max == s.min { 0.0f32 } else {
         ((current.to_f64()-s.min.to_f64())/(s.max.to_f64()-s.min.to_f64())).to_f32()
@@ -159,6 +161,12 @@ pub fn knob<Msg>(mut v: ui.View<Msg>, key: str, label: str, value: f32, formatte
             let fg = if s.disabled { p.disabled_edge() } else { p.accent }
             let pen = ui.canvas.StrokeStyle { width: 4.0,ink: ink(fg),caps: ui.CAP_ROUND }
             c.arc(center,mid-7.0,start,start+4.712389,ui.canvas.StrokeStyle { width: 4.0,ink: ink(p.track),caps: ui.CAP_ROUND })
+            if s.max > s.min {
+                let turn = start+4.712389*((bounded(reset,s).to_f64()-s.min.to_f64())/(s.max.to_f64()-s.min.to_f64())).to_f32()
+                let (x,y) = (std.f32.cos(turn),std.f32.sin(turn))
+                c.line(ui.canvas.Pt.new(mid+(mid-3.5)*x,mid+(mid-3.5)*y),ui.canvas.Pt.new(mid+(mid-1.0)*x,mid+(mid-1.0)*y),
+                    ui.canvas.StrokeStyle { width: 1.5,ink: ink(if s.disabled { p.disabled_edge() } else { p.muted }),caps: ui.CAP_ROUND })
+            }
             if ratio > 0.0 { c.arc(center,mid-7.0,start,end,pen) }
             c.line(center,ui.canvas.Pt.new(mid+(mid-14.0)*std.f32.cos(end),mid+(mid-14.0)*std.f32.sin(end)),pen)
         }

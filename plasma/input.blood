@@ -50,7 +50,7 @@ priv fn input_leaf<Msg>(mut v: ui.View<Msg>, key: str, label: str, field: ui.Tex
         pad: ui.Insets.xy(m.gap,m.row_pad), radius: p.tokens.corners.control,
         font: ui.Font.sized(p.tokens.type_scale.body,ui.FACE_REGULAR),
         border_w: p.tokens.interaction.stroke, border: .Some(if spec.joined { ui.Color.clear() } else { ink(edge) }),
-        pressed_border: .Some(ink(if spec.disabled { edge } else { p.focus }))
+        pressed_border: if spec.disabled { .Some(ink(edge)) } else { p.focus_border() }
     })
     let native = ui.FieldSpec { style, w: spec.width, h: .Fixed(spec.height(p)) }
     v.text_field(key,label,field,native,{ move change => send(move change) })

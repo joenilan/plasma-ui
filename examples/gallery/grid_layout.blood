@@ -40,7 +40,7 @@ pub fn GridLayoutDemo.draw<Msg>(d: GridLayoutDemo, mut v: ui.View<Msg>, width: f
     for rank in 0..items.len {
         let item = items[g.index(items,width,rank)]
         let groups = g.widget(mut v,item,rank,width,d.edit,p,|e| send(.Edit(e)))
-        let value = match item.key { 1 => "-12 dB", 2 => "96 BPM", _ => "8 tracks" }
+        let value = match item.key { 1 => "−12 dB", 2 => "96 BPM", _ => "8 tracks" }
         v.text_box("value",value,.Fill,.Hug,style)
         plasma.grid_close(mut v,move groups,g,item,width,d.edit,p,|e| send(.Edit(e)))
     }

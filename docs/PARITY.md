@@ -1,6 +1,6 @@
 # Plasma UI for Blood parity and roadmap
 
-**Definition of done · Plasma UI for Blood 0.3.0 on Blood 0.0.28 · 2026-12-30**
+**Definition of done · Plasma UI for Blood 0.4.0 on Blood 0.0.28 · 2026-12-31**
 
 **Measured inventory, assessed against source.** 153 HAVE / 0 PARTIAL / 0 MISSING of 153 distinct capabilities. These counts measure scope. Work per capability varies. Existing usable behavior is recorded even where an entire reference family is incomplete.
 
@@ -112,7 +112,7 @@ Build the root and layer stack before anchoring popovers. Menus and pickers need
 
 | Capability | Reference | Plasma | Evidence or next acceptance gap |
 |---|---|---|---|
-| Tooltip | G B S R | HAVE | [Timed hover, keyboard focus, Escape latch and accessible description](tooltip.md) · [Native checks](surfaces.md#private-gallery-checks) |
+| Tooltip | G B S R | HAVE | [Timed hover, keyboard focus, Escape latch and accessible description](tooltip.md) · [One tooltip per window, also on disabled controls](components/window-focus.md#tooltips) · [Native checks](surfaces.md#private-gallery-checks) |
 | Hover Card | G B S R | HAVE | [Anchored interactive preview with bounded pointer grace and keyboard entry](hover-card.md) · [Native checks](surfaces.md#private-gallery-checks) |
 | Sheet | G B S | HAVE | [Four edges, logical direction, scrolling, trapped focus and return](sheet.md) · [Native checks](surfaces.md#private-gallery-checks) |
 | Drawer | S | HAVE | [Captured axis drag, snap points, cancellation and keyboard resizing](drawer.md) · [Native checks](surfaces.md#private-gallery-checks) |
@@ -132,7 +132,7 @@ Finish action, selection and content primitives so later composites share disabl
 
 | Capability | Reference | Plasma | Evidence or next acceptance gap |
 |---|---|---|---|
-| Button | G B S | HAVE | [Sizes, named icons, disabled loading state and keyboard focus variants](button.md) · [Quiet styling](../examples/gallery/quiet_tests.blood) · [Gallery evidence](actions.md) |
+| Button | G B S | HAVE | [Sizes, icons and dots, lit states, shortcuts, explained disabling, loading and keyboard focus](button.md) · [State tests](../examples/gallery/button_state_tests.blood) · [Quiet styling](../examples/gallery/quiet_tests.blood) · [Gallery evidence](actions.md) |
 | Button Group | S | HAVE | [Joined actions, direction, both axes and one remembered Tab stop](button-group.md) · [Gallery evidence](actions.md) |
 | Toggle | G B S R | HAVE | [Controlled Mute](slider.md#mute-toggle) covers both states, stable names, keyboard, pointer, contrast and disabled behavior. The [Linux bridge](toggle.md) exposes pressed state on activation and refocus. See [captures](screenshots/README.md#toggle) and [cost](toggle.md#cost). |
 | Toggle Group | B S R | HAVE | [Required, optional and multiple selection with pressed state and roving focus](toggle-group.md) · [Gallery evidence](actions.md) |
@@ -227,7 +227,7 @@ Make field behavior reliable with native input and validation before adding more
 
 | Capability | Reference | Plasma | Evidence or next acceptance gap |
 |---|---|---|---|
-| Slider | G B S R | HAVE | [Controlled sliders](slider.md) and [two-thumb intervals](range-slider.md) handle capture, wheel, keys, bounds and disabled states. The Linux bridge delivers [numeric requests](slider.md#numeric-requests) to the application. [Linux checks and costs](desktop-integration.md). |
+| Slider | G B S R | HAVE | [Controlled sliders](slider.md) and [two-thumb intervals](range-slider.md) handle capture, wheel, keys, bounds and disabled states. Inside a scroll area [the wheel scrolls](../examples/gallery/window_tools_tests.blood), and a usual value can be marked and restored. The Linux bridge delivers [numeric requests](slider.md#numeric-requests) to the application. [Linux checks and costs](desktop-integration.md). |
 | Rating | G | HAVE | [Whole-star score with clearing, read-only mode and keys](rating.md) · [Checks](example-checks.md) |
 | Color Picker | G B | HAVE | [Plane, hue, alpha, hex and channel entry, swatches and contrast](color-picker.md) · [Checks](example-checks.md) |
 

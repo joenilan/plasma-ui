@@ -10,7 +10,7 @@ priv fn badge_valid(text: str) -> bool {
 }
 
 priv fn badge_box(p: Palette, style: ui.StyleId) -> ui.Box {
-    let h = p.tokens.type_scale.body + p.metrics().gap*2.0
+    let h = p.tokens.type_scale.body + p.tokens.space.tight*2.0
     ui.Box { w: .Hug, min_w: h, min_h: h, style, pad: ui.Insets.xy(p.metrics().gap,0.0),
         align: .Center, justify: .Center }
 }

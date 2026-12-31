@@ -146,7 +146,7 @@ pub fn MediaPicker.render<Msg: std.Storable>(m: MediaPicker,mut v: ui.View<Msg>,
             v.end(move face)
             let quiet = ui.Color.clear()
             let hit = v.style(ui.Style { color: .Some(quiet),bg: .Some(quiet),font: ui.Font.sized(0.0,0u8),
-                border: .Some(if active { ink(p.accent) } else { quiet }),border_w: 2.0,pressed_border: .Some(ink(p.focus)),
+                border: .Some(if active { ink(p.accent) } else { quiet }),border_w: 2.0,pressed_border: p.focus_border(),
                 radius: p.tokens.corners.control,pad: ui.Insets.zero() })
             v.button_box("pick",item.title,.Fill,.Fill,hit,send(.Preview(id)))
             v.describe(if active { ui.SELECTED | ui.SELECTABLE } else { ui.SELECTABLE },if item.favorite { "Favorite" } else { "" })

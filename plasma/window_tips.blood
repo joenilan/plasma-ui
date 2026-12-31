@@ -1,0 +1,242 @@
+namespace plasma
+
+// Private mark: the text of a tooltip on the node, its shortcut first. The
+// first word is the length of the shortcut, the second asks for the name on top.
+// Leave flags at zero, because Blood reads them as the state of the control.
+priv const MARK_TIP: u8 = 225u8
+
+/// Give the control just declared a tooltip in a window with WindowTips. For a
+/// single native control, such as `button_box` or a text field. A Plasma control
+/// is made of several parts, so use `tip_for`, or the `help` of a `Button`.
+/// `named` puts the control's own name on the first line, for an icon button or
+/// a shortened label. This is for the eye. Also `describe` what matters.
+pub fn tip<Msg>(mut v: ui.View<Msg>, text: str, shortcut: str = "", named: bool = false) {
+    let n = v.node_count()
+    if n > 0 { put_tip(mut v,n.to_u32()-1,text,shortcut,named) }
+}
+
+/// The same by the ID that takes focus, such as `button_id` or `slider_id`.
+pub fn tip_for<Msg>(mut v: ui.View<Msg>, id: ui.Id, text: str, shortcut: str = "", named: bool = false) {
+    if v.decl.find(id) is .Some(node) { put_tip(mut v,node,text,shortcut,named) }
+}
+
+priv fn put_tip<Msg>(mut v: ui.View<Msg>, node: u32, text: str, shortcut: str, named: bool) {
+    if !named && text.len == 0 { return }
+    let at = v.decl.bytes.len()
+    v.decl.bytes.push_bytes(shortcut)
+    v.decl.bytes.push_bytes(text)
+    ui.engine.insert_mark_sorted(mut v.decl,ui.engine.Mark {
+        node,extra: MARK_TIP,flags: 0u8,
+        value_at: at.to_u32(),value_len: (shortcut.len+text.len).to_u32(),aux0: shortcut.len.to_u32(),aux1: if named { 1u32 } else { 0u32 }
+    })
+}
+
+/// One tooltip for every control in a window. It opens after a short rest of the
+/// pointer, or at once when the keyboard arrives, and also explains disabled
+/// controls. `Button` supplies its own text. Use `tip` for other controls. Keep
+/// one per window, call `follow` after each scene step and `render` in the root
+/// stack, before a FocusRing.
+pub struct WindowTips {
+    priv tip: Tooltip = Tooltip.new()
+    priv at: ui.Id = ui.Id.none()
+    // The latest of the two decides, so a resting pointer does not hold back the keyboard.
+    priv hovered: ui.Id = ui.Id.none()
+    priv focused: ui.Id = ui.Id.none()
+    priv by_key: bool = false
+    priv pointer: bool = false
+    // What opened it, so a tip that was put away stays away.
+    priv keyed: ui.Id = ui.Id.none()
+    priv name: Vec<u8> = []
+    priv keys: Vec<u8> = []
+    priv text: Vec<u8> = []
+    priv place: Option<Placed> = .None
+    // A redraw to measure the panel is under way.
+    priv asked: bool = false
+    priv blurred: bool = false
+}
+
+priv const TIP_WIDTH: f32 = 280.0
+
+pub fn WindowTips.new() -> WindowTips { WindowTips {} }
+pub fn WindowTips.visible(t: WindowTips) -> bool { t.tip.visible() && t.place is .Some(_) }
+/// The control the tooltip belongs to.
+pub fn WindowTips.target(t: WindowTips) -> ui.Id { if t.tip.visible() { t.at } else { ui.Id.none() } }
+pub fn WindowTips.wakeup(t: WindowTips) -> ui.Wakeup { t.tip.wakeup() }
+/// Escape puts it away. True when there was one, so the key is used up.
+pub fn WindowTips.dismiss(mut t: WindowTips) -> bool { t.tip.dismiss() }
+
+/// Pass each host event before Blood routes it, so that focus moved by a click
+/// opens no tooltip, and none stays open in a window that lost the keyboard.
+pub fn WindowTips.input(mut t: WindowTips, ev: ui.engine.HostEvent) {
+    t.pointer = by_pointer(t.pointer,ev)
+    if ev.kind == ui.engine.EV_BLUR { t.blurred = true }
+}
+
+/// `key` is the one passed to `render`, in the root stack `root`. True when the
+/// tooltip changed. Then invalidate the scene.
+pub fn WindowTips.follow<Msg>(mut t: WindowTips, scene: ui.Scene<Msg>, root: ui.Id, key: str, now_ns: u64) -> bool {
+    let d = scene.slab.v.decl
+    let x = scene.eph.pointer_x
+    let y = scene.eph.pointer_y
+    let hover = if scene.pressed().is_none() { tip_under(scene,x,y) } else { Option<u64>.None }
+    let focus = tip_on(d,if focus_shown(scene,t.pointer) { scene.focused() } else { ui.Id.none() })
+    let over = mark_id(d,hover)
+    let keys = mark_id(d,focus)
+    if keys != t.focused {
+        t.by_key = !keys.is_none()
+        // The keyboard arriving opens it again, also under a resting pointer.
+        if t.by_key { t.tip.reset() }
+    }
+    if over != t.hovered { t.by_key = over.is_none() && !keys.is_none() }
+    t.hovered = over
+    t.focused = keys
+    if t.by_key { hover = .None }
+    if focus is .None { t.keyed = ui.Id.none() }
+    let mark = hover ?? (focus ?? std.u64.MAX)
+    let was = t.visible()
+    let id = mark_id(d,.Some(mark))
+    if id != t.at {
+        t.tip.reset()
+        t.at = id
+        t.place = .None
+        t.asked = false
+    }
+    // The pointer arriving at the control that has the keyboard changes nothing.
+    let keyed = focus is .Some(_) && (hover is .None || over == keys)
+    let _ = t.tip.observe(now_ns,TooltipInput { hover: hover is .Some(_),focus: keyed && t.keyed != id })
+    if t.blurred || !scene.pressed().is_none() {
+        // A press or another window puts it away until the keyboard goes elsewhere.
+        t.blurred = false
+        t.keyed = scene.focused()
+        let _ = t.tip.dismiss()
+    }
+    if id.is_none() || !t.tip.visible() {
+        t.place = .None
+        t.asked = false
+        return was
+    }
+    let same = t.fill(d,mark)
+    if !same { t.asked = false }
+    // A new panel is laid out once without paint. Its size decides the place.
+    // Changed words stay where they are until then.
+    if scene.rect_of(root.child(key).child("panel")) is .Some(r) && r.w > 0.0 && same {
+        let view = scene.vp()
+        let old = t.place
+        let rule = Placement { align: .Center,gap: 6.0,inset: ui.Insets.all(6.0) }
+        t.place = rule.place(scene.rect_of(id) ?? ui.Rect.zero(),ui.Rect.new(0.0,0.0,view.w,view.h),ui.Size { w: r.w,h: r.h })
+        return if t.place is .None { was } else { moved(old,t.place) }
+    }
+    // Ask once. Without `render`, or with another key, the panel never comes.
+    let first = !t.asked
+    t.asked = true
+    first
+}
+
+priv fn mark_id(d: ui.engine.Decl, mark: Option<u64>) -> ui.Id {
+    if mark is .Some(i) && i < d.marks.len() { d.id[d.marks[i].node.to_u64()] } else { ui.Id.none() }
+}
+
+priv fn moved(a: Option<Placed>, b: Option<Placed>) -> bool {
+    match a {
+        .Some(p) => if b is .Some(q) { p.rect != q.rect } else { true }
+        .None => true
+    }
+}
+
+// Copy the words of a mark. False when they changed.
+priv fn WindowTips.fill(mut t: WindowTips, d: ui.engine.Decl, mark: u64) -> bool {
+    let m = d.marks[mark]
+    let node = m.node.to_u64()
+    let bytes = d.bytes.view_of()
+    let at = m.value_at.to_u64()
+    let keys = bytes[at..at+m.aux0.to_u64()]
+    let text = bytes[at+m.aux0.to_u64()..at+m.value_len.to_u64()]
+    let (from,len) = tip_name(d,node)
+    let name = if m.aux1 == 0u32 { bytes[0..0] } else { bytes[from..from+len] }
+    if t.name.view_of() == name && t.keys.view_of() == keys && t.text.view_of() == text { return true }
+    t.name.clear(); t.name.push_bytes(name)
+    t.keys.clear(); t.keys.push_bytes(keys)
+    t.text.clear(); t.text.push_bytes(text)
+    false
+}
+
+// Where the name of a control is. A text field shows its contents as text and
+// keeps its label apart.
+priv fn tip_name(d: ui.engine.Decl, node: u64) -> (u64,u64) {
+    for i in 0..d.marks.len() {
+        if d.marks[i].node.to_u64() == node && d.marks[i].field_label is .Some((at,len)) { return (at.to_u64(),len.to_u64()) }
+    }
+    (d.text_at[node].to_u64(),d.text_len[node].to_u64())
+}
+
+// A tooltip without a word is none.
+priv fn tip_says(d: ui.engine.Decl, i: u64) -> bool {
+    let m = d.marks[i]
+    if m.extra != MARK_TIP { return false }
+    if m.value_len > 0u32 { return true }
+    let (_,len) = tip_name(d,m.node.to_u64())
+    m.aux1 != 0u32 && len > 0
+}
+
+priv fn tip_on(d: ui.engine.Decl, id: ui.Id) -> Option<u64> {
+    if id.is_none() { return .None }
+    let .Some(node) = d.find(id) else { return .None }
+    let found: Option<u64> = .None
+    for i in 0..d.marks.len() { if d.marks[i].node == node && tip_says(d,i) { found = .Some(i) } }
+    found
+}
+
+// Blood reports no hover on a disabled control, so look the pointer up here.
+priv fn tip_under<Msg>(scene: ui.Scene<Msg>, x: f32, y: f32) -> Option<u64> {
+    if x < 0.0 || y < 0.0 { return .None }
+    let d = scene.slab.v.decl
+    let shown = scene.slab.shown
+    // Only the front surface counts, such as an open menu.
+    let front = 0u64
+    let end = d.len()
+    for i in 0..d.len() {
+        let style = d.style_of(i)
+        if style.overlay && style.blocks_input && shown.presented[i].contains(x,y) { front = i; end = d.end[i].to_u64() }
+    }
+    let found: Option<u64> = .None
+    for i in 0..d.marks.len() {
+        let m = d.marks[i]
+        let n = m.node.to_u64()
+        if m.extra != MARK_TIP || n < front || n >= end || !shown.presented[n].contains(x,y) { continue }
+        if !(shown.alpha[n] > 0.0) || !tip_says(d,i) { continue }
+        let clip = shown.clip[n]
+        if ui.engine.is_no_clip(clip) || clip.contains(x,y) { found = .Some(i) }
+    }
+    found
+}
+
+pub fn WindowTips.render<Msg>(t: WindowTips, mut v: ui.View<Msg>, key: str, p: Palette) {
+    if !t.tip.visible() || t.name.len()+t.keys.len()+t.text.len() == 0 { return }
+    let k = p.tokens
+    let pos = if t.place is .Some(o) { ui.Insets { left: o.rect.x,top: o.rect.y } } else { ui.Insets.zero() }
+    let layer = v.style(ui.Style { overlay: true,blocks_input: false,direction: .LeftToRight })
+    let card = v.style(k.elevation.card.apply(ui.Style {
+        bg: .Some(ink(p.control)),radius: k.corners.control,border_w: k.interaction.stroke,border: .Some(ink(p.outline)),
+        pad: ui.Insets.xy(k.space.inline_gap,k.space.stack),opacity: if t.place is .Some(_) { 1.0 } else { 0.0 },group_opacity: t.place is .None
+    }))
+    v.col(key,ui.Box { h: .Fill,style: layer,snap: true,pad: pos }) { mut v =>
+        v.decorative()
+        v.col("panel",ui.Box { w: .Hug,max_w: TIP_WIDTH,h: .Hug,gap: k.space.mini,style: card,snap: true }) { mut v =>
+            if t.name.len()+t.keys.len() > 0 {
+                v.row("top",ui.Box { w: .Hug,gap: p.metrics().gap,align: .Center }) { mut v =>
+                    words(mut v,"name",t.name.view_of(),type_style(mut v,k.type_scale.caption,ui.FACE_MEDIUM,p.text))
+                    words(mut v,"keys",t.keys.view_of(),type_style(mut v,k.type_scale.caption,ui.FACE_REGULAR,p.muted))
+                }
+            }
+            words(mut v,"text",t.text.view_of(),type_style(mut v,k.type_scale.caption,ui.FACE_REGULAR,if t.name.len() > 0 { p.muted } else { p.text }))
+        }
+    }
+}
+
+// Text from bytes, without building a string each redraw.
+priv fn words<Msg>(mut v: ui.View<Msg>, key: str, bytes: [u8], style: ui.StyleId) {
+    if bytes.len == 0 { return }
+    v.text(key,"",style)
+    v.decl.bytes.push_bytes(bytes)
+    name_suffix(mut v,"")
+}

@@ -100,6 +100,47 @@ priv fn right_press(mut w: ui.Scene<gallery.Msg>, mut s: gallery.State, x: f32, 
     }
 }
 
+test "a disabled entry says why, and only then takes a second line" {
+    let w = ui.Scene.new<gallery.Msg>(900.0,700.0)
+    let s = menus()
+    open_menu(mut w,mut s,EDIT)
+    let entries = gallery.menu_entries(s.menus,EDIT)
+    let menu = gallery.gallery_menu(EDIT,s.menus.row,1.0)
+    let plain = 0.0f32
+    let told = 0u64
+    for i in 0..entries.len() {
+        let id = menu.item_id(entries.view_of(),i)
+        let r = w.rect_of(id) ?? ui.Rect.zero()
+        if entries[i].reason.len == 0 {
+            if entries[i].kind is .Action && r.h > plain { plain = r.h }
+            continue
+        }
+        assert entries[i].disabled && std.text.contains(w.a11y.speak(id),entries[i].reason)
+        assert r.h >= 38.0
+        told += 1
+    }
+    assert told == 1 && plain > 0.0 && plain < 38.0
+}
+
+test "the keys still work after a press on an entry that cannot be chosen" {
+    let w = ui.Scene.new<gallery.Msg>(900.0,700.0)
+    let s = menus()
+    open_menu(mut w,mut s,EDIT)
+    let first = focused_entry(w,s)
+    let entries = gallery.menu_entries(s.menus,EDIT)
+    let dead = 0u64
+    while dead < entries.len() && !(entries[dead].disabled && entries[dead].depth == 0) { dead += 1 }
+    assert dead < entries.len()
+    let r = entry_at(w,s,entries[dead].label)
+    menu_input(mut w,mut s,.Down { x: r.x+20.0,y: r.y+r.h*0.5 })
+    menu_input(mut w,mut s,.Up { x: r.x+20.0,y: r.y+r.h*0.5 })
+    assert focused_entry(w,s) == first
+    menu_key(mut w,mut s,.Down)
+    assert focused_entry(w,s) != first && focused_entry(w,s) != "focus is elsewhere"
+    menu_key(mut w,mut s,.Escape)
+    assert s.menus.state.current() is .None && w.focused() == gallery.menu_opener(EDIT)
+}
+
 test "arrow keys wrap within one level and skip disabled entries, headings and rules" {
     let s = menus()
     let w = ui.Scene.new<gallery.Msg>(900.0,640.0)
@@ -232,7 +273,7 @@ test "every entry has a spoken name, its place, its shortcut and its state" {
     let spoken: Vec<str> = []
     for i in 0..entries.len() { spoken.push(w.a11y.speak(menu.item_id(entries.view_of(),i))) }
     assert spoken[0] == "Undo, button, Ctrl+Z, 1 of 6"
-    assert spoken[1] == "Redo, button, Ctrl+Y, 2 of 6, dimmed"
+    assert spoken[1] == "Redo, button, Ctrl+Y, Nothing was undone, 2 of 6, dimmed"
     assert spoken[3] == "Wrap lines, switch, 3 of 6, checked"
     assert spoken[4] == "Insert, button, submenu, 4 of 6"
     assert std.text.contains(w.a11y.speak(menu.panel()),"Edit")
@@ -737,4 +778,128 @@ test "warm redraws of an open menu allocate only the example's own entries, in t
         let used = std.perf.heap_allocs()-base
         assert used == own
     }
+}
+
+priv struct LongMenu {
+    root: plasma.RootView = plasma.RootView.new(ui.key("shell"))
+    state: plasma.MenuState = plasma.MenuState.new()
+    // One bit for each disabled entry.
+    off: u64 = 4096
+    // 1 gives a heading on top, 2 a disabled one with a reason.
+    head: u64 = 0
+}
+
+priv const LONG_COUNT: u64 = 16
+priv const LONG_SUB: u64 = 14
+
+priv fn long_menu() -> plasma.Menu {
+    plasma.Menu.new(ui.key("shell"),ui.key("shell").child("open"),"menu","Long",plasma.MenuSpec {})
+}
+
+priv fn long_entries(t: LongMenu) -> Vec<plasma.MenuEntry> {
+    let out: Vec<plasma.MenuEntry> = []
+    for i in 0..LONG_COUNT {
+        out.push(plasma.MenuEntry { label: "Entry ${i}",disabled: (t.off>>i)&1 == 1,
+            reason: if i == 0 && t.head == 2 { "Why" } else { "" },
+            kind: if i == 0 && t.head > 0 { .Heading } else if i == LONG_SUB { .Submenu } else { .Action },depth: if i > LONG_SUB { 1 } else { 0 } })
+    }
+    move out
+}
+
+priv fn long_draw(t: LongMenu, mut v: ui.View<plasma.MenuEvent>) {
+    let p = plasma.Palette {}
+    let entries = long_entries(t)
+    v.stack("shell",ui.Box.fill()) { mut v =>
+        long_menu().trigger(mut v,t.state,t.root,"open","Open",plasma.ButtonSpec {},p,{ ev => ev })
+        let _ = long_menu().render(mut v,t.state,t.root,entries.view_of(),p,plasma.Labels {},{ ev => ev })
+    }
+}
+
+priv fn long_on(mut t: LongMenu, move msg: plasma.MenuEvent, move cmds: ui.Cmds<plasma.MenuEvent>) -> ui.Cmds<plasma.MenuEvent> {
+    let entries = long_entries(t)
+    let _ = long_menu().handle(mut t.state,mut t.root,mut cmds,entries.view_of(),msg,
+        [plasma.FocusTarget { id: ui.key("shell").child("open") }],false,{ ev => ev })
+    move cmds
+}
+
+// Settle until nothing is asked for. The limit catches a menu that never rests.
+priv fn long_rest(mut w: ui.Scene<plasma.MenuEvent>, mut t: LongMenu) {
+    let sh = ui.FakeShell {}
+    let quiet = 0u64
+    for _ in 0..24u64 {
+        let _ = w.step_with(t,mut sh,ui.OutlineText {},long_draw)
+        let entries = long_entries(t)
+        if long_menu().settle(mut t.state,t.root,mut w,entries.view_of()) is .Some(ev) {
+            quiet = 0
+            ui.dispatch_with(mut w,mut t,ev,long_draw,long_on)
+        } else { quiet += 1 }
+        if quiet > 4 { return }
+    }
+    assert false
+}
+
+priv fn long_input(mut w: ui.Scene<plasma.MenuEvent>, mut t: LongMenu, ev: ui.Input) {
+    w.input_with(mut t,ev,long_draw,long_on)
+    long_rest(mut w,mut t)
+}
+
+priv fn long_open(mut w: ui.Scene<plasma.MenuEvent>, mut t: LongMenu) {
+    long_rest(mut w,mut t)
+    long_input(mut w,mut t,.Focus(ui.key("shell").child("open")))
+    long_input(mut w,mut t,.Key { key: .Down })
+}
+
+test "a press on a disabled entry brings back a current entry that was scrolled away" {
+    let t = LongMenu {}
+    let w = ui.Scene.new<plasma.MenuEvent>(300.0,220.0)
+    long_open(mut w,mut t)
+    let entries = long_entries(t)
+    let first = long_menu().item_id(entries.view_of(),0)
+    let dead = long_menu().item_id(entries.view_of(),12)
+    assert w.focused() == first
+    let list = w.rect_of(long_menu().panel().child("list")) ?? ui.Rect.zero()
+    long_input(mut w,mut t,.Wheel { x: list.x+20.0,y: list.y+40.0,dy: 1000.0 })
+    let r = w.rect_of(dead) ?? ui.Rect.zero()
+    assert w.control(first) is .None && r.y > list.y && r.bottom() < list.bottom()
+    w.input_with(mut t,.Down { x: r.x+20.0,y: r.y+r.h*0.5 },long_draw,long_on)
+    long_input(mut w,mut t,.Up { x: r.x+20.0,y: r.y+r.h*0.5 })
+    assert w.focused() == first && w.control(first) is .Some(_)
+    long_input(mut w,mut t,.Key { key: .Down })
+    assert w.focused() == long_menu().item_id(entries.view_of(),1)
+}
+
+priv fn long_id(t: LongMenu, i: u64) -> ui.Id { let entries = long_entries(t); long_menu().item_id(entries.view_of(),i) }
+
+test "an entry disabled while the menu is open passes the keys on" {
+    let t = LongMenu {}
+    let w = ui.Scene.new<plasma.MenuEvent>(300.0,700.0)
+    long_open(mut w,mut t)
+    t.off = t.off|1
+    w.invalidate()
+    long_rest(mut w,mut t)
+    assert w.focused() == long_id(t,1)
+    // The entry that opened a submenu goes, and the submenu with it.
+    long_input(mut w,mut t,.Key { key: .End })
+    long_input(mut w,mut t,.Key { key: .Right })
+    assert w.focused() == long_id(t,15) && w.rect_of(long_menu().panel(1)) is .Some(_)
+    t.off = t.off|(1u64<<LONG_SUB)
+    w.invalidate()
+    long_rest(mut w,mut t)
+    assert w.focused() == long_id(t,1) && w.rect_of(long_menu().panel(1)) is .None
+    // Nothing left to choose closes it.
+    t.off = 0xffff
+    w.invalidate()
+    long_rest(mut w,mut t)
+    assert t.state.current() is .None
+}
+
+test "a disabled heading takes no room for a reason it does not show" {
+    let sizes: [f32;2] = [0.0;2]
+    for head in 1..3u64 {
+        let t = LongMenu { head,off: if head == 2 { 1 } else { 0 } }
+        let w = ui.Scene.new<plasma.MenuEvent>(300.0,900.0)
+        long_open(mut w,mut t)
+        sizes[head-1] = (w.rect_of(long_menu().panel()) ?? ui.Rect.zero()).h
+    }
+    assert sizes[0] > 0.0 && sizes[0] == sizes[1]
 }

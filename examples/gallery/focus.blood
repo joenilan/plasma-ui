@@ -241,7 +241,7 @@ fn focus_dialog(demo: FocusDemo, root: plasma.RootView, owner: plasma.FocusScope
 
 // LinX pairs short group headings with a quiet, right-aligned readout.
 priv fn section(mut v: ui.View<Msg>, id: str, name: str, detail: str, p: plasma.Palette) {
-    let label = plasma.type_style(mut v,p.tokens.type_scale.caption,ui.FACE_MEDIUM,p.accent)
+    let label = plasma.type_style(mut v,p.tokens.type_scale.caption,ui.FACE_MEDIUM,p.muted)
     let value = plasma.type_style(mut v,p.tokens.type_scale.caption,ui.FACE_REGULAR,p.muted)
     v.row(id,ui.Box { align: .Center }) { mut v =>
         v.text("name",name,label)
@@ -296,7 +296,7 @@ fn focus_example(demo: FocusDemo, root: plasma.RootView, mut v: ui.View<Msg>, p:
         }
         v.row("code",ui.Box { align: .Center }) { mut v =>
             if !narrow {
-                v.text("name","PORTAL",plasma.type_style(mut v,p.tokens.type_scale.caption,ui.FACE_MEDIUM,p.accent))
+                v.text("name","PORTAL",plasma.type_style(mut v,p.tokens.type_scale.caption,ui.FACE_MEDIUM,p.muted))
                 v.describe_heading()
             }
             v.space()

@@ -46,7 +46,7 @@ fn Collapsible.header_with<Msg>(c: Collapsible, mut v: ui.View<Msg>, label: str,
     let fg = if c.disabled { p.disabled_ink() } else { p.text }
     let action = v.style(ui.Style {
         bg: .Some(clear), color: .Some(clear), hover_bg: .Some(if c.disabled { clear } else { ink(p.hover) }),
-        border: .Some(clear), border_w: p.tokens.interaction.stroke, pressed_border: .Some(ink(p.focus)),
+        border: .Some(clear), border_w: p.tokens.interaction.stroke, pressed_border: p.focus_border(),
         radius: p.tokens.corners.control, font: ui.Font.sized(0.0,0u8), pad: ui.Insets.zero()
     })
     let text = type_style(mut v,p.tokens.type_scale.label,ui.FACE_MEDIUM,fg)

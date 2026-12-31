@@ -218,6 +218,7 @@ pub fn prepare(mut state: State, mut window: ui.Window, mut scene: ui.Scene<Msg>
         }
     }
     else { state.artwork.prepared = false }
+    state.match_picker()
     schedule.invalidate(state.prepare_text(mut window,scene))
     schedule.invalidate(state.prepare_reader(window,scene))
     schedule.begin(mut scene)

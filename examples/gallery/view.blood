@@ -50,7 +50,7 @@ fn navigation(s: State, mut v: ui.View<Msg>, p: plasma.Palette, rail: f32) {
         let both = spare >= 36.0
         let available = (room-heading.to_f32()*(if both { 2.0f32 } else { 1.0f32 }))/count
         let row = std.num.max<f32>(plasma.MIN_TARGET,std.num.min<f32>(available,m.control)).to_u32()
-        let rev = ui.Stamp.stamp(((s.page,s.effective().index(),s.accent),s.icons,(row,narrow,heading,s.more.shown()),ui.Stamp.stamp(s.query)))
+        let rev = ui.Stamp.stamp(((s.page,s.effective().index(),s.accent),s.icons,(row,narrow,(heading,s.more.active),s.more.shown()),ui.Stamp.stamp(s.query)))
         v.col_rev("pages",rev,ui.Box {}) { mut v =>
             let h = row.to_f32()
             let left = if !s.icons { 9.0f32 } else if narrow { 25.0f32 } else { 29.0f32 }
@@ -58,7 +58,6 @@ fn navigation(s: State, mut v: ui.View<Msg>, p: plasma.Palette, rail: f32) {
             let selected = tab_style(mut v,p,h,left,true)
             let rows = 0u64
             let shown = s.more.shown()
-            let direct = shown != 0 && more_matches(s.more.page,s.query)
             for n in 0..(SLIDER+1) {
                 let i = if n == 0 { 0u64 } else if n == 1 { OVERLAY } else if n >= FOCUS { n } else { n-1 }
                 if i == 0 || i == 1 {
@@ -70,7 +69,8 @@ fn navigation(s: State, mut v: ui.View<Msg>, p: plasma.Palette, rail: f32) {
                 }
                 if !s.matches(i) { continue }
                 rows += 1
-                let active = s.page == i && !(i == SLIDER && direct)
+                // More and its pages are not Slider & Toggle. Their title says where you are.
+                let active = s.page == i && !(i == SLIDER && s.more.active)
                 let style = if active { selected } else { normal }
                 v.stack_at("tab",i,ui.Box { h: .Fixed(h) }) { mut v =>
                     let name = if narrow && i == MANAGEMENT { "Focus manager" } else if narrow && i == KEYBOARD { "Keyboard" } else { title(i) }
@@ -188,16 +188,18 @@ fn appearance(s: State, mut v: ui.View<Msg>, p: plasma.Palette) {
     }
     let hints = [scheme,"Switches and primary actions.","Adjust the spacing between rows."]
     let keys = ["theme","accent","density"]
+    // The inset of a switch row, so every row on the page lines up.
+    let edge = p.tokens.space.row
     for i in 0..3u64 {
         let below = narrow && s.hints
         if i == 0 && v.width() < 540.0 {
-            v.col("theme",ui.Box { gap: p.tokens.space.stack, pad: ui.Insets { top: 3.0, bottom: 4.0 } }) { mut v =>
+            v.col("theme",ui.Box { gap: p.tokens.space.stack, pad: ui.Insets { top: 3.0, bottom: 4.0, left: edge } }) { mut v =>
                 copy(mut v,p,titles[i],if s.hints { hints[i] } else { "" })
                 theme_modes(s,mut v,p)
             }
             continue
         }
-        v.row(keys[i],ui.Box { h: .Fixed(if below { h-14.0 } else { h }),align: .Center,
+        v.row(keys[i],ui.Box { h: .Fixed(if below { h-14.0 } else { h }),align: .Center, pad: ui.Insets.xy(edge,0.0),
             gap: if i == 1 { p.tokens.space.related } else { p.metrics().gap } }) { mut v =>
             copy(mut v,p,titles[i],if s.hints && !below { hints[i] } else { "" })
             if i == 0 {
@@ -207,7 +209,7 @@ fn appearance(s: State, mut v: ui.View<Msg>, p: plasma.Palette) {
         }
         if below {
             let hint = plasma.type_style(mut v,p.tokens.type_scale.body,ui.FACE_REGULAR,p.muted)
-            v.item_styled(i,hints[i],hint)
+            v.row("hint${i}",ui.Box { pad: ui.Insets.xy(edge,0.0) }) { mut v => v.text("text",hints[i],hint) }
             v.spacer("space${i}",.Fill,.Fixed(3.0))
         }
     }
@@ -238,7 +240,7 @@ priv fn workspace(s: State, mut v: ui.View<Msg>, p: plasma.Palette) {
             v.rect("split",ui.Box { w: .Fixed(layout.divider),h: .Fill,style: line })
             v.col("pane",ui.Box { h: .Fill,w: .Fill,style: panel }) { mut v =>
                 v.row("header",ui.Box { h: .Fixed(HEADER_HEIGHT),pad: ui.Insets { left: pad.left, right: pad.right },align: .Center }) { mut v =>
-                    v.text("title",if s.inputs.active { "Inputs" } else if s.loading.active { "Loading" } else if s.content.active { "Content" } else if s.labels.active { "Labels" } else if s.media.active { "Media" } else if s.choices.active { "Routing" } else if s.more.active { more_title(s.more.page) } else if s.actions.active { "Actions" } else if s.notifications.active { "Notifications" } else if s.surfaces.active { "Surfaces" } else if s.focus.view.active { "Popover" } else { title(s.page) },title_style)
+                    v.text("title",if s.inputs.active { "Inputs" } else if s.loading.active { "Loading" } else if s.content.active { "Content" } else if s.labels.active { "Labels" } else if s.media.active { "Media" } else if s.choices.active { "Routing" } else if s.more.active { more_title(s.more.page) } else if s.actions.active { "Actions" } else if s.notifications.active { "Notifications" } else if s.surfaces.active { "Surfaces" } else if s.focus.view.active { "Popover" } else if s.page == KEYBOARD && inner < 380.0 { "Keyboard" } else { title(s.page) },title_style)
                     v.describe_heading()
                     v.space()
                     if s.focus.view.active { options_trigger(mut v,s,p) }
@@ -325,14 +327,17 @@ priv fn workspace(s: State, mut v: ui.View<Msg>, p: plasma.Palette) {
                     else if s.page == FOCUS { focus_example(s.focus,s.root,mut v,p) }
                     else if s.page == OVERLAY { overlay_preview(s,mut v,p,inner) }
                     else { examples(s,mut v,p,inner) }
-                    if s.page == 6 && !s.labels.active && !s.notifications.active { sorted_jobs(s,mut v,p) }
+                    if s.page == 6 && !s.labels.active && !s.notifications.active {
+                        v.spacer("jobs-gap",.Fill,.Fixed(p.tokens.space.group))
+                        sorted_jobs(s,mut v,p)
+                    }
                 }
             }
         }
         if s.footer {
             plasma.rule(mut v,"foot-line",p)
             v.row("status",ui.Box { h: .Fixed(21.0),pad: ui.Insets.xy(14.0,0.0),align: .Center }) { mut v =>
-                v.text("version","Plasma UI for Blood  0.3.0",footer)
+                v.text("version","Plasma UI for Blood  0.4.0",footer)
                 v.space()
                 v.text("toolchain","Blood 0.0.28",footer)
             }

@@ -19,6 +19,8 @@ pub struct MenuEntry {
     disabled: bool = false
     danger: bool = false
     stays: bool = false
+    /// Why a disabled entry is not available. Shown under its label and read.
+    reason: str = ""
 }
 
 @derive(Copy)
@@ -159,6 +161,24 @@ priv fn MenuState.outlives(s: MenuState, entries: [MenuEntry]) -> bool {
         if s.path[level-1] >= entries.len() { return true }
     }
     false
+}
+
+// The application disabled the current entry, or one that opened a submenu.
+// Close that submenu and go on to the next entry that can be chosen.
+priv fn MenuState.leave_disabled(mut s: MenuState, entries: [MenuEntry]) {
+    for level in 1..s.levels {
+        if actionable(entries[s.path[level-1]]) { continue }
+        s.cursor = s.path[level-1]
+        s.levels = level
+        break
+    }
+    if s.cursor == NO_ENTRY || actionable(entries[s.cursor]) { return }
+    s.waiting = NO_ENTRY
+    s.due = true
+    s.reveal = true
+    let next = walk(entries,parent_entry(entries,s.cursor),s.cursor,true)
+    if next == NO_ENTRY { s.levels = 1; next = walk(entries,NO_ENTRY,NO_ENTRY,true) }
+    s.cursor = next
 }
 
 priv fn Menu.level_key(m: Menu, level: u64) -> str {
@@ -402,6 +422,8 @@ pub fn Menu.settle<Msg>(m: Menu, mut s: MenuState, root: RootView, mut scene: ui
         s.due = true
         s.reveal = true
     }
+    s.leave_disabled(entries)
+    if s.cursor == NO_ENTRY { return .Some(.Dismiss(layer.request(.Close))) }
     let changed = false
     for level in 0..s.levels {
         if level == 0 && s.fixed { continue }
@@ -414,10 +436,17 @@ pub fn Menu.settle<Msg>(m: Menu, mut s: MenuState, root: RootView, mut scene: ui
         let id = m.item_id(entries,s.cursor)
         if scene.rect_of(id) is .None { return .None }
         s.due = false
-        if s.reveal { m.show_entry(mut s,mut scene,entries) }
+        if s.reveal { let _ = m.show_entry(mut s,mut scene,entries) }
         return if scene.focused() == id { .None } else { .Some(.Placed) }
     }
     if scene.pressed() == m.popup.trigger { return .None }
+    // Blood drops focus after a press on a heading or a disabled entry. The keys
+    // belong to the current entry, so it gets focus back.
+    if scene.focused().is_none() && scene.pressed().is_none() && layer.exposed(root) {
+        if scene.control(m.item_id(entries,s.cursor)) is .Some(_) { return .Some(.Placed) }
+        // It takes focus only in view. Scroll there first.
+        if m.show_entry(mut s,mut scene,entries) { return .None }
+    }
     match layer.focus(root,scene,[m.panel(1),m.panel(2),m.panel(3)]) {
         .Some(request) => .Some(.Dismiss(request))
         .None => .None
@@ -426,11 +455,11 @@ pub fn Menu.settle<Msg>(m: Menu, mut s: MenuState, root: RootView, mut scene: ui
 
 // A menu taller than its room scrolls. The first entry brings a heading above
 // it along.
-priv fn Menu.show_entry<Msg>(m: Menu, mut s: MenuState, mut scene: ui.Scene<Msg>, entries: [MenuEntry]) {
+priv fn Menu.show_entry<Msg>(m: Menu, mut s: MenuState, mut scene: ui.Scene<Msg>, entries: [MenuEntry]) -> bool {
     s.reveal = false
     let list = m.panel(entries[s.cursor].depth).child("list")
-    if s.cursor == walk(entries,parent_entry(entries,s.cursor),NO_ENTRY,true) { let _ = scroll_view(mut scene,list,ui.Id.none(),-10000.0) }
-    else { let _ = scroll_view(mut scene,list,m.item_id(entries,s.cursor),0.0) }
+    if s.cursor == walk(entries,parent_entry(entries,s.cursor),NO_ENTRY,true) { scroll_view(mut scene,list,ui.Id.none(),-10000.0) }
+    else { scroll_view(mut scene,list,m.item_id(entries,s.cursor),0.0) }
 }
 
 /// Declare the trigger. The trigger's ID in Menu.new must be this button.
@@ -460,7 +489,7 @@ pub fn Menu.split<Msg>(m: Menu, mut v: ui.View<Msg>, s: MenuState, root: RootVie
     let line = v.style(ui.Style { bg: .Some(ink(if plain { p.outline } else { fg })) })
     let h = p.metrics().height(spec.height)
     let face = v.style(ui.Style { bg: .Some(ink(fill)),color: .Some(ink(fg)),radius: p.tokens.corners.mark,
-        border: .Some(ink(fill)),border_w: p.tokens.interaction.stroke,pressed_border: .Some(ink(if plain { p.focus } else { fg })),
+        border: .Some(ink(fill)),border_w: p.tokens.interaction.stroke,pressed_border: p.focus_border_in(if plain { p.focus } else { fg }),
         hover_bg: .Some(if spec.disabled { ink(fill) } else if plain { ink(p.hover) } else { p.filled_hover(fill,fg) }),
         font: ui.Font.aligned(p.tokens.type_scale.body,ui.FACE_MEDIUM,.Center),
         pad: ui.Insets.xy(p.metrics().action_pad,p.tokens.type_scale.button_inset(h-seam*2.0)) })
@@ -495,7 +524,7 @@ priv fn arrow_face<Msg>(m: Menu, mut v: ui.View<Msg>, s: MenuState, root: RootVi
     let style = v.style(ui.Style { bg: .Some(ink(fill)),color: .Some(ui.Color.clear()),
         radius: if joined { p.tokens.corners.mark } else { p.tokens.corners.control },
         border: .Some(ink(if spec.kind is .Normal && !spec.disabled && !joined { p.border } else { fill })),border_w: p.tokens.interaction.stroke,
-        pressed_border: .Some(ink(if plain { p.focus } else { fg })),
+        pressed_border: p.focus_border_in(if plain { p.focus } else { fg }),
         hover_bg: .Some(if spec.disabled { ink(fill) } else if plain { ink(p.hover) } else { p.filled_hover(fill,fg) }) })
     let open = m.live(s,root)
     let h: ui.Sizing = if joined { .Fill } else { .Fixed(p.metrics().height(spec.height)) }
@@ -567,8 +596,14 @@ priv struct MenuShape { marks: bool, arrows: bool, hints: bool, width: f32, heig
 
 priv const MARK_W: f32 = 14.0
 
+// Only an entry that could be chosen has something to explain.
+priv fn explains(e: MenuEntry) -> bool {
+    e.disabled && e.reason.len > 0 && !(e.kind is .Heading | .Rule)
+}
+
 priv fn row_height(e: MenuEntry, p: Palette) -> f32 {
-    if e.kind is .Rule { p.tokens.space.inset } else { p.metrics().control }
+    if e.kind is .Rule { return p.tokens.space.inset }
+    p.metrics().control+(if explains(e) { std.f32.ceil(p.tokens.type_scale.caption*1.4) } else { 0.0 })
 }
 
 priv fn Menu.shape<Msg>(m: Menu, mut v: ui.View<Msg>, entries: [MenuEntry], opener: u64, p: Palette) -> MenuShape {
@@ -585,6 +620,9 @@ priv fn Menu.shape<Msg>(m: Menu, mut v: ui.View<Msg>, entries: [MenuEntry], open
         if entries[i].kind is .Submenu { out.arrows = true }
         if !(entries[i].kind is .Heading | .Rule) { out.count += 1 }
         names = std.num.max<f32>(names,v.measure_text(entries[i].label,face))
+        if explains(entries[i]) {
+            names = std.num.max<f32>(names,v.measure_text(entries[i].reason,ui.Font.sized(p.tokens.type_scale.caption,ui.FACE_REGULAR))+2.0)
+        }
         if entries[i].hint.len > 0 { hints = std.num.max<f32>(hints,v.measure_text(entries[i].hint,face)); out.hints = true }
     }
     let gap = p.metrics().gap
@@ -630,6 +668,8 @@ pub fn Menu.render<Msg>(m: Menu, mut v: ui.View<Msg>, s: MenuState, root: RootVi
                 inset: ui.Insets.all(p.tokens.space.stack) }
         }
         let .Some(out) = place.place(from,view,ui.Size { w: shape.width,h: shape.height }) else { break }
+        // A small window leaves less than the panel asked for.
+        shape.width = out.rect.w
         let key = m.level_key(level)
         drawn = portal.position(mut v,root,key,out.layout(),true) { mut v =>
             m.level(mut v,s,entries,opener,shape,out,direction,p,words,send)
@@ -688,7 +728,7 @@ priv fn Menu.entry<Msg>(m: Menu, mut v: ui.View<Msg>, s: MenuState, entries: [Me
     let face = ui.Font.sized(p.tokens.type_scale.body,ui.FACE_MEDIUM)
     let style = v.style(ui.Style { bg: .Some(fill),color: .Some(ui.Color.clear()),font: face,
         hover_bg: .Some(if off { ui.Color.clear() } else { ink(p.hover) }),radius: p.tokens.corners.control,
-        border_w: p.tokens.interaction.stroke,border: .Some(ui.Color.clear()),pressed_border: .Some(ink(p.focus)) })
+        border_w: p.tokens.interaction.stroke,border: .Some(ui.Color.clear()),pressed_border: p.focus_border() })
     let name = v.style(ui.Style { font: face,color: .Some(ink(fg)) })
     let quiet = v.style(ui.Style { font: face,color: .Some(ink(if off { p.disabled_ink() } else { p.muted })) })
     v.stack_at("entry",i,ui.Box { h: .Fixed(h) }) { mut v =>
@@ -696,8 +736,8 @@ priv fn Menu.entry<Msg>(m: Menu, mut v: ui.View<Msg>, s: MenuState, entries: [Me
         // A native entry role already says "unchecked" or "submenu". The mark
         // gives the length of that word so the adapter can leave it out.
         let word = match kind {
-            .Submenu => words.submenu.len+2
-            .Check(false) | .Radio(false) => words.unchecked.len+2
+            .Submenu => lead_len(words.submenu,true)
+            .Check(false) | .Radio(false) => lead_len(words.unchecked,true)
             _ => 0
         }
         mark_grid(mut v,MARK_MENU_ITEM,match kind { .Submenu => 1, .Check(_) => 2, .Radio(_) => 3, _ => 0 },word)
@@ -708,10 +748,12 @@ priv fn Menu.entry<Msg>(m: Menu, mut v: ui.View<Msg>, s: MenuState, entries: [Me
         }
         let state = (if off { ui.DISABLED } else { 0u8 }) | (if open { ui.EXPANDED } else { 0u8 })
         let place = "${position} ${words.of} ${shape.count}"
-        let said = if kind is .Submenu { words.submenu.clone() } else { entries[i].hint.clone() }
+        let why = explains(entries[i])
         // An unchecked switch has no spoken state of its own.
-        if kind is .Check(false) | .Radio(false) { said = if said.len > 0 { "${words.unchecked}, ${said}" } else { words.unchecked.clone() } }
-        v.describe(state,if said.len > 0 { "${said}, ${place}" } else { place })
+        v.describe(state,if kind is .Submenu { words.submenu } else if kind is .Check(false) | .Radio(false) { words.unchecked } else { "" })
+        if !(kind is .Submenu) { say_more(mut v,entries[i].hint) }
+        if why { say_more(mut v,entries[i].reason) }
+        say_more(mut v,place)
         let typing = s.typed.len > 0
         let typed_at = s.typed_at
         let aiming = s.aiming
@@ -751,7 +793,16 @@ priv fn Menu.entry<Msg>(m: Menu, mut v: ui.View<Msg>, s: MenuState, entries: [Me
                     }
                 }
             }
-            v.text_box("name",entries[i].label,.Fill,.Hug,name)
+            if why {
+                v.col("words",ui.Box { w: .Fill }) { mut v =>
+                    v.text_box("name",entries[i].label,.Fill,.Hug,name)
+                    let room = shape.width-2.0*(p.tokens.space.tight+p.tokens.interaction.stroke+p.tokens.space.inline_gap)
+                    if shape.marks { room -= MARK_W+p.metrics().gap }
+                    if kind is .Submenu { room -= 12.0+p.metrics().gap }
+                    if entries[i].hint.len > 0 { room -= v.measure_text(entries[i].hint,face)+p.metrics().gap }
+                    let _ = short_text(mut v,"reason",entries[i].reason,room,p.tokens.type_scale.caption,ui.FACE_REGULAR,p.muted)
+                }
+            } else { v.text_box("name",entries[i].label,.Fill,.Hug,name) }
             if entries[i].hint.len > 0 { v.text("hint",entries[i].hint,quiet) }
             if kind is .Submenu { chevron(mut v,if rtl { .Start } else { .End },if off { p.disabled_ink() } else { p.muted }) }
         }

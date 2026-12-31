@@ -144,7 +144,7 @@ pub fn FontPicker.render<Msg>(f: FontPicker,mut v: ui.View<Msg>,key: str,p: Pale
         let button = v.style(ui.Style { font: ui.Font.sized(16.0,face),color: .Some(ink(p.text)),
             bg: .Some(ink(if picked { p.hover } else { p.control })),hover_bg: .Some(ink(p.hover)),
             border: .Some(ink(if picked { p.accent } else { p.outline })),border_w: p.tokens.interaction.stroke,
-            radius: p.tokens.corners.control,pressed_border: .Some(ink(p.focus)),pad: ui.Insets.xy(10.0,5.0) })
+            radius: p.tokens.corners.control,pressed_border: p.focus_border(),pad: ui.Insets.xy(10.0,5.0) })
         v.button_box("family",family.name,.Fill,.Fixed(35.0),button,send(.Pick(family.id)))
         let note = f.description(family.status)
         v.describe(if picked { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE },note)

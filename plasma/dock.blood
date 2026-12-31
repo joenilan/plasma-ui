@@ -244,7 +244,7 @@ pub fn DockEdit.handle<Msg>(mut s: DockEdit, mut d: DockLayout, e: DockEvent, ro
 }
 
 priv fn dock_face<Msg>(mut v: ui.View<Msg>, p: Palette, selected: bool, disabled: bool) -> ui.StyleId {
-    v.style(ui.Style { pressed_border: .Some(ink(p.focus)),
+    v.style(ui.Style { pressed_border: p.focus_border(),
         font: ui.Font.sized(0.0,0u8),color: .Some(ui.Color.clear()),
         bg: .Some(if selected { p.selected_fill() } else { ink(p.control) }),
         hover_bg: .Some(ink(if disabled { p.control } else { p.hover })),
@@ -349,10 +349,10 @@ priv fn DockFrame.divider<Msg>(f: DockFrame, mut v: ui.View<Msg>, d: DockLayout,
     let col = d.cuts[i].column
     let rtl = v.rtl()
     let active = s.split == i
-    let group = v.open_stack("handle",ui.Box { w: .Fill,h: .Fill,align: .Center,justify: .Center })
+    let group = v.open_stack("handle",ui.Box { w: .Fill,h: .Fill })
     defer v.end(move group)
     let style = v.style(ui.Style { font: ui.Font.sized(0.0,0u8),border_w: p.tokens.interaction.stroke,
-        border: .Some(ui.Color.clear()),pressed_border: .Some(ink(p.focus)),
+        border: .Some(ui.Color.clear()),pressed_border: p.focus_border(),
         color: .Some(ui.Color.clear()),hover_bg: .Some(ink(p.hover)),pad: ui.Insets.zero() })
     let leaf = d.nodes[i].a
     while d.nodes[leaf].a != 0 { leaf = d.nodes[leaf].b }
@@ -377,8 +377,11 @@ priv fn DockFrame.divider<Msg>(f: DockFrame, mut v: ui.View<Msg>, d: DockLayout,
         .Send(send(.Adjust(i,event,low,high)))
     })
     let line = v.style(ui.Style { bg: .Some(ink(if active { p.focus } else { p.field_edge })) })
+    let mid = v.open_row("mid",ui.Box { w: .Fill,h: .Fill,align: .Center,justify: .Center })
+    v.decorative()
     v.rect("line",ui.Box { w: if col { .Fill } else { .Fixed(2.0) },h: if col { .Fixed(2.0) } else { .Fill },style: line })
     v.decorative()
+    v.end(move mid)
 }
 
 priv fn DockFrame.pad(f: DockFrame, r: ui.Rect) -> ui.Insets {

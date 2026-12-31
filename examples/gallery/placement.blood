@@ -122,7 +122,7 @@ fn placement_example(demo: PlacementDemo, root: plasma.RootView, mut v: ui.View<
     let m = p.metrics()
     let gap = m.gap
     let label = plasma.type_style(mut v,p.tokens.type_scale.label,ui.FACE_MEDIUM,p.text)
-    let title = plasma.type_style(mut v,p.tokens.type_scale.caption,ui.FACE_MEDIUM,p.accent)
+    let title = plasma.type_style(mut v,p.tokens.type_scale.caption,ui.FACE_MEDIUM,p.muted)
     let hint = plasma.type_style(mut v,p.tokens.type_scale.body,ui.FACE_REGULAR,p.muted)
     let ground = v.style(ui.Style { bg: .Some(plasma.ink(p.background)),radius: p.tokens.corners.panel })
     let side = [plasma.Edge.Below,.Above,.Start,.End]

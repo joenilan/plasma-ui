@@ -271,7 +271,7 @@ pub fn Chart.draw<Msg>(m: Chart, mut v: ui.View<Msg>, key: str, width: f32, acti
     }
     let area = v.open_col("area",ui.Box { w: .Fixed(w),gap: 5.0 })
     let edge = v.style(ui.Style { border_w: p.tokens.interaction.stroke,border: .Some(ui.Color.clear()),
-        pressed_border: .Some(ink(p.focus)),radius: p.tokens.corners.control })
+        pressed_border: p.focus_border(),radius: p.tokens.corners.control })
     // Blood paints no border on a canvas, so the focus edge needs a container.
     let plot = v.open_row("plot",ui.Box { w: .Fixed(w),h: .Fixed(180.0),style: edge })
     v.canvas_static("marks",ui.Size { w,h: 180.0 }) { mut c =>

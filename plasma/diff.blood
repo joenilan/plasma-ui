@@ -314,8 +314,9 @@ pub fn Diff.render<Msg: std.Storable>(d: Diff, mut v: ui.View<Msg>, key: str, wi
         let content = size+p.metrics().gap*2.0+p.tokens.space.stack*3.0+2.0*code_digits(mut v,p,d.lines.len())+code_cell(mut v,p)*d.columns.to_f32()
         let spec = ScrollSpec { width,height,axes: .Both,bars: false,fades: false,
             content_width: if d.side_by_side(width,p) { content*2.0 } else { content } }
-        let scroll = v.open_col("scroll",ui.Box.hug())
+        let scroll = v.open_stack("scroll",ui.Box.hug())
         d.body(mut v,spec,p,send)
+        code_more(mut v,d.area,spec,p)
         v.end(move scroll)
     }
     // Blood routes keys to the focused leaf only. Restrict these shortcuts

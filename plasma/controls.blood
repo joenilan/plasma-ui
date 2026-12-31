@@ -129,13 +129,18 @@ pub fn button_with<Msg>(mut v: ui.View<Msg>, key: str, label: str, spec: ButtonS
     let m = p.metrics()
     let h = m.height(spec.height)
     // The cyan edge marks focus on a neutral button. It would be lost against a
-    // filled one, so Blood draws its outer ring around the control named here.
-    let ring = if neutral { ui.Id.none() } else { v.scope_id().child(key) }
+    // filled one, so Blood draws its outer ring around the control named here
+    // and the edge stays as it was. Either way there is one mark, or none when
+    // the application draws it.
+    let own = p.tokens.interaction.focus_mark is .Control
+    let ring = if neutral || !own { ui.Id.none() } else { v.scope_id().child(key) }
+    let edge = if clear { ui.Color.clear() } else if spec.kind is .Normal || (spec.disabled && !quiet) { ink(p.border) } else { ink(fill) }
     let style = v.style(ui.Style {
         focus_for: ring,
         bg: .Some(bg), color: .Some(ink(fg)), radius: p.tokens.corners.control,
-        border: .Some(if clear { ui.Color.clear() } else if spec.kind is .Normal || (spec.disabled && !quiet) { ink(p.border) } else { ink(fill) }), border_w: p.tokens.interaction.stroke,
-        pressed_border: .Some(ink(if neutral { p.focus } else { fg })),
+        border: .Some(edge), border_w: p.tokens.interaction.stroke,
+        pressed_border: if neutral { p.focus_border() } else { .Some(edge) },
+        pressed_bg: if spec.disabled { .None } else if neutral { if own { .None } else { .Some(p.neutral_held(quiet)) } } else { .Some(p.filled_held(ink(fill),fg)) },
         hover_bg: .Some(if spec.disabled { bg } else if neutral { ink(p.hover) } else { p.filled_hover(fill,fg) }),
         font: ui.Font.aligned(p.tokens.type_scale.body,if quiet { spec.quiet.face } else { ui.FACE_MEDIUM },.Center),
         pad: ui.Insets.xy(m.action_pad,p.tokens.type_scale.button_inset(h))
@@ -143,6 +148,23 @@ pub fn button_with<Msg>(mut v: ui.View<Msg>, key: str, label: str, spec: ButtonS
     v.button_box(key,label,spec.width,.Fixed(h),style,move msg)
     target_width(mut v,spec.width)
     if spec.disabled { v.describe(ui.DISABLED,"") }
+}
+
+// Add a phrase to the description just given with v.describe, after a comma.
+// It goes straight to the frame buffer, so a redraw builds no string.
+fn say_more<Msg>(mut v: ui.View<Msg>, words: str) {
+    let n = v.decl.marks.len()
+    if words.len == 0 || n == 0 { return }
+    let from = v.decl.bytes.len()
+    if v.decl.marks[n-1].value_len > 0u32 { v.decl.bytes.push_bytes(", ") }
+    v.decl.bytes.push_bytes(words)
+    v.decl.marks[n-1].value_len += (v.decl.bytes.len()-from).to_u32()
+}
+
+// The length of a state word at the front, for a screen reader adapter that
+// says the state itself.
+fn lead_len(word: str, more: bool) -> u64 {
+    if word.len > 0 && more { word.len+2 } else { word.len }
 }
 
 /// Two-option convenience API for models that store a boolean.
@@ -172,13 +194,14 @@ pub fn Labels.segments<Msg>(words: Labels, mut v: ui.View<Msg>, key: str, labels
     v.row(key,ui.Box { style: rail, w: .Hug, gap: p.tokens.space.seam }) { mut v =>
         for i in 0..labels.len() {
             let active = selected == i
-            let fill = if active { p.hover } else { p.control }
+            // The look of every other selected control.
+            let fill = if active { p.selected_fill() } else { ink(p.control) }
             let st = v.style(ui.Style {
                 font: ui.Font.aligned(p.tokens.type_scale.body,ui.FACE_MEDIUM,.Center),
                 pad, radius: p.tokens.corners.control,
-                bg: .Some(ink(fill)), border: .Some(ink(if active { p.outline } else { fill })), border_w: p.tokens.interaction.stroke,
-                pressed_border: .Some(ink(p.focus)),
-                hover_bg: .Some(ink(p.hover)),
+                bg: .Some(fill), border: .Some(if active { p.selected_edge() } else { fill }), border_w: p.tokens.interaction.stroke,
+                pressed_border: p.focus_border(),
+                hover_bg: .Some(if active { fill } else { ink(p.hover) }),
                 color: .Some(ink(if active { p.text } else { p.muted }))
             })
             v.button_box("opt${i}",labels[i],.Hug,.Fixed(m.control),st,pick(i))
@@ -211,13 +234,14 @@ pub fn Labels.tabs<Msg>(words: Labels, mut v: ui.View<Msg>, key: str, labels: [s
     let pad = ui.Insets.xy(m.action_pad,p.tokens.type_scale.button_inset(m.control))
     v.row(key,ui.Box { w: .Hug, gap: p.tokens.space.seam }) { mut v =>
         mark_grid(mut v,MARK_TAB_LIST,0)
+        let strip = v.scope_id()
         for i in 0..labels.len() {
             let active = selected == i
             let face = v.style(ui.Style {
                 font: ui.Font.aligned(p.tokens.type_scale.body,ui.FACE_MEDIUM,.Center),
                 pad, radius: p.tokens.corners.control,
                 bg: .Some(ui.Color.clear()), border: .Some(ui.Color.clear()), border_w: p.tokens.interaction.stroke,
-                pressed_border: .Some(ink(p.focus)), hover_bg: .Some(ink(p.hover)),
+                pressed_border: p.focus_border(), hover_bg: .Some(ink(p.hover)),
                 color: .Some(ink(if active { p.text } else { p.muted }))
             })
             v.stack("tab${i}",ui.Box { w: .Hug }) { mut v =>
@@ -238,13 +262,20 @@ pub fn Labels.tabs<Msg>(words: Labels, mut v: ui.View<Msg>, key: str, labels: [s
                 if active {
                     v.col("mark",ui.Box { h: .Fill, justify: .End, pad: ui.Insets.xy(m.action_pad,0.0) }) { mut v =>
                         v.decorative()
-                        let line = v.style(ui.Style { bg: .Some(ink(p.accent)), radius: p.tokens.corners.mark })
+                        let line = v.style(ui.Style { bg: .Some(ink(p.accent)), radius: p.tokens.corners.mark, animate: true })
                         v.rect("line",ui.Box { h: .Fixed(2.0), style: line })
+                        one_line(mut v,strip)
                     }
                 }
             }
         }
     }
+}
+
+// The line under the selected tab is one node wherever it stands, so Blood
+// slides it to a new tab. With reduced motion it jumps.
+priv fn one_line<Msg>(mut v: ui.View<Msg>, strip: ui.Id) {
+    v.decl.id[v.node_count()-1] = strip.child("plasma-tab-line")
 }
 
 // Blood has no tab list or tab panel role. The optional Linux bridge reads
@@ -266,11 +297,12 @@ pub fn tabs_with<Msg>(mut v: ui.View<Msg>, key: str, labels: [str], selected: u6
 }
 
 /// The text of a disabled tab, chip or status item. These are already muted when
-/// enabled, so without a theme's `disabled_text` this goes halfway to the surface.
+/// enabled, so without a theme's `disabled_text` this goes 30% of the way to the
+/// surface. That stays above 3:1 in the built-in themes.
 pub fn Palette.tab_off_ink(p: Palette) -> u32 {
     if p.tokens.interaction.disabled_text is .Some(c) { return c }
     let out = 0u32
-    for shift in [16u32,8,0] { out |= ((((p.muted >> shift) & 255) + ((p.surface >> shift) & 255)) / 2) << shift }
+    for shift in [16u32,8,0] { out |= ((((p.muted >> shift) & 255)*7 + ((p.surface >> shift) & 255)*3) / 10) << shift }
     out
 }
 
@@ -282,6 +314,7 @@ pub fn Labels.tabs_with<Msg>(words: Labels, mut v: ui.View<Msg>, key: str, label
     let list = if vertical { v.open_col(key,box) } else { v.open_row(key,box) }
     defer v.end(move list)
     mark_grid(mut v,MARK_TAB_LIST,if vertical { 1 } else { 0 })
+    let strip = v.scope_id()
     for i in 0..labels.len() {
         let active = selected == i
         let off = i < disabled.len() && disabled[i]
@@ -297,7 +330,7 @@ pub fn Labels.tabs_with<Msg>(words: Labels, mut v: ui.View<Msg>, key: str, label
             pad,
             radius: p.tokens.corners.control,
             bg: .Some(ui.Color.clear()), border: .Some(ui.Color.clear()), border_w: p.tokens.interaction.stroke,
-            pressed_border: .Some(ink(p.focus)), hover_bg: .Some(if off { ui.Color.clear() } else { ink(p.hover) }),
+            pressed_border: p.focus_border(), hover_bg: .Some(if off { ui.Color.clear() } else { ink(p.hover) }),
             color: .Some(ink(if off { p.tab_off_ink() } else if active { p.text } else { p.muted }))
         })
         v.stack("tab${i}",ui.Box { w: if vertical { .Fill } else { .Hug } }) { mut v =>
@@ -311,18 +344,20 @@ pub fn Labels.tabs_with<Msg>(words: Labels, mut v: ui.View<Msg>, key: str, label
             tab_marker(mut v)
             // The selected tab carries a bar, so color is never the only sign.
             if active {
-                let line = v.style(ui.Style { bg: .Some(ink(p.accent)), radius: p.tokens.corners.mark })
+                let line = v.style(ui.Style { bg: .Some(ink(p.accent)), radius: p.tokens.corners.mark, animate: true })
                 if vertical {
                     // On the panel's side. A row mirrors in right-to-left.
                     v.row("mark",ui.Box { h: .Fill, align: .Center, pad: ui.Insets.xy(inset,0.0) }) { mut v =>
                         v.decorative()
                         v.space()
                         v.rect("line",ui.Box { w: .Fixed(2.0), h: .Fixed(m.control-8.0), style: line })
+                        one_line(mut v,strip)
                     }
                 } else {
                     v.col("mark",ui.Box { h: .Fill, justify: .End, pad: ui.Insets.xy(m.action_pad,0.0) }) { mut v =>
                         v.decorative()
                         v.rect("line",ui.Box { h: .Fixed(2.0), style: line })
+                        one_line(mut v,strip)
                     }
                 }
             }
@@ -388,7 +423,7 @@ pub fn field_style<Msg>(mut v: ui.View<Msg>, p: Palette) -> ui.StyleId {
     v.style(ui.Style { bg: .Some(ink(p.control)), color: .Some(ink(p.text)), pad: ui.Insets.xy(p.metrics().gap,p.metrics().row_pad),
         font: ui.Font.sized(p.tokens.type_scale.body,ui.FACE_REGULAR), radius: p.tokens.corners.control,
         border_w: p.tokens.interaction.stroke, border: .Some(ink(p.field_edge)),
-        pressed_border: .Some(ink(p.focus)), caret_ink: .Some(ink(p.text)) })
+        pressed_border: p.focus_border(), caret_ink: .Some(ink(p.text)) })
 }
 
 pub fn setting<Msg>(mut v: ui.View<Msg>, key: str, label: str, checked: bool, p: Palette, move msg: Msg) {
@@ -421,7 +456,7 @@ pub fn switch_row<Msg>(mut v: ui.View<Msg>, key: str, label: str, detail: str, s
     let m = p.metrics()
     let height = m.height(spec.height,detail.len > 0)
     let action = v.style(ui.Style { bg: .Some(ink(p.surface)), color: .Some(ui.Color.clear()),
-        border: .Some(ui.Color.clear()), border_w: p.tokens.interaction.stroke, pressed_border: .Some(ink(p.focus)),
+        border: .Some(ui.Color.clear()), border_w: p.tokens.interaction.stroke, pressed_border: p.focus_border(),
         hover_bg: .Some(ink(if spec.disabled { p.surface } else { p.control })), radius: p.tokens.corners.row })
     let label_ink = type_style(mut v,p.tokens.type_scale.label,ui.FACE_MEDIUM,if spec.disabled { p.disabled_ink() } else { p.text })
     let secondary = type_style(mut v,p.tokens.type_scale.body,ui.FACE_REGULAR,p.muted)
@@ -493,7 +528,7 @@ pub fn Labels.checkbox_with<Msg>(words: Labels, mut v: ui.View<Msg>, key: str, l
     let m = p.metrics()
     let text = type_style(mut v,p.tokens.type_scale.label,ui.FACE_MEDIUM,if spec.disabled { p.disabled_ink() } else { p.text })
     let action = v.style(ui.Style { bg: .Some(ui.Color.clear()), color: .Some(ui.Color.clear()),
-        border: .Some(ui.Color.clear()), border_w: p.tokens.interaction.stroke, pressed_border: .Some(ink(p.focus)), radius: p.tokens.corners.control,
+        border: .Some(ui.Color.clear()), border_w: p.tokens.interaction.stroke, pressed_border: p.focus_border(), radius: p.tokens.corners.control,
         hover_bg: .Some(if spec.disabled { ui.Color.clear() } else { ink(p.hover) }),
         font: ui.Font.sized(0.0,0u8), pad: ui.Insets.zero() })
     let mark = v.style(ui.Style { bg: .Some(ink(if active { fill } else { p.background })),

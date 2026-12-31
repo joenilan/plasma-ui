@@ -12,13 +12,15 @@ pub fn tag_id(root: ui.Id) -> ui.Id { toggle_id(root.child("select")) }
 /// Native close target when a nonblank removal name was supplied.
 pub fn tag_remove_id(root: ui.Id) -> ui.Id { button_id(root.child("remove")) }
 
-priv fn tag_box<Msg>(mut v: ui.View<Msg>, p: Palette) -> ui.Box {
-    let seam = p.tokens.space.seam
+// The close button is see-through, so the chip itself has the fill of its parts.
+// They paint over its edge unless they start inside it.
+priv fn tag_box<Msg>(mut v: ui.View<Msg>, disabled: bool, p: Palette) -> ui.Box {
+    let stroke = p.tokens.interaction.stroke
     let rail = v.style(ui.Style {
-        bg: .Some(ink(p.outline)), radius: p.tokens.corners.control,
-        pad: ui.Insets.xy(seam,seam)
+        bg: .Some(ink(if disabled { p.background } else { p.control })), radius: p.tokens.corners.control,
+        border: .Some(ink(p.outline)), border_w: stroke, pad: ui.Insets.all(stroke)
     })
-    ui.Box { w: .Hug, style: rail, gap: seam, align: .Center }
+    ui.Box { w: .Hug, style: rail, align: .Center }
 }
 
 priv fn tag_face<Msg>(mut v: ui.View<Msg>, label: str, spec: TagSpec, p: Palette, move select: Msg) {
@@ -29,7 +31,7 @@ priv fn tag_face<Msg>(mut v: ui.View<Msg>, label: str, spec: TagSpec, p: Palette
 /// The caller owns selection. Keep the key and label stable across toggles.
 pub fn tag<Msg>(mut v: ui.View<Msg>, key: str, label: str, spec: TagSpec, p: Palette, move select: Msg) {
     if std.text.trim_start_view(label).len() == 0 { return }
-    let box = tag_box(mut v,p)
+    let box = tag_box(mut v,spec.disabled,p)
     let row = v.open_row(key,box)
     defer v.end(move row)
     tag_face(mut v,label,spec,p,move select)
@@ -39,10 +41,13 @@ pub fn tag<Msg>(mut v: ui.View<Msg>, key: str, label: str, spec: TagSpec, p: Pal
 pub fn removable_tag<Msg>(mut v: ui.View<Msg>, key: str, label: str, remove_name: str,
     spec: TagSpec, p: Palette, move select: Msg, move remove: Msg) {
     if std.text.trim_start_view(label).len() == 0 { return }
-    let box = tag_box(mut v,p)
+    let box = tag_box(mut v,spec.disabled,p)
     let row = v.open_row(key,box)
     defer v.end(move row)
     tag_face(mut v,label,spec,p,move select)
+    let line = v.style(ui.Style { bg: .Some(ink(p.outline)) })
+    v.rect("line",ui.Box { w: .Fixed(p.tokens.interaction.stroke),h: .Fill,style: line })
+    v.decorative()
     let close = Button { kind: .Quiet, disabled: spec.disabled }
     close.icon(mut v,"remove",remove_name,"×",p,move remove)
 }

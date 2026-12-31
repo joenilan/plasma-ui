@@ -1,0 +1,500 @@
+namespace gallery.tests
+
+// One small window with the ring, the tooltips and F6, as an application has it.
+@derive(Copy)
+priv enum ToolMsg { Hit(u64), Level(f32), Part(bool) }
+
+priv struct Tools {
+    ring: plasma.FocusRing = plasma.FocusRing.new()
+    tips: plasma.WindowTips = plasma.WindowTips.new()
+    parts: plasma.RegionFocus = plasma.RegionFocus.new()
+    level: f32 = -20.0
+    wheel: plasma.SliderWheel = .Auto
+    hits: u64 = 0
+    side: bool = true
+    send_to: str = ""
+    help: str = "Nobody hears you"
+    now: u64 = 1_000_000_000
+}
+
+priv fn tool_page() -> ui.Id { ui.key("root").child("page") }
+priv fn tool_bar(key: str) -> ui.Id { plasma.button_id(tool_page().child("bar").child(key)) }
+priv fn tool_side(key: str) -> ui.Id { plasma.button_id(tool_page().child("side").child(key)) }
+priv fn tool_level() -> ui.Id { plasma.slider_id(tool_page().child("body").child("level")) }
+priv fn tool_free() -> ui.Id { plasma.slider_id(tool_page().child("free")) }
+priv fn tool_parts() -> [ui.Id;3] { [tool_page().child("bar"),tool_page().child("side"),tool_page().child("body")] }
+
+priv fn tool_spec(t: Tools) -> plasma.SliderSpec {
+    plasma.SliderSpec { min: -60.0,max: 12.0,step: 1.0,length: 160.0,normal: .Some(0.0),wheel: t.wheel }
+}
+
+priv fn tool_draw(t: Tools, mut v: ui.View<ToolMsg>) {
+    let p = plasma.Palette {}.app_focus()
+    v.stack("root",ui.Box.fill()) { mut v =>
+        v.col("page",ui.Box { w: .Fill,h: .Fill }) { mut v =>
+            v.row("bar",ui.Box { h: .Fixed(40.0),gap: 8.0,align: .Center,pad: ui.Insets.xy(8.0,0.0) }) { mut v =>
+                plasma.Button { shortcut: "Ctrl+M",help: t.help.clone() }.icon(mut v,"mute","Mute","+",p,.Hit(1))
+                plasma.Button { disabled: true,help: "No camera" }.icon(mut v,"camera","Camera","+",p,.Hit(100))
+                plasma.Button {}.render(mut v,"plain","Plain",p,.Hit(1))
+                plasma.input(mut v,"name","Name",ui.TextField {},plasma.InputSpec {},p,{ move _c => ToolMsg.Hit(0) })
+            }
+            if t.side {
+                v.col("side",ui.Box { h: .Fixed(70.0),gap: 4.0 }) { mut v =>
+                    plasma.Button {}.render(mut v,"one","One",p,.Hit(1))
+                    plasma.Button {}.render(mut v,"two","Two",p,.Hit(1))
+                }
+            }
+            plasma.slider(mut v,"free","Free",t.level,"level",tool_spec(t),p,{ n => .Level(n) })
+            v.scroll("body",ui.Box { h: .Fixed(120.0),gap: 8.0 }) { mut v =>
+                plasma.slider(mut v,"level","Level",t.level,"level",tool_spec(t),p,{ n => .Level(n) })
+                for i in 0..8u64 { plasma.Button {}.render(mut v,"row${i}","Row ${i}",p,.Hit(1)) }
+            }
+        }
+        t.tips.render(mut v,"tips",p)
+        t.ring.render(mut v,"ring",p)
+    }
+    plasma.RegionFocus.bind(mut v,{ back => ToolMsg.Part(back) })
+}
+
+priv fn tool_on(mut t: Tools, move msg: ToolMsg, move cmds: ui.Cmds<ToolMsg>) -> ui.Cmds<ToolMsg> {
+    match msg {
+        .Hit(n) => {
+            t.hits += n
+            if n > 0 && t.send_to.len > 0 {
+                let to = if t.send_to == "name" { tool_page().child("bar").child("name") } else { tool_bar(t.send_to) }
+                cmds.focus(to)
+            }
+        }
+        .Level(n) => t.level = n
+        .Part(back) => { let _ = t.parts.step(mut cmds,back) }
+    }
+    move cmds
+}
+
+// Draw until nothing changes. The limit catches a window that never rests.
+priv fn tool_rest(mut w: ui.Scene<ToolMsg>, mut t: Tools) {
+    let sh = ui.FakeShell {}
+    for _pass in 0..6u64 {
+        let _ = w.step_with(t,mut sh,ui.OutlineText {},tool_draw)
+        let ring = t.ring.follow(w)
+        let tips = t.tips.follow(w,ui.key("root"),"tips",t.now)
+        t.parts.follow(w,tool_parts())
+        if !ring && !tips { return }
+        w.invalidate()
+    }
+    assert false
+}
+
+priv fn tool_input(mut w: ui.Scene<ToolMsg>, mut t: Tools, ev: ui.Input) {
+    let kind = match ev { .Down { .. } => ui.engine.EV_DOWN, .Key { .. } => ui.engine.EV_KEY, _ => ui.engine.EV_MOVE }
+    let host = ui.engine.HostEvent { kind,mods: 0,a: 0,b: 0,t_ns: 0 }
+    t.ring.input(host)
+    t.tips.input(host)
+    w.input_with(mut t,ev,tool_draw,tool_on)
+    tool_rest(mut w,mut t)
+}
+
+priv fn tool_key(mut w: ui.Scene<ToolMsg>, mut t: Tools, key: ui.KeyIn, shift: bool = false) {
+    tool_input(mut w,mut t,.Key { key,mods: ui.Mods { shift } })
+}
+
+priv fn tool_over(mut w: ui.Scene<ToolMsg>, mut t: Tools, id: ui.Id) -> (f32,f32) {
+    let r = w.rect_of(id) ?? ui.Rect.zero()
+    assert r.w > 0.0
+    let x = r.x+r.w*0.5
+    let y = r.y+r.h*0.5
+    tool_input(mut w,mut t,.Move { x,y })
+    (x,y)
+}
+
+priv fn tool_press(mut w: ui.Scene<ToolMsg>, mut t: Tools, id: ui.Id) {
+    let (x,y) = tool_over(mut w,mut t,id)
+    tool_input(mut w,mut t,.Down { x,y })
+    tool_input(mut w,mut t,.Up { x,y })
+}
+
+priv fn tool_window(mut t: Tools) -> ui.Scene<ToolMsg> {
+    let w = ui.Scene.new<ToolMsg>(420.0,320.0)
+    tool_rest(mut w,mut t)
+    move w
+}
+
+test "one ring stands outside the focused control and follows only the keyboard" {
+    let t = Tools {}
+    let w = tool_window(mut t)
+    assert !t.ring.visible()
+    tool_input(mut w,mut t,.Focus(tool_bar("plain")))
+    let r = w.rect_of(tool_bar("plain")) ?? ui.Rect.zero()
+    assert t.ring.visible() && t.ring.rect() == ui.Rect.new(r.x-2.0,r.y-2.0,r.w+4.0,r.h+4.0)
+    // The drawn ring sits exactly there and takes no press.
+    let line = ui.key("root").child("ring").child("ring")
+    assert w.rect_of(line) is .Some(drawn) && drawn == t.ring.rect()
+    tool_press(mut w,mut t,tool_bar("plain"))
+    assert t.hits == 1 && !t.ring.visible()
+    // Focus the application moves after a click has no ring until a key.
+    t.send_to = "plain"
+    tool_press(mut w,mut t,tool_side("one"))
+    assert w.focused() == tool_bar("plain") && !t.ring.visible()
+    tool_key(mut w,mut t,.Tab)
+    assert t.ring.visible()
+    // A text field takes typing at once, so it shows its focus either way.
+    t.send_to = "name"
+    tool_press(mut w,mut t,tool_side("one"))
+    assert w.focused() == tool_page().child("bar").child("name")
+    assert t.ring.visible()
+}
+
+test "the ring goes around the part a scroll area still shows, and then away" {
+    let t = Tools {}
+    let w = tool_window(mut t)
+    let body = tool_page().child("body")
+    let row = plasma.button_id(body.child("row0"))
+    tool_input(mut w,mut t,.Focus(row))
+    assert t.ring.visible()
+    let port = w.rect_of(body) ?? ui.Rect.zero()
+    let full = w.rect_of(row) ?? ui.Rect.zero()
+    // Half of it is above the edge. The ring closes there.
+    tool_input(mut w,mut t,.Wheel { x: port.x+300.0,y: port.y+60.0,dy: full.y+full.h*0.5-port.y })
+    let half = w.rect_of(row) ?? ui.Rect.zero()
+    assert half.y < port.y && half.bottom() > port.y
+    assert t.ring.rect() == ui.Rect.new(0.0,port.y-2.0,half.w+2.0,half.bottom()-port.y+4.0) && half.x == 0.0
+    // One point past the edge there is nothing left to mark.
+    tool_input(mut w,mut t,.Wheel { x: port.x+300.0,y: port.y+60.0,dy: half.bottom()-port.y+1.0 })
+    let gone = w.rect_of(row) ?? ui.Rect.zero()
+    assert gone.bottom() <= port.y && gone.bottom() > port.y-2.0 && !t.ring.visible()
+    tool_input(mut w,mut t,.Wheel { x: port.x+300.0,y: port.y+60.0,dy: 1000.0 })
+    assert w.focused() == row && !t.ring.visible()
+}
+
+test "a tooltip waits for the pointer, comes at once for the keyboard and explains disabled buttons" {
+    let t = Tools {}
+    let w = tool_window(mut t)
+    let _ = tool_over(mut w,mut t,tool_bar("camera"))
+    assert !t.tips.visible() && t.tips.wakeup() is .At { .. }
+    t.now += 600_000_000
+    tool_rest(mut w,mut t)
+    assert t.tips.visible() && t.tips.target() == tool_bar("camera")
+    let panel = ui.key("root").child("tips").child("panel")
+    let r = w.rect_of(panel) ?? ui.Rect.zero()
+    let b = w.rect_of(tool_bar("camera")) ?? ui.Rect.zero()
+    assert r.y >= b.bottom() && r.x >= 6.0 && r.right() <= 414.0
+    // Escape puts it away for as long as the pointer rests there.
+    assert t.tips.dismiss() && !t.tips.dismiss()
+    w.invalidate()
+    t.now += 5_000_000_000
+    tool_rest(mut w,mut t)
+    assert !t.tips.visible()
+    // The keyboard wins over a resting pointer. It shows without a wait.
+    tool_input(mut w,mut t,.Focus(tool_bar("mute")))
+    assert t.tips.visible() && t.tips.target() == tool_bar("mute")
+    tool_input(mut w,mut t,.Focus(tool_bar("plain")))
+    assert !t.tips.visible()
+}
+
+test "a press puts the tooltip away, and focus moved by a click opens none" {
+    let t = Tools { send_to: "mute" }
+    let w = tool_window(mut t)
+    tool_press(mut w,mut t,tool_side("two"))
+    assert w.focused() == tool_bar("mute") && !t.tips.visible() && !t.ring.visible()
+    let _ = tool_over(mut w,mut t,tool_bar("mute"))
+    t.now += 600_000_000
+    tool_rest(mut w,mut t)
+    assert t.tips.visible()
+    tool_press(mut w,mut t,tool_bar("mute"))
+    assert !t.tips.visible()
+}
+
+test "tooltip words change in place, and whole warm frames allocate nothing" {
+    let t = Tools {}
+    let w = tool_window(mut t)
+    tool_input(mut w,mut t,.Focus(tool_bar("mute")))
+    let panel = ui.key("root").child("tips").child("panel")
+    let before = w.rect_of(panel) ?? ui.Rect.zero()
+    // Longer than a string that Blood keeps inline.
+    t.help = "Nobody in the whole "
+    t.help.push("meeting hears you")
+    w.invalidate()
+    let sh = ui.FakeShell {}
+    let root = ui.key("root")
+    let _ = w.step_with(t,mut sh,ui.OutlineText {},tool_draw)
+    // It never blinks while the new words are measured.
+    assert t.tips.follow(w,root,"tips",t.now) && t.tips.visible()
+    w.invalidate()
+    tool_rest(mut w,mut t)
+    assert w.rect_of(panel) is .Some(after) && after.w > before.w && t.tips.visible()
+    let parts = tool_parts()
+    for _ in 0..10u64 { w.invalidate(); let _ = w.step_with(t,mut sh,ui.OutlineText {},tool_draw) }
+    let blocks = std.perf.heap_allocs()
+    for _ in 0..100u64 {
+        w.invalidate()
+        let _ = w.step_with(t,mut sh,ui.OutlineText {},tool_draw)
+        assert !t.ring.follow(w) && !t.tips.follow(w,root,"tips",t.now)
+        t.parts.follow(w,parts)
+    }
+    // The one block per frame is this window's own copy of its long help.
+    assert std.perf.heap_allocs()-blocks == 100
+}
+
+test "a screen reader that moves focus after a click gets the ring" {
+    let t = Tools {}
+    let w = tool_window(mut t)
+    tool_press(mut w,mut t,tool_bar("plain"))
+    assert !t.ring.visible()
+    t.ring.input(ui.engine.HostEvent { kind: ui.engine.EV_A11Y_ACTION,mods: ui.engine.A11Y_ACT_FOCUS,a: 0,b: 0,t_ns: 0 })
+    w.input_with(mut t,.Focus(tool_side("one")),tool_draw,tool_on)
+    tool_rest(mut w,mut t)
+    assert t.ring.visible()
+}
+
+test "the pointer reaching the focused control leaves its tooltip open, another window closes it" {
+    let t = Tools {}
+    let w = tool_window(mut t)
+    tool_input(mut w,mut t,.Focus(tool_bar("mute")))
+    assert t.tips.visible()
+    let _ = tool_over(mut w,mut t,tool_bar("mute"))
+    assert t.tips.visible() && t.tips.target() == tool_bar("mute")
+    t.tips.input(ui.engine.HostEvent { kind: ui.engine.EV_BLUR,mods: 0,a: 0,b: 0,t_ns: 0 })
+    tool_rest(mut w,mut t)
+    assert !t.tips.visible()
+    t.now += 5_000_000_000
+    w.invalidate()
+    tool_rest(mut w,mut t)
+    assert !t.tips.visible()
+    tool_input(mut w,mut t,.Focus(tool_bar("plain")))
+    tool_input(mut w,mut t,.Focus(tool_bar("mute")))
+    assert t.tips.visible()
+}
+
+priv struct Tipped { tips: plasma.WindowTips = plasma.WindowTips.new(),bare: bool = false,shown: bool = true,typed: ui.TextField = ui.TextField {} }
+
+priv fn tipped_draw(t: Tipped, mut v: ui.View<u64>) {
+    let p = plasma.Palette {}
+    v.stack("root",ui.Box.fill()) { mut v =>
+        v.col("page",ui.Box { gap: 8.0,pad: ui.Insets.all(8.0) }) { mut v =>
+            v.button_box("box",if t.bare { "" } else { "Box" },.Fixed(80.0),.Fixed(30.0),ui.StyleId.none(),1u64)
+            plasma.tip(mut v,"","",true)
+            plasma.input(mut v,"name","Your name",t.typed,plasma.InputSpec {},p,{ move _c => 0u64 })
+            plasma.tip_for(mut v,ui.key("root").child("page").child("name"),"As on your badge","",true)
+        }
+        if t.shown { t.tips.render(mut v,"tips",p) }
+    }
+}
+
+priv fn tipped_rest(mut w: ui.Scene<u64>, mut t: Tipped) -> u64 {
+    let sh = ui.FakeShell {}
+    for pass in 0..8u64 {
+        let _ = w.step_with(t,mut sh,ui.OutlineText {},tipped_draw)
+        if !t.tips.follow(w,ui.key("root"),"tips",1) { return pass }
+        w.invalidate()
+    }
+    99
+}
+
+test "a tooltip takes the name of a field, not its contents, and always comes to rest" {
+    let page = ui.key("root").child("page")
+    for turn in 0..3u64 {
+        // A named tooltip on a control without a name, and one never rendered.
+        let t = Tipped { bare: turn == 1,shown: turn != 2,typed: ui.TextField { value: "secret" } }
+        let w = ui.Scene.new<u64>(300.0,200.0)
+        assert tipped_rest(mut w,mut t) < 8
+        w.input_with(mut t,.Focus(page.child("box")),tipped_draw,tipped_on)
+        assert tipped_rest(mut w,mut t) < 8 && t.tips.visible() == (turn == 0)
+        w.input_with(mut t,.Focus(page.child("name")),tipped_draw,tipped_on)
+        assert tipped_rest(mut w,mut t) < 8
+        if turn == 2 { continue }
+        let name = w.slab.v.decl.find(ui.key("root").child("tips").child("panel").child("top").child("name")) ?? 0u32
+        let (at,len) = (w.slab.v.decl.text_at[name.to_u64()].to_u64(),w.slab.v.decl.text_len[name.to_u64()].to_u64())
+        let want: [u8] = "Your name"
+        assert w.slab.v.decl.bytes.view_of()[at..at+len] == want
+    }
+}
+
+priv fn tipped_on(mut _t: Tipped, move _msg: u64, move cmds: ui.Cmds<u64>) -> ui.Cmds<u64> { move cmds }
+
+test "F6 starts at the first part, or the last one going back, and stops at a lone text field" {
+    for back in [false,true] {
+        let t = Tools {}
+        let w = tool_window(mut t)
+        tool_key(mut w,mut t,.F { n: 6u8 },back)
+        assert w.focused() == (if back { tool_level() } else { tool_bar("mute") })
+    }
+    let t = Tipped {}
+    let w = ui.Scene.new<u64>(300.0,200.0)
+    let _ = tipped_rest(mut w,mut t)
+    let page = ui.key("root").child("page")
+    let parts = plasma.RegionFocus.new()
+    parts.follow(w,[page.child("box"),page.child("name")])
+    let cmds = ui.Cmds.new<u64>()
+    assert parts.step(mut cmds,false) == page.child("box")
+    assert parts.step(mut cmds,false) == page.child("name")
+}
+
+test "F6 goes round the parts, returns to the last control and passes over a closed part" {
+    let t = Tools {}
+    let w = tool_window(mut t)
+    tool_input(mut w,mut t,.Focus(tool_bar("plain")))
+    tool_key(mut w,mut t,.F { n: 6u8 })
+    assert w.focused() == tool_side("one") && t.ring.visible()
+    tool_key(mut w,mut t,.Tab)
+    assert w.focused() == tool_side("two")
+    tool_key(mut w,mut t,.F { n: 6u8 })
+    assert w.focused() == tool_level()
+    tool_key(mut w,mut t,.F { n: 6u8 })
+    assert w.focused() == tool_bar("plain")
+    tool_key(mut w,mut t,.F { n: 6u8 })
+    assert w.focused() == tool_side("two")
+    tool_key(mut w,mut t,.F { n: 6u8 },true)
+    assert w.focused() == tool_bar("plain")
+    t.side = false
+    w.invalidate()
+    tool_rest(mut w,mut t)
+    tool_key(mut w,mut t,.F { n: 6u8 })
+    assert w.focused() == tool_level()
+    // An opened part gets back the control it had.
+    t.side = true
+    w.invalidate()
+    tool_rest(mut w,mut t)
+    tool_key(mut w,mut t,.F { n: 6u8 },true)
+    assert w.focused() == tool_side("two")
+}
+
+test "the wheel scrolls past a slider in a scroll area and turns one anywhere else" {
+    for wheel in [plasma.SliderWheel.Auto,.Value,.Scroll] {
+        let t = Tools { wheel }
+        let w = tool_window(mut t)
+        let row = plasma.button_id(tool_page().child("body").child("row0"))
+        let (x,y) = tool_over(mut w,mut t,tool_level())
+        let top = (w.rect_of(row) ?? ui.Rect.zero()).y
+        tool_input(mut w,mut t,.Wheel { x,y,dy: 30.0 })
+        let moved = (w.rect_of(row) ?? ui.Rect.zero()).y < top
+        assert moved == !(wheel is .Value) && (t.level == -20.0) == moved
+        t.level = -20.0
+        let (x,y) = tool_over(mut w,mut t,tool_free())
+        tool_input(mut w,mut t,.Wheel { x,y,dy: 30.0 })
+        assert (t.level == -20.0) == (wheel is .Scroll)
+    }
+}
+
+test "a double press and Backspace return a slider to its usual value" {
+    let t = Tools {}
+    let w = tool_window(mut t)
+    let (x,y) = tool_over(mut w,mut t,tool_free())
+    for _ in 0..2u64 {
+        tool_input(mut w,mut t,.Down { x,y })
+        tool_input(mut w,mut t,.Up { x,y })
+    }
+    assert t.level == 0.0
+    tool_key(mut w,mut t,.Left)
+    assert t.level == -1.0
+    tool_key(mut w,mut t,.Backspace)
+    assert t.level == 0.0
+}
+
+test "the line under a tab slides to the new tab and jumps with reduced motion" {
+    for still in [false,true] {
+        let s = gallery.State {}
+        let w = ui.Scene.new<gallery.Msg>(480.0,200.0)
+        if still { w.prefer(.Reduced) }
+        let sh = ui.FakeShell {}
+        let _ = w.step_with(s,mut sh,ui.OutlineText {},paged)
+        let line = ui.key("page").child("tabs").child("plasma-tab-line")
+        let node = w.slab.v.decl.find(line) ?? 0u32
+        let from = w.slab.shown.presented[node.to_u64()]
+        assert from.w > 0.0
+        s.profile = 2
+        w.invalidate()
+        let _ = w.step_with(s,mut sh,ui.OutlineText {},paged)
+        let node = w.slab.v.decl.find(line) ?? 0u32
+        let shown = w.slab.shown.presented[node.to_u64()]
+        let end = w.rect_of(plasma.tab_id(ui.key("page").child("tabs"),2)) ?? ui.Rect.zero()
+        assert (shown.x >= end.x) == still
+        // It is on its way halfway through and arrives.
+        let last = shown.x
+        let moved = 0u64
+        for _ in 0..60u64 {
+            w.input_with(mut s,.Tick { now_ns: w.now_ns+16_000_000 },paged,gallery.on)
+            let _ = w.step_with(s,mut sh,ui.OutlineText {},paged)
+            let node = w.slab.v.decl.find(line) ?? 0u32
+            let now = w.slab.shown.presented[node.to_u64()].x
+            assert now >= last-0.01
+            if now > last && now < end.x-0.5 { moved += 1 }
+            last = now
+        }
+        assert last >= end.x && last < end.right() && (moved > 2) == !still
+    }
+}
+
+@derive(Copy)
+priv struct Turned { gain: f32 = 0.5,lo: f32 = 0.2,hi: f32 = 0.8,edge: bool = false }
+@derive(Copy)
+priv enum TurnMsg { Gain(f32), Pair(f32,f32) }
+
+priv fn turned_draw(t: Turned, mut v: ui.View<TurnMsg>) {
+    let p = plasma.Palette {}
+    let spec = plasma.SliderSpec { step: 0.1,length: 160.0 }
+    let area = if t.edge { v.open_scroll("area",ui.Box { h: .Fixed(160.0) }) } else { v.open_col("area",ui.Box {}) }
+    defer v.end(move area)
+    plasma.knob(mut v,"knob","Gain",t.gain,"gain",0.3,spec,p,{ n => .Gain(n) })
+    plasma.range_slider(mut v,"pair",plasma.RangeThumb { label: "Low",value: t.lo,formatted: "low" },
+        plasma.RangeThumb { label: "High",value: t.hi,formatted: "high" },0.0,spec,p,{ a,b => .Pair(a,b) })
+    v.spacer("tall",.Fill,.Fixed(400.0))
+}
+
+priv fn turned_on(mut t: Turned, move msg: TurnMsg, move cmds: ui.Cmds<TurnMsg>) -> ui.Cmds<TurnMsg> {
+    match msg { .Gain(n) => t.gain = n, .Pair(a,b) => { t.lo = a; t.hi = b } }
+    move cmds
+}
+
+// One press and release at a time of its own, as a window delivers them.
+priv fn turned_press(mut w: ui.Scene<TurnMsg>, mut t: Turned, x: f32, y: f32, at: u64) {
+    for ev in [ui.Input.Down { x,y },.Up { x,y }] {
+        let meta = ui.engine.InputMeta { button: ui.Button.Left,time_ns: at }
+        let (drive,first) = ui.engine.InputDriver.begin_input_with_meta(mut w,ev,1u64,meta)
+        let pump = first
+        loop {
+            match move pump {
+                .Done => break
+                .Draw => { turned_draw(t,mut w.draft); pump = drive.after_draw(mut w) }
+                .On { msg } => {
+                    let sink = ui.dispatch_prepare(mut w)
+                    ui.dispatch_enqueue(mut w,turned_on(mut t,move msg,move sink))
+                    ui.start_refresh_draft(mut w)
+                    pump = .Draw
+                }
+            }
+        }
+        let sh = ui.FakeShell {}
+        let _ = w.step_with(t,mut sh,ui.OutlineText {},turned_draw)
+    }
+}
+
+test "knobs and range sliders let a scroll area scroll, and only a quick second press resets a knob" {
+    let knob = plasma.slider_id(ui.key("area").child("knob"))
+    for edge in [false,true] {
+        let t = Turned { edge }
+        let w = ui.Scene.new<TurnMsg>(300.0,300.0)
+        let sh = ui.FakeShell {}
+        let _ = w.step_with(t,mut sh,ui.OutlineText {},turned_draw)
+        for part in [ui.key("area").child("knob"),ui.key("area").child("pair")] {
+            let r = w.rect_of(part) ?? ui.Rect.zero()
+            assert r.w > 0.0
+            w.input_with(mut t,.Wheel { x: r.x+r.w*0.25,y: r.y+r.h*0.5,dy: 6.0 },turned_draw,turned_on)
+            let _ = w.step_with(t,mut sh,ui.OutlineText {},turned_draw)
+        }
+        assert (t.gain == 0.5) == edge && (t.lo == 0.2 && t.hi == 0.8) == edge
+        assert (w.scroll_of(ui.key("area")) > 0.0) == edge
+    }
+    for quick in [false,true] {
+        let t = Turned {}
+        let w = ui.Scene.new<TurnMsg>(300.0,300.0)
+        let sh = ui.FakeShell {}
+        let _ = w.step_with(t,mut sh,ui.OutlineText {},turned_draw)
+        let r = w.rect_of(knob) ?? ui.Rect.zero()
+        let (x,y) = (r.x+r.w*0.5,r.y+r.h*0.1)
+        turned_press(mut w,mut t,x,y,1_000_000_000)
+        let held = t.gain
+        assert held > 0.8
+        turned_press(mut w,mut t,x,y,if quick { 1_150_000_000 } else { 3_000_000_000 })
+        assert t.gain == (if quick { 0.3f32 } else { held })
+    }
+}

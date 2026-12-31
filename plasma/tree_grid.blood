@@ -286,7 +286,7 @@ pub fn TreeGrid.render<Msg>(g: TreeGrid,mut v: ui.View<Msg>,key: str,label: str,
             color: .Some(ink(if sorted { p.text } else { p.muted })),hover_bg: .Some(ink(p.hover)),
             font: ui.Font.aligned(p.tokens.type_scale.body,ui.FACE_MEDIUM,.Left),radius: p.tokens.corners.row,
             border_w: p.tokens.interaction.stroke,
-            border: .Some(if sorted { ink(p.outline) } else { ui.Color.clear() }),pressed_border: .Some(ink(p.focus)),
+            border: .Some(if sorted { ink(p.outline) } else { ui.Color.clear() }),pressed_border: p.focus_border(),
             pad: ui.Insets.xy(8.0,p.tokens.type_scale.button_inset(28.0)) })
         v.button_box("sort",c.title,.Fixed(width),.Fixed(28.0),head,send(.Sort(c.id)))
         if sorted { v.describe(ui.SELECTABLE | ui.SELECTED,"") }
@@ -320,7 +320,7 @@ pub fn TreeGrid.render<Msg>(g: TreeGrid,mut v: ui.View<Msg>,key: str,label: str,
                 let style = v.style(ui.Style { bg: .Some(ui.Color.clear()),color: .Some(ink(if branch { p.accent } else { p.text })),
                     font: ui.Font.aligned(p.tokens.type_scale.body,ui.FACE_MEDIUM,.Left),radius: p.tokens.corners.row,
                     hover_bg: .Some(ink(p.hover)),clip_children: true,
-                    border: .Some(ui.Color.clear()),border_w: p.tokens.interaction.stroke,pressed_border: .Some(ink(p.focus)),
+                    border: .Some(ui.Color.clear()),border_w: p.tokens.interaction.stroke,pressed_border: p.focus_border(),
                     pad: ui.Insets.xy(8.0,4.0) })
                 v.button_box("item",node.label,.Fill,.Fixed(28.0),style,send(.Toggle(id)))
                 v.describe(if open { ui.EXPANDED } else { 0u8 },node.description)

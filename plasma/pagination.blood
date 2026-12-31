@@ -70,7 +70,7 @@ pub fn pagination<Msg>(mut v: ui.View<Msg>, key: str, page: u64, total: u64,
                     radius: p.tokens.corners.control,border_w: p.tokens.interaction.stroke,
                     border: .Some(if selected { ink(p.accent) } else { ui.Color.clear() }),
                     hover_bg: .Some(if spec.disabled { ink(p.surface) } else { ink(p.hover) }),
-                    pressed_border: .Some(ink(p.focus))
+                    pressed_border: p.focus_border()
                 })
                 v.button_box("control",spec.page,.Fill,.Fill,style,change(n))
                 page_number(mut v,n,false)
@@ -89,10 +89,6 @@ pub fn pagination<Msg>(mut v: ui.View<Msg>, key: str, page: u64, total: u64,
                 else {
                     v.text("number","",text)
                     page_number(mut v,n,true)
-                    if selected {
-                        let line = v.style(ui.Style { bg: .Some(ink(if spec.disabled { p.disabled_ink() } else { p.text })) })
-                        v.rect("mark",ui.Box { w: .Fixed(14.0),h: .Fixed(2.0),style: line })
-                    }
                 }
             }
             v.end(move cell)

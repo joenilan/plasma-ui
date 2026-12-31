@@ -58,7 +58,7 @@ def exercise(h, root, theme, speech, proc, stats):
         if speech:
             voice = Speech()
             try:
-                for key, name in [('Tab', 'Add channel'), ('Tab', 'Simulate load'), ('Tab', 'Play'),
+                for key, name in [('Tab', 'Add channel'), ('Tab', 'Arm'), ('Tab', 'Simulate load'), ('Tab', 'Play'),
                                   ('Right', 'Stop'), ('Tab', 'Multiple'), ('Tab', 'Voice'),
                                   ('Right', 'Music'), ('space', 'pressed')]:
                     h.control(key)
@@ -66,6 +66,8 @@ def exercise(h, root, theme, speech, proc, stats):
                     words = voice.read()
                     print(key, words, flush=True)
                     assert words.count(name) == 1, (name, words)
+                    if name == 'Arm':
+                        assert 'toggle button not pressed.' in words, words
                     if name == 'Voice':
                         assert 'toggle button pressed.' in words, words
                     if name == 'Music':
@@ -75,12 +77,24 @@ def exercise(h, root, theme, speech, proc, stats):
                 voice.log.close()
             return
 
-        h.control('Return')
+        export = node(h, root, 'Export', button)
+        assert export.get_description() == 'Save the mix first', export.get_description()
+        assert export.get_state_set().contains(Atspi.StateType.ENABLED)
+        click('Export')
+        result('Save the mix first')
+        click('Save mix')
         result('Mix saved')
+        assert not node(h, root, 'Export', button).get_description()
         h.control('Tab')
         focused('Add channel')
         h.control('space')
         result('Channel added')
+        h.control('Tab')
+        focused('Arm', toggle)
+        assert not node(h, root, 'Arm', toggle).get_state_set().contains(Atspi.StateType.PRESSED)
+        h.control('space')
+        arm = node(h, root, 'Arm', toggle)
+        assert arm.get_state_set().contains(Atspi.StateType.PRESSED) and not arm.get_description(), arm.get_description()
         h.control('Tab')
         focused('Simulate load')
         h.control('Return')

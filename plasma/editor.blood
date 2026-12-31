@@ -343,7 +343,7 @@ priv fn Editor.draw_row<Msg>(e: Editor, mut v: ui.View<Msg>, i: u64, g: EditorGe
 /// One focus stop. Keep source order left-to-right in mirrored shells.
 pub fn Editor.render<Msg>(e: Editor, mut v: ui.View<Msg>, key: str, label: str, width: f32, p: Palette, send: |EditorEvent| -> Msg) {
     let g = e.geometry(mut v,width,p)
-    let style = direction_style(mut v,.LeftToRight,ui.Style { pressed_border: .Some(ink(p.focus)),clip_children: true,..card_surface(p,.Some(ink(p.border))) })
+    let style = direction_style(mut v,.LeftToRight,ui.Style { pressed_border: p.focus_border(),clip_children: true,..card_surface(p,.Some(ink(p.border))) })
     let node = v.decl.len().to_u32()
     let body = v.open_col(key,ui.Box { w: .Fixed(width),h: .Fixed(g.height*e.page.to_f32()),style })
     let at = v.decl.bytes.len().to_u32()

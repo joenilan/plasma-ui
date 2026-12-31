@@ -7,7 +7,7 @@ Use this guide to add Plasma to a new Blood app and open a window that shows it 
 | | |
 | --- | --- |
 | Access | [github.com/zomlit/plasma-ui](https://github.com/zomlit/plasma-ui) is public. Cloning or depending on it needs no invitation or token. |
-| Version | Plasma UI for Blood 0.3.0, following the `main` branch. Update when you choose with `blood pkg update plasma`. |
+| Version | Plasma UI for Blood 0.4.0, following the `main` branch. Update when you choose with `blood pkg update plasma`. |
 | Toolchain | Tested on [Blood 0.0.28](#blood-0028). The compiler can follow [new releases](gallery.md#updating-blood). |
 | License | [MIT](../LICENSE). You can use, change, share and sell it, including inside a product. Keep the copyright and permission notice in every copy or substantial portion. It comes with no warranty. Blood, wgpu-native and other dependencies have their own licenses. |
 | Platforms | Linux x86-64 is tested. The app in this guide was [run on one Windows x86-64 machine](#what-is-proven-on-windows). The gallery is Linux only. |
@@ -271,7 +271,7 @@ To see every Plasma control instead, on Linux, [run the gallery](../README.md#bu
 
 ## Blood 0.0.28
 
-Plasma UI for Blood 0.3.0 uses the 0.0.28 SDK for Linux verification. Install it with `blood toolchain install 0.0.28` and follow the [gallery setup](gallery.md#linux-prerequisites). The workspace leaves compiler selection open. See [updating Blood](gallery.md#updating-blood) for the lockfile and native sources. Windows, macOS and physical hardware were unverified for this release.
+Plasma UI for Blood 0.4.0 uses the 0.0.28 SDK for Linux verification. Install it with `blood toolchain install 0.0.28` and follow the [gallery setup](gallery.md#linux-prerequisites). The workspace leaves compiler selection open. See [updating Blood](gallery.md#updating-blood) for the lockfile and native sources. Windows, macOS and physical hardware were unverified for this release.
 
 ## Blood 0.0.26
 
@@ -317,6 +317,6 @@ See the [Linux migration checks](consumer.md#blood-0025-workspace). The Windows 
 
 Plasma makes no compatibility promise. The [changelog](../CHANGELOG.md) records changes for applications. There is no deprecation period or release schedule. Blood also describes itself as early pre-alpha, with no backward compatibility before 1.0.
 
-- **Update when you are ready.** `package.lock` keeps the same Plasma commit until you run `blood pkg update plasma`. Select `tag: "v0.3.0"` for this release, or a full `rev` for an exact commit.
+- **Update when you are ready.** `package.lock` keeps the same Plasma commit until you run `blood pkg update plasma`. Select `tag: "v0.4.0"` for this release, or a full `rev` for an exact commit.
 - **Read before updating.** The [migration notes](api.md#migrating-from-010) list known source changes since 0.1.0. Compare `plasma/` between revisions for anything newer.
 - **Expect visual changes.** Regular button height went from 27 points in `83417068f153` to 28 on `main`.

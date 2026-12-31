@@ -27,7 +27,8 @@ fn BreadcrumbDemo.view<Msg>(s: BreadcrumbDemo, mut v: ui.View<Msg>, p: plasma.Pa
     let names = ["Library","Recordings","December","River session with guest vocals"]
     let depth = std.num.max<u64>(1,std.num.min<u64>(4,s.depth))
     v.col("files",ui.Box { gap: p.metrics().gap }) { mut v =>
-        plasma.breadcrumb(mut v,"path",names[0..depth],plasma.BreadcrumbSpec { disabled: s.disabled },p,|e| send(.Path(e)))
+        plasma.breadcrumb(mut v,"path",names[0..depth],plasma.BreadcrumbSpec { disabled: s.disabled,
+            width: std.num.max<f32>(112.0,v.width()*0.3) },p,|e| send(.Path(e)))
         if s.open && depth > 3 {
             for i in 1u64..depth-1 {
                 v.row_ix(i,ui.Box {}) { mut v =>

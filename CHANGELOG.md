@@ -4,6 +4,46 @@ This is a short record of changes that affect Blood applications. The [activity 
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.4.0 · 2026-12-31
+
+This release rebuilds buttons, adds window-wide focus tools and fixes the faults found in a visual audit. Windows, macOS and physical hardware were not verified for 0.4.0.
+
+### Added
+
+- [Button](docs/button.md) takes a mark before and after its label: a vector icon, a character from an icon font or a status dot.
+- `Button.state` keeps a button lit as a toggle, a choice or an opener, without changing its size. The Linux bridge reports a pressed `Button` as a toggle button.
+- `Button` also takes its own colors, width, height, face, spoken name, help and a shortcut to display. `explain` lets a disabled button keep the keyboard and send its message, so the application can say why.
+- `Palette.app_focus()` turns off the focus marks of all controls for an application that [draws one ring itself](docs/button.md#one-focus-mark-for-the-whole-application). `Palette.focus_border()` lets custom controls follow the setting.
+- [`FocusRing`, `WindowTips` and `RegionFocus`](docs/components/window-focus.md) give a window one focus ring, one tooltip for all its controls, also disabled ones, and F6 between its parts.
+- `SliderSpec.normal` marks a usual value such as 0 dB. A double press or Backspace returns to it. `knob` marks its reset value and also takes a double press.
+- `Tree.render` takes the tree's width as an optional last argument and then shows as much of a long name as fits.
+- `MenuEntry.reason` says under a disabled entry why it is not available.
+
+### Changed
+
+- **The mouse wheel over a slider, range slider or knob in a scroll area now scrolls.** It used to change the value. Set `SliderSpec.wheel` to `.Value` to keep that.
+- **The selected segment has the accent edge and fill** of every other selected control. It was gray.
+- `TableSort.order` puts whole numbers first and sorts them by value. It used to put 128 before 24.
+- Badges are about 20 points tall instead of 28. The current page number has no underline any more.
+- Tables and data grids no longer keep a gray box on the last cell when the keyboard is elsewhere.
+- Code blocks, diffs and conversations fade at an edge that hides more. The edge hints of a scroll area are softer.
+- The line under the selected tab slides to the new tab. With reduced motion it jumps.
+- A neutral `Button` with `focus: .Strong` shows only the outer ring. It had a cyan edge as well.
+- Filled buttons move away from their text color while held or focused, so the text stays readable. They had kept the hover fill.
+
+### Fixed
+
+- Menus and select menus keep their keys after a press on a disabled entry or a heading. Such a press used to leave them without keyboard focus.
+- A menu whose current entry gets disabled while it is open goes on to the next entry that can be chosen, and closes when none is left.
+- Filled buttons show one keyboard focus mark, the outer ring. `plasma.button`, `plasma.button_with` and `Button` with Strong focus also drew a light inner edge, which appeared during a press too. `Button` with Normal focus had only that edge, which was hard to see, and now has the ring.
+- The × of a removable tag can be read in high contrast. It was white on light gray.
+- Pango labels no longer have colored edges on Linux.
+- Split lines are centered in their targets, and the guide lines of a tree run from row to row without gaps.
+- Disabled tabs, chips and status items keep a contrast of at least 3:1 in the built-in themes.
+- "Failed" on an attachment uses the error color.
+
 ## 0.3.0 · 2026-12-30
 
 This Blood release brings the desktop controls, Linux accessibility improvements, visual updates and redraw optimizations together. The [earlier candidate](docs/plasma-0.2.0-candidate.md) remains a historical reference. Windows, macOS and physical hardware were not verified for 0.3.0.

@@ -223,6 +223,14 @@ pub fn SelectMenu.settle<Msg>(m: SelectMenu, mut s: SelectMenuState, root: RootV
         s.due = false
         return if scene.focused() == id { .None } else { .Some(.Placed) }
     }
+    // A press on a disabled choice or a heading leaves the keys with the current one.
+    if scene.focused().is_none() && scene.pressed().is_none() && layer.exposed(root) &&
+        s.cursor < s.rows.len() {
+        let id = m.item_id(s.rows[s.cursor].item.key)
+        if scene.control(id) is .Some(_) { return .Some(.Placed) }
+        // It takes focus only in view. Scroll there first.
+        if scroll_view(mut scene,m.panel().child("list"),id,0.0) { return .None }
+    }
     if scene.pressed() != m.id() && layer.focus(root,scene,[]) is .Some(request) { return .Some(.Dismiss(request)) }
     .None
 }

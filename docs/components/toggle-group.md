@@ -17,7 +17,7 @@ pub fn draw(mut v: ui.View<Msg>, mode: u64, p: plasma.Palette) {
 
 ## API and states
 
-`segments` builds a horizontal rail from a key, labels, selected index, palette and message mapper. An empty list draws nothing. The selected segment has a border and a different fill. This helper has no vertical layout, per-item disabling, optional clearing or multiple selection.
+`segments` builds a horizontal rail from a key, labels, selected index, palette and message mapper. An empty list draws nothing. The selected segment has the accent edge and fill of other selected controls. This helper has no vertical layout, per-item disabling, optional clearing or multiple selection.
 
 ## Keyboard
 

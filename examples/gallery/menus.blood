@@ -53,7 +53,7 @@ pub fn menu_entries(demo: MenusDemo, which: u64) -> Vec<plasma.MenuEntry> {
         return move out
     }
     out.push(plasma.MenuEntry { label: "Undo",hint: "Ctrl+Z" })
-    out.push(plasma.MenuEntry { label: "Redo",hint: "Ctrl+Y",disabled: true })
+    out.push(plasma.MenuEntry { label: "Redo",hint: "Ctrl+Y",disabled: true,reason: "Nothing was undone" })
     out.push(plasma.MenuEntry { kind: .Rule })
     out.push(plasma.MenuEntry { label: "Wrap lines",kind: .Check(demo.wrap),stays: true })
     out.push(plasma.MenuEntry { label: "Insert",kind: .Submenu })

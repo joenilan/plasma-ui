@@ -60,7 +60,7 @@ pub fn ActionFan.render<Msg>(f: ActionFan,mut v: ui.View<Msg>,key: str,name: str
             let right = x-std.num.min<f32>(24.0,i.to_f32()*12.0)
             let item = open_tile(mut v,i,ui.Rect.new(right-144.0,bottom-32.0,144.0,32.0))
             let face = v.style(ui.Style { bg: .Some(ink(p.control)),color: .Some(ink(p.text)),hover_bg: .Some(ink(p.hover)),
-                border: .Some(ink(p.outline)),border_w: p.tokens.interaction.stroke,pressed_border: .Some(ink(p.focus)),
+                border: .Some(ink(p.outline)),border_w: p.tokens.interaction.stroke,pressed_border: p.focus_border(),
                 radius: 16.0,font: ui.Font.aligned(p.tokens.type_scale.body,ui.FACE_MEDIUM,.Center),
                 pad: ui.Insets.xy(4.0,p.tokens.type_scale.button_inset(32.0)) })
             v.button_box("action",labels[i],.Fill,.Fill,face,send(.Pick(i)))
@@ -70,7 +70,7 @@ pub fn ActionFan.render<Msg>(f: ActionFan,mut v: ui.View<Msg>,key: str,name: str
     }
     let anchor = v.open_stack("anchor",ui.Box { w: .Fixed(x),h: .Fixed(y),pad: ui.Insets { left: x-40.0,top: y-40.0 } })
     let style = v.style(ui.Style { bg: .Some(ink(p.accent)),color: .Some(ui.Color.clear()),
-        border_w: 2.0,border: .Some(ink(p.accent)),pressed_border: .Some(ink(p.focus)),radius: 20.0,
+        border_w: 2.0,border: .Some(ink(p.accent)),pressed_border: p.focus_border(),radius: 20.0,
         hover_bg: .Some(p.filled_hover(p.accent,p.active_thumb)),font: ui.Font.sized(0.0,ui.FACE_REGULAR),pad: ui.Insets.zero() })
     v.button_box("toggle",name,.Fill,.Fill,style,send(.Toggle))
     v.describe(if f.open { ui.EXPANDED } else { 0u8 },"")

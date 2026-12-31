@@ -41,7 +41,7 @@ priv fn file_byte(s: str, i: u64) -> u8 {
 }
 
 // Compare digit runs by significant length then digits. No integer overflow.
-priv fn file_order(a: str, b: str) -> std.Ordering {
+fn file_order(a: str, b: str) -> std.Ordering {
     let i = 0u64
     let j = 0u64
     while i < a.len && j < b.len {

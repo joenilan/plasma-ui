@@ -105,7 +105,7 @@ fn notification_filter(mut s: State, mut scene: ui.Scene<Msg>, ev: ui.engine.Hos
 
 fn notification_example(d: Notifications, mut v: ui.View<Msg>, p: plasma.Palette, inner: f32) {
     let note = plasma.type_style(mut v,p.tokens.type_scale.body,ui.FACE_REGULAR,p.muted)
-    let label = plasma.type_style(mut v,p.tokens.type_scale.caption,ui.FACE_MEDIUM,p.accent)
+    let label = plasma.type_style(mut v,p.tokens.type_scale.caption,ui.FACE_MEDIUM,p.muted)
     v.row("tools",ui.Box { h: .Fixed(44.0),align: .Center }) { mut v =>
         v.text("section","STUDIO MIX",label)
         v.describe_heading()

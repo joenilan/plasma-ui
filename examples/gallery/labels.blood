@@ -77,7 +77,7 @@ fn labels_example(d: LabelDemo, mut v: ui.View<Msg>, p: plasma.Palette) {
     if d.details { mix_notes(mut v,p); return }
     let h = if p.density is .Compact { 40.0f32 } else { 48.0f32 }
     let gap = p.metrics().gap
-    let label = plasma.type_style(mut v,p.tokens.type_scale.caption,ui.FACE_MEDIUM,p.accent)
+    let label = plasma.type_style(mut v,p.tokens.type_scale.caption,ui.FACE_MEDIUM,p.muted)
     v.row("title",ui.Box { h: .Fixed(h),align: .Center,gap }) { mut v =>
         plasma.typography(mut v,"heading","Studio session",.Display,p,.Hug)
         v.space()

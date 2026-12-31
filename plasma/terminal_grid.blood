@@ -139,7 +139,7 @@ pub fn TerminalGrid.render<Msg>(t: TerminalGrid,mut v: ui.View<Msg>,key: str,wid
     let available = width-16.0
     let top = t.top
     let end = std.num.min<u64>(top+t.page,t.rows.len())
-    let style = direction_style(mut v,.LeftToRight,ui.Style { pressed_border: .Some(ink(p.focus)),clip_children: true,pad: ui.Insets.all(8.0),..card_surface(p,.Some(ink(p.border))) })
+    let style = direction_style(mut v,.LeftToRight,ui.Style { pressed_border: p.focus_border(),clip_children: true,pad: ui.Insets.all(8.0),..card_surface(p,.Some(ink(p.border))) })
     let node = v.decl.len().to_u32()
     let body = v.open_col(key,ui.Box { w: .Fixed(width),h: .Fixed(height*t.page.to_f32()+16.0),style })
     let at = v.decl.bytes.len().to_u32()

@@ -28,10 +28,9 @@ test "neutral buttons mark focus with a cyan edge and filled ones with the outer
         // One mark each: the edge would be lost on a filled button.
         let neutral = name == "normal" || name == "quiet"
         assert (w.slab.shown.focus_anchor == ui.NO_NODE) == neutral
-        if neutral {
-            let node = w.slab.v.decl.find(ui.key("ring").child(name)) ?? ui.NO_NODE
-            assert w.slab.v.decl.style_of(node.to_u64()).pressed_border == .Some(plasma.ink(s.palette().focus))
-        }
+        let node = w.slab.v.decl.find(ui.key("ring").child(name)) ?? ui.NO_NODE
+        let style = w.slab.v.decl.style_of(node.to_u64())
+        assert style.pressed_border == if neutral { .Some(plasma.ink(s.palette().focus)) } else { style.border }
     }
 }
 

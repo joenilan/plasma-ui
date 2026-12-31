@@ -1,0 +1,291 @@
+namespace gallery.tests
+
+priv struct StateButtons {
+    on: bool = false
+    app: bool = false
+    theme: u64 = 0
+    reason: str = "Connect a microphone first"
+    count: u64 = 0
+}
+
+priv fn state_palette(s: StateButtons) -> plasma.Palette {
+    let p = match s.theme { 0 => plasma.Palette {}, 1 => plasma.Palette.light(), _ => plasma.Palette.contrast() }
+    if s.app { p.app_focus() } else { p }
+}
+
+priv fn state_draw(s: StateButtons, mut v: ui.View<u64>) {
+    let p = state_palette(s)
+    let down = plasma.ButtonMark { art: .Glyph(.Down) }
+    let dot = plasma.ButtonMark { art: .Dot,color: .Some(p.success) }
+    let note = plasma.ButtonMark { art: .Symbol { text: "M",face: ui.FACE_REGULAR },size: 15.0 }
+    v.col("states",ui.Box { gap: 4.0,pad: ui.Insets.all(8.0),align: .Start }) { mut v =>
+        plasma.Button { state: .Pressed(s.on),lead: .Some(note.clone()) }.render(mut v,"mute","Mute",p,1u64)
+        plasma.Button { state: .Pressed(s.on),kind: .Danger,help: "Channel one",shortcut: "Ctrl+M" }.render(mut v,"rec","Record",p,1u64)
+        plasma.Button { state: .Pressed(s.on),kind: .Quiet }.icon(mut v,"pin","Pin window","+",p,1u64)
+        plasma.Button { state: .Selected(s.on),lead: .Some(dot) }.render(mut v,"pick","Studio",p,1u64)
+        plasma.Button { state: .Expanded(s.on),trail: .Some(down) }.render(mut v,"menu","Output",p,1u64)
+        plasma.Button { shortcut: "Ctrl+S",name: "Save the mix" }.render(mut v,"save","Save",p,1u64)
+        plasma.Button { disabled: true,explain: true,help: s.reason.clone() }.render(mut v,"why","Start",p,10u64)
+        plasma.Button { disabled: true,help: s.reason.clone() }.render(mut v,"off","Stop",p,100u64)
+        plasma.Button { colors: plasma.ButtonColors { fill: .Some(0x6b3fa0u32),text: .Some(0xffffffu32) },
+            width: .Fixed(180.0),height: 32.0 }.render(mut v,"brand","Brand",p,1u64)
+        plasma.Button {}.render(mut v,"plain","Plain",p,1u64)
+        plasma.Button { focus: .Strong }.render(mut v,"strong","Strong",p,1u64)
+        plasma.Button { kind: .Primary }.render(mut v,"go","Go",p,1u64)
+    }
+}
+
+priv fn state_hit(mut s: StateButtons, move msg: u64, move cmds: ui.Cmds<u64>) -> ui.Cmds<u64> {
+    s.count += msg
+    move cmds
+}
+
+priv fn state_target(key: str) -> ui.Id { plasma.button_id(ui.key("states").child(key)) }
+
+priv fn state_style(w: ui.Scene<u64>, id: ui.Id) -> ui.Style {
+    let .Some(node) = w.slab.v.decl.find(id) else { return ui.Style {} }
+    w.slab.v.decl.style_of(node.to_u64())
+}
+
+test "a button that stays lit says so, and never changes size" {
+    let s = StateButtons {}
+    let w = ui.Scene.new<u64>(360.0,480.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s,mut sh,ui.OutlineText {},state_draw)
+    assert w.a11y.speak(state_target("mute")) == "Mute, button, unchecked"
+    assert w.a11y.speak(state_target("rec")) == "Record, button, unchecked, Channel one, Ctrl+M"
+    assert w.a11y.speak(state_target("pin")) == "Pin window, button, unchecked"
+    let keys = ["mute","rec","pin","pick","menu"]
+    let before = [ui.Rect.zero();5]
+    let fills: [Option<ui.Color>;5] = [.None;5]
+    for i in 0..5u64 {
+        before[i] = w.rect_of(state_target(keys[i])) ?? ui.Rect.zero()
+        fills[i] = state_style(w,state_target(keys[i])).bg
+    }
+    s.on = true
+    w.invalidate()
+    let _ = w.step_with(s,mut sh,ui.OutlineText {},state_draw)
+    assert w.a11y.speak(state_target("mute")) == "Mute, button, checked"
+    assert w.a11y.speak(state_target("rec")) == "Record, button, Channel one, Ctrl+M, checked"
+    assert std.text.contains(w.a11y.speak(state_target("pick")),"selected")
+    assert std.text.contains(w.a11y.speak(state_target("menu")),"expanded")
+    for i in 0..5u64 {
+        assert (w.rect_of(state_target(keys[i])) ?? ui.Rect.zero()) == before[i]
+        assert state_style(w,state_target(keys[i])).bg != fills[i]
+    }
+    // Lit danger is solid. Off it is a neutral button.
+    assert state_style(w,state_target("rec")).bg == .Some(plasma.ink((plasma.Palette {}).danger_fill))
+}
+
+test "marks and shortcuts are drawn but only the button is read" {
+    let s = StateButtons {}
+    let w = ui.Scene.new<u64>(360.0,480.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s,mut sh,ui.OutlineText {},state_draw)
+    let root = ui.key("states")
+    for part in [("mute","glyph"),("pick","glyph"),("menu","trail"),("save","shortcut")] {
+        let id = root.child(part.0).child("face").child(part.1)
+        let r = w.rect_of(id) ?? ui.Rect.zero()
+        let box = w.rect_of(state_target(part.0)) ?? ui.Rect.zero()
+        assert r.w > 0.0 && r.x > box.x && r.x+r.w < box.x+box.w && w.a11y.node(id) is .None
+        assert ((r.y+r.h/2.0)-(box.y+box.h/2.0)).abs() < 1.0
+    }
+    // The mark leads the label and the arrow follows it.
+    let face = root.child("menu").child("face")
+    assert (w.rect_of(face.child("trail")) ?? ui.Rect.zero()).x > (w.rect_of(face.child("label")) ?? ui.Rect.zero()).x
+    let mute = root.child("mute").child("face")
+    assert (w.rect_of(mute.child("glyph")) ?? ui.Rect.zero()).x < (w.rect_of(mute.child("label")) ?? ui.Rect.zero()).x
+    assert w.a11y.speak(state_target("save")) == "Save the mix, button, Ctrl+S"
+    let brand = w.rect_of(state_target("brand")) ?? ui.Rect.zero()
+    assert brand.w == 180.0 && brand.h == 32.0
+    assert state_style(w,state_target("brand")).bg == .Some(plasma.ink(0x6b3fa0u32))
+}
+
+test "an explaining button keeps the keyboard and sends its message" {
+    let s = StateButtons {}
+    let w = ui.Scene.new<u64>(360.0,480.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s,mut sh,ui.OutlineText {},state_draw)
+    let why = state_target("why")
+    let off = state_target("off")
+    assert w.a11y.speak(why) == "Start, button, Connect a microphone first"
+    assert w.a11y.speak(off) == "Stop, button, Connect a microphone first, dimmed"
+    let look = state_style(w,why)
+    assert look.bg == state_style(w,off).bg && look.border == state_style(w,off).border
+    w.input_with(mut s,.Focus(why),state_draw,state_hit)
+    assert w.focused() == why
+    w.input_with(mut s,.Key { key: .Enter },state_draw,state_hit)
+    assert s.count == 10
+    for id in [why,off] {
+        let r = w.rect_of(id) ?? ui.Rect.zero()
+        w.input_with(mut s,.Down { x: r.x+r.w*0.5,y: r.y+r.h*0.5 },state_draw,state_hit)
+        w.input_with(mut s,.Up { x: r.x+r.w*0.5,y: r.y+r.h*0.5 },state_draw,state_hit)
+        w.input_with(mut s,.Activate { id },state_draw,state_hit)
+    }
+    assert s.count == 30 && w.control(off) is .None
+}
+
+test "every button has one focus mark, or none when the application draws it" {
+    for app in [false,true] {
+        for theme in 0..3u64 {
+            for on in [false,true] {
+                let s = StateButtons { on,app,theme }
+                let cyan: Option<ui.Color> = .Some(plasma.ink(state_palette(s).focus))
+                let w = ui.Scene.new<u64>(360.0,480.0)
+                let sh = ui.FakeShell {}
+                let _ = w.step_with(s,mut sh,ui.OutlineText {},state_draw)
+                for key in ["mute","rec","pin","pick","menu","save","why","brand","plain","strong","go"] {
+                    w.input_with(mut s,.Focus(state_target(key)),state_draw,state_hit)
+                    let _ = w.step_with(s,mut sh,ui.OutlineText {},state_draw)
+                    assert w.focused() == state_target(key)
+                    let style = state_style(w,state_target(key))
+                    let ring = w.slab.shown.focus_anchor != ui.NO_NODE
+                    let edge = style.pressed_border == cyan && style.border != cyan
+                    if app { assert !ring && style.pressed_border == style.border }
+                    else { assert ring != edge }
+                }
+            }
+        }
+    }
+}
+
+test "a held button changes its fill without a focus mark" {
+    for app in [false,true] {
+        let s = StateButtons { app }
+        let w = ui.Scene.new<u64>(360.0,480.0)
+        let sh = ui.FakeShell {}
+        let _ = w.step_with(s,mut sh,ui.OutlineText {},state_draw)
+        let go = state_style(w,state_target("go"))
+        let plain = state_style(w,state_target("plain"))
+        assert go.pressed_bg is .Some(_) && go.pressed_bg != go.hover_bg && go.pressed_bg != go.bg
+        assert (plain.pressed_bg is .Some(_)) == app
+        assert !app || (plain.pressed_bg != plain.hover_bg && plain.pressed_bg != plain.bg)
+    }
+}
+
+// WCAG contrast. Color stores linear channels already.
+priv fn state_light(c: ui.Color) -> f32 { c.r*0.2126+c.g*0.7152+c.b*0.0722+0.05 }
+
+priv fn state_ratio(fg: u32, bg: Option<ui.Color>) -> f32 {
+    let a = state_light(plasma.ink(fg))
+    let b = state_light(bg ?? ui.Color.clear())
+    if a > b { a/b } else { b/a }
+}
+
+test "lit and held buttons keep readable text in every theme" {
+    for theme in 0..3u64 {
+        let s = StateButtons { on: true,app: true,theme }
+        let p = state_palette(s)
+        let w = ui.Scene.new<u64>(360.0,480.0)
+        let sh = ui.FakeShell {}
+        let _ = w.step_with(s,mut sh,ui.OutlineText {},state_draw)
+        for part in [("mute",p.accent),("pick",p.accent),("menu",p.text),("rec",p.danger_text),("go",p.active_thumb),("plain",p.text)] {
+            let style = state_style(w,state_target(part.0))
+            assert state_ratio(part.1,style.bg) >= 4.5
+            assert state_ratio(part.1,style.pressed_bg) >= 4.5
+            assert state_ratio(part.1,style.hover_bg) >= 4.5
+        }
+    }
+}
+
+test "warmed lit buttons redraw both states without heap allocations" {
+    let s = StateButtons {}
+    let w = ui.Scene.new<u64>(360.0,480.0)
+    let sh = ui.FakeShell {}
+    for _ in 0..20u64 {
+        s.on = !s.on
+        w.invalidate()
+        let _ = w.step_with(s,mut sh,ui.OutlineText {},state_draw)
+    }
+    let before = std.perf.heap_allocs()
+    for _ in 0..100u64 {
+        s.on = !s.on
+        w.invalidate()
+        let _ = w.step_with(s,mut sh,ui.OutlineText {},state_draw)
+    }
+    assert std.perf.heap_allocs() == before
+}
+
+// Other controls follow the same setting through Palette.focus_border.
+priv fn app_ring_draw(app: bool, mut v: ui.View<u64>) {
+    let base = plasma.Palette {}
+    let p = if app { base.app_focus() } else { base }
+    v.col("ring",ui.Box { gap: 8.0,pad: ui.Insets.all(8.0) }) { mut v =>
+        plasma.button(mut v,"a","Save",.Primary,p,0u64)
+        plasma.button(mut v,"b","Cancel",.Normal,p,0u64)
+        plasma.toggle(mut v,"c","Mute",plasma.ToggleSpec {},p,0u64)
+        plasma.segments(mut v,"d",["One","Two"],0,p,{ _ => 0u64 })
+        plasma.tabs(mut v,"e",["One","Two"],0,p,{ _ => 0u64 })
+        plasma.setting(mut v,"f","Audio",true,p,0u64)
+        plasma.checkbox_with(mut v,"g","Agree",plasma.CheckboxSpec {},p,0u64)
+    }
+}
+
+test "app focus removes the mark of every control and keeps them reachable" {
+    let stops = [0u64,0]
+    for app in [false,true] {
+        let s = app
+        let w = ui.Scene.new<u64>(360.0,480.0)
+        let sh = ui.FakeShell {}
+        let cyan: Option<ui.Color> = .Some(plasma.ink((plasma.Palette {}).focus))
+        let _ = w.step_with(s,mut sh,ui.OutlineText {},app_ring_draw)
+        let first = ui.Id.none()
+        for _ in 0..30u64 {
+            w.input_with(mut s,.Key { key: .Tab },app_ring_draw,{ mut _s, move _m, move cmds => move cmds })
+            let _ = w.step_with(s,mut sh,ui.OutlineText {},app_ring_draw)
+            let id = w.focused()
+            if id == first { break }
+            if stops[if app { 1 } else { 0 }] == 0 { first = id }
+            stops[if app { 1 } else { 0 }] += 1
+            assert w.rect_of(id) is .Some(_)
+            let marked = w.slab.shown.focus_anchor != ui.NO_NODE || state_style(w,id).pressed_border == cyan
+            assert marked != app
+        }
+    }
+    assert stops[0] == stops[1] && stops[0] >= 7
+}
+
+priv fn lead_draw(word: str, mut v: ui.View<u64>) {
+    let p = plasma.Palette {}
+    v.col("lead",ui.Box {}) { mut v =>
+        plasma.Button { state: .Pressed(false),unchecked: word.clone(),help: "Über alles" }.render(mut v,"told","Told",p,1u64)
+        plasma.Button { state: .Pressed(false),unchecked: word.clone() }.render(mut v,"bare","Bare",p,1u64)
+    }
+}
+
+// The bridge skips as many bytes of the value as the mark says.
+test "a screen reader adapter leaves out the state word and nothing else" {
+    for word in ["unchecked","","aus"] {
+        let w = ui.Scene.new<u64>(300.0,100.0)
+        let sh = ui.FakeShell {}
+        let _ = w.step_with(word,mut sh,ui.OutlineText {},lead_draw)
+        let d = w.slab.v.decl
+        for (key,want) in [("told","Über alles"),("bare","")] {
+            let node = d.find(plasma.button_id(ui.key("lead").child(key))) ?? 0u32
+            let skip = 999u64
+            let (at,len) = (0u64,0u64)
+            for i in 0..d.marks.len() {
+                let m = d.marks[i]
+                if m.node != node { continue }
+                if m.extra == plasma.MARK_TOGGLE { skip = m.aux1.to_u64() }
+                if m.extra == 0u8 { at = m.value_at.to_u64(); len = m.value_len.to_u64() }
+            }
+            let rest: [u8] = want
+            assert skip <= len && d.bytes.view_of()[at+skip..at+len] == rest
+        }
+    }
+}
+
+test "a neutral button with only an outer ring still shows that it is held, and a quiet one keeps its own edge" {
+    let s = StateButtons {}
+    let w = ui.Scene.new<u64>(360.0,480.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s,mut sh,ui.OutlineText {},state_draw)
+    let style = state_style(w,state_target("strong"))
+    assert style.pressed_bg is .Some(held) && style.hover_bg is .Some(over) && held != over
+    let w = ui.Scene.new<u64>(200.0,60.0)
+    let _ = w.step_with(true,mut sh,ui.OutlineText {},{ _on,mut v =>
+        plasma.Button { kind: .Quiet,colors: plasma.ButtonColors { edge: .Some(0x336699u32) } }.render(mut v,"edge","Edge",plasma.Palette {},1u64)
+    })
+    assert state_style(w,plasma.button_id(ui.key("edge"))).border == .Some(plasma.ink(0x336699u32))
+}

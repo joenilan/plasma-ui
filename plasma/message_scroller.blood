@@ -127,6 +127,12 @@ pub fn MessageScroller.finish<Msg>(s: MessageScroller, mut v: ui.View<Msg>,
     v.end(move body)
     v.end(move port)
     v.end(move inset)
+    // A message cut by an edge fades out there. The focus outline stays clear.
+    let edge = p.tokens.space.mini
+    let more = v.open_col("more",ui.Box { pad: ui.Insets.all(edge) })
+    v.decorative()
+    ScrollFade.edges(ScrollRange {},s.range,false).cover(mut v,"fade",ui.Size { w: width-2.0*edge,h: s.range.viewport },p)
+    v.end(move more)
     v.end(move frame)
     let foot = v.open_stack("footer",ui.Box.fixed(width,p.metrics().control))
     if !s.following || !s.hold.following() { Button { size: .Small }.render(mut v,"jump",s.jump,p,move latest) }

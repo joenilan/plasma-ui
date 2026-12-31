@@ -32,7 +32,7 @@ pub fn DockDemo.draw<Msg>(d: DockDemo, mut v: ui.View<Msg>, width: f32, p: plasm
     for i in 1u64..16u64 {
         if move frame.body(mut v,d.layout,i,p) is .Some(groups) {
             let (slot,body,_) = move groups
-            let text = match d.layout.selected(i) { 1 => "Main mix   -12 dB",2 => "Voice   -6 dB",_ => "Cue 1   Intro" }
+            let text = match d.layout.selected(i) { 1 => "Main mix   −12 dB",2 => "Voice   −6 dB",_ => "Cue 1   Intro" }
             plasma.typography(mut v,"value",text,.Body,p)
             v.end(move body)
             v.end(move slot)

@@ -30,7 +30,7 @@ priv fn surfaces_link() -> ui.Id { body_id(1).child("surfaces").child("show") }
 
 fn surface_example(d: Surfaces, mut v: ui.View<Msg>, p: plasma.Palette, inner: f32) {
     let narrow = inner < 420.0
-    let label = plasma.type_style(mut v,p.tokens.type_scale.caption,ui.FACE_MEDIUM,p.accent)
+    let label = plasma.type_style(mut v,p.tokens.type_scale.caption,ui.FACE_MEDIUM,p.muted)
     let note = plasma.type_style(mut v,p.tokens.type_scale.body,ui.FACE_REGULAR,p.muted)
     v.row("tools",ui.Box { h: .Fixed(48.0),align: .Center }) { mut v =>
         v.text("section","WORKSPACE",label)
@@ -277,7 +277,7 @@ fn surface_panel(s: State, owner: plasma.FocusScope, mut v: ui.View<Msg>, p: pla
             plasma.setting_row(mut v,"meters","Show peak levels","Keep the highest reading visible.",
                 s.surfaces.details,p.metrics().detail,p,.Surface(.Details(owner)))
             plasma.rule(mut v,"separator",p)
-            let heading = plasma.type_style(mut v,p.tokens.type_scale.caption,ui.FACE_MEDIUM,p.accent)
+            let heading = plasma.type_style(mut v,p.tokens.type_scale.caption,ui.FACE_MEDIUM,p.muted)
             v.text("heading","CHANNELS",heading)
             v.describe_heading()
             let channels = ["Voice","Music","Game","Monitor"]

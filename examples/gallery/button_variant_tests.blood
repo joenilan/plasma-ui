@@ -90,6 +90,8 @@ test "button focus variants preserve native keyboard and pointer activation" {
     assert s.count == 1 && w.focused() == save && w.focus_visible()
     let .Some(node) = w.slab.v.decl.find(save) else { assert false; return }
     assert w.slab.shown.focus_anchor == node
+    let strong = w.slab.v.decl.style_of(node.to_u64())
+    assert strong.pressed_border == strong.border
     w.input_with(mut s,.Key { key: .Enter },variant_draw,variant_hit)
     assert s.count == 3
     let r = w.rect_of(add) ?? ui.Rect.zero()

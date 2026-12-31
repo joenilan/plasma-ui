@@ -37,7 +37,7 @@ pub fn rating<Msg>(mut v: ui.View<Msg>, key: str, label: str, value: u64, format
         font: ui.Font.sized(0.0,0u8), radius: p.tokens.corners.control, pad: ui.Insets.zero(),
         color: .Some(ui.Color.clear()), bg: .Some(ui.Color.clear()),
         border_w: p.tokens.interaction.stroke, border: .Some(ui.Color.clear()),
-        pressed_border: .Some(ink(p.focus)), hover_bg: .Some(if passive { ui.Color.clear() } else { ink(p.hover) })
+        pressed_border: p.focus_border(), hover_bg: .Some(if passive { ui.Color.clear() } else { ink(p.hover) })
     })
     v.stack(key,ui.Box { w: .Fixed(w),h: .Fixed(h) }) { mut v =>
         if spec.read_only { v.text_box("control",label,.Fill,.Fill,action) }

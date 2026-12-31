@@ -40,12 +40,13 @@ fn TreeDemo.update(mut d: TreeDemo, event: TreeDemoMsg) {
     }
 }
 
-fn TreeDemo.draw<Msg>(d: TreeDemo, mut v: ui.View<Msg>, p: plasma.Palette, send: |move TreeDemoMsg| -> Msg) {
+fn TreeDemo.draw<Msg>(d: TreeDemo, mut v: ui.View<Msg>, p: plasma.Palette, send: |move TreeDemoMsg| -> Msg,
+    width: f32 = 0.0) {
     let title = plasma.type_style(mut v,p.tokens.type_scale.caption,ui.FACE_SEMIBOLD,p.muted)
     v.text("devices-title","Devices",title)
-    d.devices.render(mut v,"devices",p,|move e| send(.Devices(move e)))
+    d.devices.render(mut v,"devices",p,|move e| send(.Devices(move e)),width)
     v.spacer("tree-gap",.Fill,.Fixed(p.metrics().gap))
     v.text("files-title","Project files",title)
-    d.files.render(mut v,"files",p,|move e| send(.Files(move e)))
+    d.files.render(mut v,"files",p,|move e| send(.Files(move e)),width)
     if d.activated.len > 0 { v.text_box("opened","Opened ${d.activated}",.Fill,.Hug,title) }
 }

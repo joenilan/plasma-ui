@@ -14,6 +14,9 @@ priv fn color_demo_handle(mut s: ColorDemo, move event: ColorDemoEvent) {
     match move event { .Pick(change) => s.picker.handle(move change) }
 }
 
+/// Contrast is measured against the page, so it follows the theme.
+fn State.match_picker(mut s: State) { s.more.colors.picker.against(s.palette().surface) }
+
 /// Embed in any message tree. Update picker.against when the host surface changes.
 @inline
 priv fn color_demo_view<Msg>(s: ColorDemo, mut v: ui.View<Msg>, p: plasma.Palette, send: |move ColorDemoEvent| -> Msg,

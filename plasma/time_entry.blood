@@ -332,7 +332,7 @@ pub fn TimeEntry.render<Msg>(t: TimeEntry, mut v: ui.View<Msg>, key: str, p: Pal
     let cell = v.style(ui.Style { bg: .Some(ink(p.control)),color: .Some(ink(fg)),caret_ink: .Some(ink(fg)),
         pad: ui.Insets.xy(m.gap,m.row_pad),radius: p.tokens.corners.control,
         font: ui.Font.sized(p.tokens.type_scale.body,ui.FACE_REGULAR),border_w: p.tokens.interaction.stroke,
-        border: .Some(ink(edge)),pressed_border: .Some(ink(if spec.disabled { edge } else { p.focus })) })
+        border: .Some(ink(edge)),pressed_border: if spec.disabled { .Some(ink(edge)) } else { p.focus_border() } })
     let line = direction_style(mut v,.LeftToRight)
     let parts = v.open_row("parts",ui.Box { gap: p.tokens.space.tight,align: .Center,style: line })
     t.segment(mut v,"h",t.names[0],.Hour,cell,note,p,send)

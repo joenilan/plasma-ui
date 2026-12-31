@@ -2,7 +2,7 @@ namespace gallery
 
 @derive(Copy)
 pub enum ActionEvent {
-    Show, Back, Save, Add, Busy, Mode, Axis,
+    Show, Back, Export, Save, Add, Arm, Busy, Mode, Axis,
     Transport(plasma.NavEvent), Monitor(plasma.NavEvent)
 }
 
@@ -10,6 +10,8 @@ pub enum ActionEvent {
 pub struct ActionDemo {
     active: bool = false
     busy: bool = false
+    saved: bool = false
+    armed: bool = false
     vertical: bool = false
     status: u64 = 0
     mode: plasma.ToggleMode = .Multiple
@@ -86,7 +88,10 @@ fn ActionDemo.handle(mut d: ActionDemo, event: ActionEvent, mut cmds: ui.Cmds<Ms
     match event {
         .Show => ()
         .Back => { d = ActionDemo {}; cmds.focus(action_link()) }
-        .Save => if !d.busy { d.status = 1 }
+        .Save => if !d.busy { d.status = 1; d.saved = true }
+        // The button stays pressable so it can say what is missing.
+        .Export => d.status = if d.saved { 5 } else { 6 }
+        .Arm => d.armed = !d.armed
         .Add => d.status = 2
         .Busy => d.busy = !d.busy
         .Axis => d.vertical = !d.vertical
@@ -117,7 +122,7 @@ priv fn transport_event(e: plasma.NavEvent) -> Msg { .Actions(.Transport(e)) }
 priv fn monitor_event(e: plasma.NavEvent) -> Msg { .Actions(.Monitor(e)) }
 
 fn actions_example(d: ActionDemo, mut v: ui.View<Msg>, p: plasma.Palette) {
-    let label = plasma.type_style(mut v,p.tokens.type_scale.caption,ui.FACE_MEDIUM,p.accent)
+    let label = plasma.type_style(mut v,p.tokens.type_scale.caption,ui.FACE_MEDIUM,p.muted)
     let note = plasma.type_style(mut v,p.tokens.type_scale.body,ui.FACE_REGULAR,p.muted)
     let transport = transport_group(d)
     let monitor = monitor_group(d)
@@ -127,6 +132,9 @@ fn actions_example(d: ActionDemo, mut v: ui.View<Msg>, p: plasma.Palette) {
         v.text("title","STUDIO MIX",label)
         v.describe_heading()
         v.space()
+        let export = plasma.Button { kind: .Quiet,lead: .Some(plasma.ButtonMark { art: .Glyph(.Up) }),disabled: !d.saved,explain: true,
+            help: if d.saved { "" } else { "Save the mix first" } }
+        export.render(mut v,"export","Export",p,.Actions(.Export))
         plasma.button(mut v,"back","Back to Button",.Quiet,p,.Actions(.Back))
     }
     plasma.rule(mut v,"top",p)
@@ -135,6 +143,9 @@ fn actions_example(d: ActionDemo, mut v: ui.View<Msg>, p: plasma.Palette) {
         save.render(mut v,"save","Save mix",p,.Actions(.Save))
         let add = plasma.Button { size: .Small }
         add.icon(mut v,"add","Add channel","+",p,.Actions(.Add))
+        let arm = plasma.Button { kind: .Danger,state: .Pressed(d.armed),
+            lead: .Some(plasma.ButtonMark { art: .Dot,color: if d.armed { .None } else { .Some(p.error) } }) }
+        arm.render(mut v,"arm","Arm",p,.Actions(.Arm))
         v.space()
         plasma.button(mut v,"busy",if d.busy { "Finish" } else { "Simulate load" },.Normal,p,.Actions(.Busy))
         plasma.group_entry(mut v,transport,transport_event)
@@ -144,7 +155,7 @@ fn actions_example(d: ActionDemo, mut v: ui.View<Msg>, p: plasma.Palette) {
         v.text("label","TRANSPORT",label)
         v.describe_heading()
         v.space()
-        let value = match d.status { 1 => "Mix saved", 2 => "Channel added", 3 => "Playing", 4 => "Stopped", _ => "Ready" }
+        let value = match d.status { 1 => "Mix saved", 2 => "Channel added", 3 => "Playing", 4 => "Stopped", 5 => "Mix exported", 6 => "Save the mix first", _ => "Ready" }
         v.text("result",value,note)
     }
     plasma.button_group(mut v,"transport",transport_items(),transport,p,transport_event)

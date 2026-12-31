@@ -133,7 +133,7 @@ test "tabs_with names its state, marks the selected tab on the panel side and na
         assert w.a11y.node(plasma.tab_id(strip_id(),0)) is .Some(n) && (n.flags & ui.DISABLED) != 0u8
         let tab = w.rect_of(plasma.tab_id(strip_id(),1)) ?? ui.Rect.zero()
         let other = w.rect_of(plasma.tab_id(strip_id(),2)) ?? ui.Rect.zero()
-        let line = w.rect_of(strip_id().child("tab1").child("mark").child("line")) ?? ui.Rect.zero()
+        let line = w.rect_of(strip_id().child("plasma-tab-line")) ?? ui.Rect.zero()
         assert tab.w >= 24.0 && tab.w == other.w && line.w == 2.0
         if rtl { assert line.x == tab.x+3.0 } else { assert line.right() == tab.right()-3.0 }
         assert w.a11y.speak(page_id().child("panel")) == "Devices, group"

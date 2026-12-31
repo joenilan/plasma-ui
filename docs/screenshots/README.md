@@ -64,6 +64,10 @@ The [routing gallery](../choices.md) runs on private Xvfb. Each pair shows 820 �
 | Recording in Mono | [wide](choices/dark-wide-mono.png) · [narrow](choices/dark-narrow-mono.png) | [wide](choices/light-wide-mono.png) · [narrow](choices/light-narrow-mono.png) | [wide](choices/contrast-wide-mono.png) · [narrow](choices/contrast-narrow-mono.png) |
 | Mirrored controls with Stereo focused | [wide](choices/dark-wide-rtl.png) · [narrow](choices/dark-narrow-rtl.png) | [wide](choices/light-wide-rtl.png) · [narrow](choices/light-narrow-rtl.png) | [wide](choices/contrast-wide-rtl.png) · [narrow](choices/contrast-narrow-rtl.png) |
 
+## Button states
+
+[Dark](button/states-dark.png), [light](button/states-light.png) and [dark with a ring drawn by the application](button/app-focus-dark.png), from a private Xvfb window. Each sheet stacks rest, hover, held, after a click and keyboard focus. See [Button](../button.md#buttons-that-stay-lit).
+
 ## Actions and toggles
 
 The [Studio Mix gallery](../actions.md) uses local state in a private Xvfb session. Each pair links to 820 × 486 and 480 × 470 windows.

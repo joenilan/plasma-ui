@@ -166,8 +166,6 @@ priv fn table_rows<Msg>(mut v: ui.View<Msg>, columns: [TableColumn], cells: [str
         hover_bg: .Some(ink(p.hover)),border_w: p.tokens.interaction.stroke,
         border: .Some(ui.Color.clear()),radius: p.tokens.corners.row }
     let target = v.style(cell)
-    let here_style = v.style(ui.Style { border: .Some(ink(p.field_edge)),..cell })
-    let here_chosen = v.style(ui.Style { bg: .Some(p.selected_fill()),border: .Some(ink(p.field_edge)),..cell })
     let chosen = v.style(ui.Style { bg: .Some(p.selected_fill()),hover_bg: .Some(p.selected_fill()),..cell })
     for i in cursor.first..std.num.min<u64>(rows,cursor.first+limit) {
         v.row_ix(i,ui.Box { h: .Fixed(m.control) }) { mut v =>
@@ -181,7 +179,7 @@ priv fn table_rows<Msg>(mut v: ui.View<Msg>, columns: [TableColumn], cells: [str
                     let style = if selected == .Some(i) { chosen } else { target }
                     let flags = if selected == .Some(i) { ui.SELECTED | ui.SELECTABLE } else if sortable { ui.SELECTABLE } else { 0u8 }
                     v.row("face",ui.Box { w: .Fill,h: .Fill,align: .Center,pad: padding,
-                        style: if !here { style } else if selected == .Some(i) { here_chosen } else { here_style },
+                        style,
                         justify: match columns[j].align { .Start => .Start, .End => .End, .Center => .Center } }) { mut v =>
                         v.text("value",cells[at],if selected == .Some(i) { accent } else { text })
                         v.describe(flags,"${columns[j].title}, ${i+1} / ${rows}")
@@ -202,6 +200,21 @@ pub fn TableSort.choose(s: TableSort, column: u64) -> TableSort {
 
 /// Source rows, in display order. Ties keep their input order in either direction.
 /// Prepare on data or sorting changes, outside the view.
+priv fn whole_number(s: str) -> bool {
+    for i in 0..s.len { if s.byte(i) < 48u8 || s.byte(i) > 57u8 { return false } }
+    s.len > 0
+}
+
+// Whole numbers come first and go by value, so 24 is before 128. The rest goes by text.
+priv fn cell_order(a: str, b: str) -> std.Ordering {
+    let n = whole_number(a)
+    let m = whole_number(b)
+    if n && m { return file_order(a,b) }
+    if n { return .Less }
+    if m { return .Greater }
+    std.text.cmp(a,b)
+}
+
 pub fn TableSort.order(s: TableSort, columns: u64, cells: [str]) -> Vec<u64> {
     let result: Vec<u64> = []
     if s.column >= columns || cells.len()%columns != 0 { return move result }
@@ -212,7 +225,8 @@ pub fn TableSort.order(s: TableSort, columns: u64, cells: [str]) -> Vec<u64> {
             let old = result[at-1]
             let left = cells[old*columns+s.column]
             let right = cells[row*columns+s.column]
-            if (s.descending && left >= right) || (!s.descending && left <= right) { break }
+            let order = cell_order(left,right)
+            if if s.descending { !(order is .Less) } else { !(order is .Greater) } { break }
             result[at] = old
             at -= 1
         }
@@ -231,8 +245,6 @@ pub fn data_table<Msg>(mut v: ui.View<Msg>, key: str, columns: [TableColumn], ce
     let head = type_style(mut v,p.tokens.type_scale.caption,ui.FACE_SEMIBOLD,p.text)
     let style = v.style(ui.Style { bg: .Some(ink(p.control)),hover_bg: .Some(ink(p.hover)),
         color: .Some(ui.Color.clear()),font: ui.Font.sized(0.0,0u8),radius: p.tokens.corners.row })
-    let here_style = v.style(ui.Style { bg: .Some(ink(p.control)),border_w: p.tokens.interaction.stroke,
-        border: .Some(ink(p.field_edge)),radius: p.tokens.corners.row })
     let pos = if (cursor.header && cursor.at >= n) || (!cursor.header && cursor.at >= cells.len()) {
         TableCursor {}
     } else { cursor }
@@ -250,7 +262,7 @@ pub fn data_table<Msg>(mut v: ui.View<Msg>, key: str, columns: [TableColumn], ce
                 v.stack_ix(i,ui.Box { w: .Fill,h: .Fill }) { mut v =>
                     mark_header(mut v,i,owner)
                     v.row("face",ui.Box { w: .Fill,h: .Fill,align: .Center,pad: ui.Insets.xy(m.action_pad,0.0),
-                        style: if here { here_style } else { style },
+                        style,
                         justify: match columns[i].align { .Start => .Start, .End => .End, .Center => .Center } }) { mut v =>
                         v.text("title",columns[i].title,head)
                         v.describe(0u8,"${words.sort_by} ${columns[i].title} ${order}")

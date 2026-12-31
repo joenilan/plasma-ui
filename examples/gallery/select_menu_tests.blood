@@ -93,7 +93,9 @@ test "select menu highlights without committing and restores the opener" {
         assert w.a11y.node(m.item_id(6)) is .Some(n) && (n.flags & ui.SELECTED) != 0
         output_input(mut w,mut a,.Key { key: .Home })
         output_click(mut w,mut a,m.item_id(2))
-        assert w.rect_of(m.panel()) is .Some(_)
+        assert w.rect_of(m.panel()) is .Some(_) && w.focused() == m.item_id(1)
+        output_input(mut w,mut a,.Key { key: .Down })
+        assert w.focused() == m.item_id(3)
         output_click(mut w,mut a,m.item_id(3))
         assert w.focused() == m.id() && std.text.contains(w.a11y.speak(m.id()),"Headphones")
     }

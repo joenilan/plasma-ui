@@ -223,3 +223,34 @@ test "interactive viewports suppress false mounted counts without changing ordin
         assert found
     }
 }
+
+priv fn draw_lit_button(on: bool, mut v: ui.View<u64>) {
+    v.stack("mute",ui.Box.fixed(120.0,28.0)) { mut v =>
+        v.button_box("control","Mute",.Fill,.Fill,ui.StyleId.none(),0u64)
+        v.describe(if on { ui.CHECKED } else { 0u8 },if on { "Channel one" } else { "unchecked, Channel one" })
+        grid_mark(TOGGLE,0,if on { 0 } else { 11 },mut v)
+    }
+}
+
+test "a button that stays lit becomes a toggle and keeps its help" {
+    for on in [false,true] {
+        let scene = ui.Scene.new<u64>(200.0,60.0)
+        let shell = ui.FakeShell {}
+        let nodes = Vec.new<ui.engine.A11yNode>()
+        let removed = Vec.new<u64>()
+        let bytes = Vec.new<u8>()
+        let _ = scene.step_with(on,mut shell,ui.OutlineText {},draw_lit_button)
+        let _ = scene.a11y.pack_full(mut nodes,mut removed,mut bytes)
+        let cursor = 0u64
+        let mark = 0u64
+        let toggles = 0u64
+        for i in 0..nodes.len() {
+            identify_control(scene.slab.v.decl,mut nodes[i],mut cursor,mut mark)
+            let n = nodes[i]
+            if n.role != TOGGLE_ROLE { continue }
+            toggles += 1
+            assert n.label_len == 4 && n.value_len == 11 && bytes[n.value_at.to_u64()] == 67u8
+        }
+        assert toggles == 1
+    }
+}

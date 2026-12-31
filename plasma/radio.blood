@@ -28,7 +28,7 @@ priv fn radio_control<Msg>(mut v: ui.View<Msg>, label: str, checked: bool, disab
         bg: .Some(ui.Color.clear()), color: .Some(ui.Color.clear()),
         hover_bg: .Some(if disabled { ui.Color.clear() } else { ink(p.hover) }),
         border: .Some(ui.Color.clear()), border_w: p.tokens.interaction.stroke,
-        pressed_border: .Some(ink(p.focus)), radius: p.tokens.corners.control,
+        pressed_border: p.focus_border(), radius: p.tokens.corners.control,
         font: ui.Font.sized(0.0,0u8), pad: ui.Insets.zero()
     })
     v.button_box("control",label,.Fill,.Fill,action,move msg)

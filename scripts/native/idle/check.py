@@ -253,7 +253,7 @@ def check(app, binary, observe, seconds):
                     click(68, 97)
                     click(681, 101)
                 if args.readme:
-                    expect(679, 149, start if theme == "dark" else (98, 76, 202))
+                    expect(674, 149, start if theme == "dark" else (98, 76, 202))
                     capture("gallery")
                     click(68, 121)
                     expect(250, 358, start if theme == "dark" else (98, 76, 202))
@@ -305,8 +305,9 @@ def check(app, binary, observe, seconds):
                     expect(800, 55, hot)
                     click(269, 173)
                     expect(269, 170, thumb)  # Midpoint.
-                    click(269, 173, 4)  # Wheel up one step.
-                    expect(269, 167, thumb)
+                    click(269, 173, 4)  # The wheel belongs to the page, not the fader.
+                    expect(269, 170, thumb)
+                    expect(269, 167, track)
                     click(269, 173, 350, 275)  # Captured outside both axes.
                     expect(269, 220, track)
                     click(269, 173, 350, 68)

@@ -67,7 +67,7 @@ pub fn Chip.render<Msg>(c: Chip, mut v: ui.View<Msg>, key: str, p: Palette, move
     let fill = if c.selected { ink(p.hover) } else if c.filled { ink(p.control) } else { ui.Color.clear() }
     let h = std.num.max<f32>(MIN_TARGET,c.height)
     let style = v.style(ui.Style { bg: .Some(fill),color: .Some(ink(color)),radius: c.radius,
-        hover_bg: .Some(if c.disabled { fill } else { ink(p.hover) }),pressed_border: .Some(ink(p.focus)),
+        hover_bg: .Some(if c.disabled { fill } else { ink(p.hover) }),pressed_border: p.focus_border(),
         border_w: p.tokens.interaction.stroke,border: .Some(if c.selected { ink(p.outline) } else { ui.Color.clear() }),
         font: ui.Font.aligned(p.tokens.type_scale.body,ui.FACE_MEDIUM,.Center),
         pad: ui.Insets.xy(if c.width > 0.0 { 2.0 } else { 8.0 },p.tokens.type_scale.button_inset(h)) })
@@ -133,7 +133,7 @@ pub fn RailItem.render<Msg>(r: RailItem, mut v: ui.View<Msg>, key: str, s: Deskt
     let edge: Option<ui.Color> = if base.border_w == 0.0 { .Some(ui.Color.clear()) }
         else if r.active && s.selected.edge == p.focus { .Some(ink(p.outline)) } else { base.border }
     let hit = v.style(ui.Style { color: .Some(ui.Color.clear()),font: ui.Font.sized(0.0,ui.FACE_REGULAR),
-        hover_bg: .Some(ink(p.hover)),pad: ui.Insets.zero(),pressed_border: .Some(ink(p.focus)),
+        hover_bg: .Some(ink(p.hover)),pad: ui.Insets.zero(),pressed_border: p.focus_border(),
         border_w: p.tokens.interaction.stroke,border: edge,..base })
     v.button_box("target",r.title,.Fill,.Fill,hit,move action)
     let flags = if r.group { if r.expanded { ui.EXPANDED } else { 0u8 } }
@@ -217,7 +217,7 @@ pub fn document_marks<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, labels: 
     for i in 0..labels.len {
         let row = v.open_stack_ix(i,ui.Box { w: .Fixed(24.0),h: .Fixed(24.0) })
         let style = v.style(ui.Style { bg: .Some(ui.Color.clear()),hover_bg: .Some(ink(p.hover)),
-            border: .Some(ui.Color.clear()),border_w: p.tokens.interaction.stroke,pressed_border: .Some(ink(p.focus)),color: .Some(ui.Color.clear()),radius: 5.0,
+            border: .Some(ui.Color.clear()),border_w: p.tokens.interaction.stroke,pressed_border: p.focus_border(),color: .Some(ui.Color.clear()),radius: 5.0,
             font: ui.Font.sized(0.0,ui.FACE_REGULAR),pad: ui.Insets.zero() })
         v.button_box("jump",labels[i],.Fill,.Fill,style,jump(i))
         v.describe(if active == i { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE },"")

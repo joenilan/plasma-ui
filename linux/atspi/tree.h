@@ -222,7 +222,7 @@ static bool set_selection(Tree *a, uint64_t id, uint32_t anchor, uint32_t caret)
 static PlasmaNode *root;
 static AtkObject *app_root(void) { return ATK_OBJECT(root); }
 static const gchar *toolkit_name(void) { return "Plasma UI for Blood"; }
-static const gchar *toolkit_version(void) { return "0.3.0"; }
+static const gchar *toolkit_version(void) { return "0.4.0"; }
 
 static GType node_type(AtkRole role) {
     if (role == ATK_ROLE_SPIN_BUTTON) return plasma_spin_get_type();

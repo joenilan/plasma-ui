@@ -1,0 +1,221 @@
+namespace gallery.tests
+
+// Things the eye finds first: marks off centre, lines cut short, text too faint
+// to read, two marks for one state.
+
+priv fn look(theme: u64) -> plasma.Palette {
+    match theme { 0 => plasma.Palette {}, 1 => plasma.Palette.light(), _ => plasma.Palette.contrast() }
+}
+
+priv fn look_style<Msg>(w: ui.Scene<Msg>, id: ui.Id) -> ui.Style {
+    let .Some(node) = w.slab.v.decl.find(id) else { assert false; return ui.Style {} }
+    w.slab.v.decl.style_of(node.to_u64())
+}
+
+priv fn look_box<Msg>(w: ui.Scene<Msg>, id: ui.Id) -> ui.Rect {
+    let .Some(r) = w.rect_of(id) else { assert false; return ui.Rect.zero() }
+    r
+}
+
+priv fn look_parts(theme: u64, mut v: ui.View<u64>) {
+    let p = look(theme)
+    v.col("parts",ui.Box { gap: 6.0,align: .Start }) { mut v =>
+        plasma.removable_tag(mut v,"tag","Audio","Remove Audio",plasma.TagSpec {},p,1u64,2u64)
+        plasma.segments(mut v,"seg",["Dark","Light"],0,p,{ i => i })
+        plasma.tabs_with(mut v,"tabs",["One","Two"],0,plasma.KeyGroup { before: ui.Id.none(),after: ui.Id.none() },[false,true],p,|_e| 3u64)
+        plasma.badge(mut v,"badge","Synced",.Success,p)
+    }
+}
+
+test "a chip keeps its close mark on a filled surface with a divider before it" {
+    for theme in 0..3u64 {
+        let p = look(theme)
+        let w = ui.Scene.new<u64>(320.0,240.0)
+        let sh = ui.FakeShell {}
+        let _ = w.step_with(theme,mut sh,ui.OutlineText {},look_parts)
+        let tag = ui.key("parts").child("tag")
+        let chip = look_style(w,tag)
+        assert chip.bg == .Some(plasma.ink(p.control)) && chip.border == .Some(plasma.ink(p.outline))
+        assert plasma.Rgba.rgb(p.muted).contrast(p.control) >= 4.5
+        let line = look_box(w,tag.child("line"))
+        let face = look_box(w,plasma.tag_id(tag))
+        let close = look_box(w,plasma.tag_remove_id(tag))
+        assert line.w == 1.0 && line.x >= face.right() && line.right() <= close.x
+        assert w.a11y.node(tag.child("line")) is .None
+        // The buttons start inside the chip's own edge, or they would paint over it.
+        let all = look_box(w,tag)
+        assert face.x-all.x >= 1.0 && face.y-all.y >= 1.0 && all.bottom()-face.bottom() >= 1.0 && all.right()-close.right() >= 1.0
+    }
+}
+
+test "a selected segment looks like every other selected control and badges stay small" {
+    for theme in 0..3u64 {
+        let p = look(theme)
+        let w = ui.Scene.new<u64>(320.0,240.0)
+        let sh = ui.FakeShell {}
+        let _ = w.step_with(theme,mut sh,ui.OutlineText {},look_parts)
+        let root = ui.key("parts")
+        let on = look_style(w,plasma.segment_id(root.child("seg"),0))
+        let off = look_style(w,plasma.segment_id(root.child("seg"),1))
+        assert on.bg == .Some(p.selected_fill()) && on.border == .Some(p.selected_edge()) && on.hover_bg == on.bg
+        assert off.bg == .Some(plasma.ink(p.control)) && off.border != on.border
+        let badge = look_box(w,root.child("badge"))
+        assert badge.h >= 18.0 && badge.h <= 22.0
+    }
+}
+
+// Colors in a style are linear, which is what WCAG luminance wants.
+priv fn look_luma(c: ui.Color) -> f32 { 0.2126*c.r+0.7152*c.g+0.0722*c.b }
+
+test "a disabled tab can still be read" {
+    for theme in 0..3u64 {
+        let p = look(theme)
+        let w = ui.Scene.new<u64>(320.0,240.0)
+        let sh = ui.FakeShell {}
+        let _ = w.step_with(theme,mut sh,ui.OutlineText {},look_parts)
+        let tab = look_style(w,plasma.tab_id(ui.key("parts").child("tabs"),1))
+        let a = look_luma(tab.color ?? ui.Color.clear())
+        let b = look_luma(plasma.ink(p.surface))
+        assert (std.num.max<f32>(a,b)+0.05)/(std.num.min<f32>(a,b)+0.05) >= 3.0
+        assert tab.color != .Some(plasma.ink(p.muted))
+    }
+}
+
+test "tables sort numbers by value ahead of text, in one consistent order" {
+    let sort = plasma.TableSort { column: 0 }
+    let rows = ["1a","128","9","24","Zed","10","","-5"]
+    let up = sort.order(1,rows)
+    let expect = ["9","10","24","128","","-5","1a","Zed"]
+    assert up.len() == expect.len
+    for i in 0..up.len() { assert rows[up[i]] == expect[i] }
+    let down = sort.choose(0).order(1,rows)
+    for i in 0..down.len() { assert rows[down[i]] == expect[expect.len-1-i] }
+}
+
+test "split lines run down the middle of their targets" {
+    let s = Desk {}
+    let w = ui.Scene.new<gallery.WorkspaceEvent>(440.0,280.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s,mut sh,ui.OutlineText {},desk_draw)
+    let split = ui.key("desk").child("work").child("split")
+    let hit = look_box(w,plasma.resize_id(split,0))
+    let line = look_box(w,split.child("pane").index(0).child("handle").child("mid").child("line"))
+    assert ((line.x+line.w*0.5)-(hit.x+hit.w*0.5)).abs() <= 0.5
+}
+
+test "tree guide lines join from row to row" {
+    let demo = gallery.TreeDemo.new()
+    let w = ui.Scene.new<gallery.TreeDemoMsg>(440.0,480.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(demo,mut sh,ui.OutlineText {},{ s,mut v => s.draw(mut v,plasma.Palette {},|move e| move e) })
+    let runs = 0u64
+    for i in 0..w.slab.v.decl.len() {
+        let id = w.slab.v.decl.id[i]
+        let r = w.rect_of(id) ?? ui.Rect.zero()
+        if r.w != 1.0 || r.h < 20.0 { continue }
+        // A full row tall, so it meets the next one.
+        assert r.h == (plasma.Palette {}).metrics().control
+        runs += 1
+    }
+    assert runs >= 4
+}
+
+test "one Retry shows for a message whose file failed" {
+    let s = Chat {}
+    let w = ui.Scene.new<gallery.ConversationEvent>(440.0,400.0)
+    chat_step(mut w,mut s)
+    let retries = 0u64
+    for i in 0..w.slab.v.decl.len() {
+        if std.text.starts_with(w.a11y.speak(w.slab.v.decl.id[i]),"Retry") { retries += 1 }
+    }
+    assert retries == 1
+}
+
+test "the sidebar marks no page while More or one of its examples is open" {
+    let s = gallery.State { page: 14 }
+    let w = ui.Scene.new<gallery.Msg>(820.0,700.0)
+    let sh = ui.FakeShell {}
+    for more in 0..3u64 {
+        if more == 1 { ui.dispatch_with(mut w,mut s,.More(.Show),gallery.draw,gallery.on) }
+        if more == 2 {
+            ui.dispatch_with(mut w,mut s,.More(.Open(gallery.MORE_PAGES[0])),gallery.draw,gallery.on)
+        }
+        let _ = w.step_with(s,mut sh,ui.OutlineText {},gallery.draw)
+        let marked = 0u64
+        for i in 0..w.slab.v.decl.len() {
+            let id = w.slab.v.decl.id[i]
+            let r = w.rect_of(id) ?? ui.Rect.zero()
+            if r.w > 0.0 && r.right() < 176.0 && std.text.contains(w.a11y.speak(id),"selected") { marked += 1 }
+        }
+        assert marked == (if more > 0 { 0u64 } else { 1u64 })
+    }
+}
+
+test "the color picker measures contrast against the theme on screen" {
+    let s = gallery.State { page: 14 }
+    let w = ui.Scene.new<gallery.Msg>(820.0,700.0)
+    let sh = ui.FakeShell {}
+    ui.dispatch_with(mut w,mut s,.More(.Show),gallery.draw,gallery.on)
+    ui.dispatch_with(mut w,mut s,.More(.Open(.Colors)),gallery.draw,gallery.on)
+    for theme in 0..3u64 {
+        s.theme = theme
+        s.match_picker()
+        w.invalidate()
+        let _ = w.step_with(s,mut sh,ui.OutlineText {},gallery.draw)
+        let seen = false
+        for i in 0..w.slab.v.decl.len() {
+            let words = w.a11y.speak(w.slab.v.decl.id[i])
+            if !std.text.contains(words,"Contrast ") { continue }
+            // A pale cyan passes on dark and fails on white.
+            assert std.text.contains(words,"Contrast 1.") == (theme == 1)
+            seen = true
+        }
+        assert seen
+    }
+}
+
+test "text fades out at every edge of a code block that hides more" {
+    let s = SourceFixture { width: 360.0 }
+    let w = ui.Scene.new<SourceMsg>(s.width,400.0)
+    source_step(mut w,mut s)
+    let more = ui.key("host").child("code").child("block").child("scroll").child("more")
+    let r = look_box(w,more)
+    let port = look_box(w,plasma.scroll_viewport(source_root("block")))
+    assert r.x <= port.x && r.right() >= port.right() && r.bottom() >= port.bottom()
+    assert w.control(more) is .None && w.a11y.node(more) is .None
+}
+
+test "a message cut by the top edge fades out inside the focus outline" {
+    let s = Chat {}
+    let w = ui.Scene.new<gallery.ConversationEvent>(440.0,400.0)
+    chat_step(mut w,mut s)
+    let frame = ui.key("host").child("conversation").child("thread").child("feed").child("frame")
+    let all = look_box(w,frame)
+    let fade = look_box(w,frame.child("more").child("fade"))
+    assert fade.x > all.x && fade.y > all.y && fade.right() < all.right() && fade.bottom() <= all.bottom()
+    assert w.control(frame.child("more").child("fade")) is .None
+}
+
+test "a tree given its width cuts a long name only when it has to" {
+    for wide in [false,true] {
+        for rtl in [false,true] {
+            let width = if wide { 600.0f32 } else { 200.0f32 }
+            let demo = gallery.TreeDemo.new()
+            let w = ui.Scene.new<gallery.TreeDemoMsg>(width,480.0)
+            let sh = ui.FakeShell {}
+            let _ = w.step_with(demo,mut sh,ui.OutlineText {},{ s,mut v =>
+                let style = plasma.direction_style(mut v,if rtl { .RightToLeft } else { .LeftToRight })
+                v.col("root",ui.Box { w: .Fill,style }) { mut v => s.draw(mut v,plasma.Palette {},|move e| move e,width) }
+            })
+            let row = ui.key("root").child("files").index(3)
+            let words = w.a11y.speak(row.child("name"))
+            assert std.text.starts_with(words,"monitoring-configuration-defaults.blood") == wide
+            assert std.text.contains(words,"src/monitoring-configuration-defaults.blood")
+            let name = look_box(w,row.child("name"))
+            assert name.x >= 0.0 && name.right() <= width
+            // A trailing label keeps its place at the end.
+            let tail = look_box(w,ui.key("root").child("files").index(1).child("tail"))
+            assert if rtl { tail.x < 20.0 } else { tail.right() > width-20.0 }
+        }
+    }
+}

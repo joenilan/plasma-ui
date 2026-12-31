@@ -1,7 +1,7 @@
 namespace gallery
 
-const JOBS: [str;18] = ["Archive","Ready","128","Export","Active","024","Index","Queued","006",
-    "Backup","Ready","208","Verify","Ready","036","Import","Queued","012"]
+const JOBS: [str;18] = ["Archive","Ready","128","Export","Active","24","Index","Queued","6",
+    "Backup","Ready","208","Verify","Ready","36","Import","Queued","12"]
 
 fn sorted_jobs(s: State, mut v: ui.View<Msg>, p: plasma.Palette) {
     let rows = s.job_sort.order(3,JOBS)

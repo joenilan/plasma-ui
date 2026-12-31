@@ -12,8 +12,8 @@ plasma.count_badge(mut v,"inbox","Unread messages",unread,99,p)
 The status chip shows the entire supplied label. Info, Success, Warning and
 Error use the corresponding palette color for the outline and tinted fill.
 Include the meaning in the text. The count chip uses the accent fill for a
-positive count and a neutral fill for zero. Both use the current density's gap
-and body type size. A container paints the background on Linux.
+positive count and a neutral fill for zero. Both use the body type size and are
+about 20 points tall, in either density. A container paints the background on Linux.
 
 | Count | Limit | Visible | Accessible name |
 | --- | --- | --- | --- |

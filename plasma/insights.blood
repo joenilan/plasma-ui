@@ -69,7 +69,7 @@ pub fn TimeBrush.plot<Msg>(b: TimeBrush, mut v: ui.View<Msg>, key: str, name: st
     let root = v.open_col(key,ui.Box { w: .Fixed(width),gap: 4.0 })
     typography(mut v,"readout",readout,.Body,p)
     let edge = v.style(ui.Style { border_w: p.tokens.interaction.stroke,border: .Some(ui.Color.clear()),
-        pressed_border: .Some(ink(p.focus)),radius: p.tokens.corners.control })
+        pressed_border: p.focus_border(),radius: p.tokens.corners.control })
     // Blood paints no border on a canvas, so the focus edge needs a container.
     let plot = v.open_row("plot",ui.Box { w: .Fixed(width),h: .Fixed(height),style: edge })
     v.canvas_static("marks",ui.Size { w: width,h: height }) { mut c =>
@@ -154,7 +154,7 @@ pub fn heat_row<Msg>(mut v: ui.View<Msg>, row: u64, rows: u64, name: str, cells:
             // in the label while the focus border sits on a neutral surface.
             pressed_bg: if high { .Some(ink(p.background)) } else { .None },
             pressed_color: if high { .Some(ink(p.warning)) } else { .None },
-            pressed_border: .Some(ink(p.focus)),
+            pressed_border: p.focus_border(),
             border: .Some(ink(if high { p.warning } else { p.border })),
             border_w: if high { 2.0 } else { p.tokens.interaction.stroke },pad: ui.Insets.xy(2.0,p.tokens.type_scale.button_inset(p.metrics().control)) })
         v.button_box("value",cells[i].label,.Fill,.Fill,face,visit(row,i))

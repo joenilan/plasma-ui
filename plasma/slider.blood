@@ -24,6 +24,15 @@ pub struct SliderStyle {
     detail: Option<u32> = .None
 }
 
+/// What the mouse wheel does over a slider.
+@derive(Copy, Eq)
+pub enum SliderWheel {
+    /// Turn the value, except inside a scroll area, where the wheel scrolls.
+    Auto
+    Value
+    Scroll
+}
+
 /// A single controlled value. Length is the long axis in logical points.
 /// A zero step gives continuous pointer input and one-percent key steps.
 @derive(Copy)
@@ -35,6 +44,10 @@ pub struct SliderSpec {
     length: f32 = 160.0
     vertical: bool = false
     disabled: bool = false
+    wheel: SliderWheel = .Auto
+    /// A usual value, such as 0 dB. It gets a small mark beside the rail. A
+    /// double press or Backspace returns to it.
+    normal: Option<f32> = .None
 }
 
 /// Stable keyboard and accessibility target under the slider's root ID.
@@ -99,9 +112,15 @@ fn adjust<Msg>(move ev: ui.InputEvent, s: SliderSpec, value: f32, rtl: bool, cha
         // always passes through. Keep the full double until step rounding.
         .Cancel => if ev.rect.w < 0.0 { from_position(std.f64.from_bits(ev.time_ns),s) } else { return .Pass }
         .Wheel { dx, dy, .. } => {
+            if s.wheel is .Scroll { return .Pass }
             let delta = if dy != 0.0 || s.vertical { -dy } else if rtl { -dx } else { dx }
             if delta == 0.0 || !std.f32.is_finite(delta) { return .Pass }
             advance(value,if delta > 0.0 { 1 } else { -1 },s)
+        }
+        .Down { button, clicks } => {
+            let .Some(n) = s.normal else { return .Pass }
+            if button != ui.Button.Left || clicks != 2 { return .Pass }
+            bounded(n,s)
         }
         .Key { key, .. } => {
             if ev.mods.cmd || ev.mods.opt || ev.mods.ctrl || ev.mods.shift { return .Pass }
@@ -129,11 +148,18 @@ fn stroke(mut c: ui.canvas.Ctx, vertical: bool, a: f32, b: f32, cross: f32, widt
     c.line(p,q,ui.canvas.StrokeStyle { ink: ink(color), width, caps: ui.CAP_ROUND })
 }
 
+// Settle the wheel rule for this place on the page.
+fn slider_wheel<Msg>(v: ui.View<Msg>, spec: SliderSpec) -> SliderWheel {
+    if !(spec.wheel is .Auto) { return spec.wheel }
+    for i in v.open { if v.decl.kind[i.to_u64()] is .Scroll | .List { return .Scroll } }
+    .Value
+}
+
 fn slider_action<Msg>(mut v: ui.View<Msg>, s: SliderSpec, p: Palette) -> ui.StyleId {
     v.style(ui.Style {
         font: ui.Font.sized(0.0,0u8), radius: p.tokens.corners.panel, pad: ui.Insets.zero(),
         color: .Some(ui.Color.clear()), bg: .Some(ui.Color.clear()),
-        border_w: p.tokens.interaction.stroke, border: .Some(ui.Color.clear()), pressed_border: .Some(ink(p.focus)),
+        border_w: p.tokens.interaction.stroke, border: .Some(ui.Color.clear()), pressed_border: p.focus_border(),
         hover_bg: .Some(if s.disabled { ui.Color.clear() } else { ink(p.control) })
     })
 }
@@ -157,6 +183,7 @@ fn slider_grip(mut c: ui.canvas.Ctx, s: SliderSpec, p: Palette, center: f32, at:
 pub fn slider<Msg>(mut v: ui.View<Msg>, key: str, label: str, value: f32, formatted: str,
     spec: SliderSpec, p: Palette, change: |f32| -> Msg) {
     let s = spec.safe()
+    s.wheel = slider_wheel(v,s)
     let current = bounded(value,s)
     let rtl = !s.vertical && v.rtl()
     let reverse = s.vertical || rtl
@@ -178,6 +205,7 @@ pub fn slider<Msg>(mut v: ui.View<Msg>, key: str, label: str, value: f32, format
                 let next = pointer_value(ev,s,reverse)
                 if next == current { .None } else { .Some(change(next)) }
             })
+            if s.normal is .Some(n) { v.on_key(.Backspace,ui.Mods {},change(bounded(n,s))) }
             v.on_input(|move ev| adjust(move ev,s,current,rtl,change))
         }
         v.canvas("rail",ui.Size { w,h }) { mut c,_ =>
@@ -187,6 +215,13 @@ pub fn slider<Msg>(mut v: ui.View<Msg>, key: str, label: str, value: f32, format
             let center = cross*0.5
             let rail = if s.disabled { p.disabled_edge() } else { s.style.rail ?? p.track }
             let fill = if s.disabled { p.track } else { s.style.fill ?? p.accent }
+            if s.normal is .Some(n) && s.max > s.min {
+                let t = ((bounded(n,s).to_f64()-s.min.to_f64())/(s.max.to_f64()-s.min.to_f64())).to_f32()
+                let x = start+(end-start)*t
+                // On both sides of the rail, clear of the grip.
+                stroke(mut c,!s.vertical,center-10.0,center-7.0,x,1.5,if s.disabled { rail } else { p.muted })
+                stroke(mut c,!s.vertical,center+7.0,center+10.0,x,1.5,if s.disabled { rail } else { p.muted })
+            }
             stroke(mut c,s.vertical,start,end,center,4.0,rail)
             stroke(mut c,s.vertical,start,at,center,4.0,fill)
             slider_grip(mut c,s,p,center,at)

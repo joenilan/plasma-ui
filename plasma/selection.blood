@@ -177,7 +177,7 @@ priv fn trigger<Msg>(mut v: ui.View<Msg>, words: Labels, label: str, items: [str
         font: face, color: .Some(ui.Color.clear()), radius: p.tokens.corners.control,
         bg: .Some(ink(p.control)), hover_bg: .Some(ink(if disabled { p.control } else { p.hover })),
         border: .Some(ink(if disabled { p.disabled_edge() } else { p.field_edge })), border_w: p.tokens.interaction.stroke,
-        pressed_border: .Some(ink(p.focus))
+        pressed_border: p.focus_border()
     })
     let title = v.style(ui.Style { font: face, color: .Some(ink(fg)),
         pad: ui.Insets { left: p.tokens.space.inset, top: inset, bottom: inset, right: 18.0+p.tokens.space.inline_gap } })
@@ -227,7 +227,7 @@ priv fn options<Msg>(mut v: ui.View<Msg>, words: Labels, items: [str], selected:
     let name_active: Option<ui.StyleId> = .None
     let ctrl_h = p.metrics().control
     let hover_ink = ink(p.hover)
-    let focus_ink = ink(p.focus)
+    let focus_ink = p.focus_border()
     let radius = p.tokens.corners.row
     let stroke = p.tokens.interaction.stroke
     let name_pad = ui.Insets.xy(p.tokens.space.inset,inset)
@@ -242,7 +242,7 @@ priv fn options<Msg>(mut v: ui.View<Msg>, words: Labels, items: [str], selected:
                     let id = v.style(ui.Style {
                         bg: .Some(hover_ink), color: .Some(ui.Color.clear()), font: face,
                         hover_bg: .Some(hover_ink), radius, border_w: stroke,
-                        border: .Some(hover_ink), pressed_border: .Some(focus_ink)
+                        border: .Some(hover_ink), pressed_border: focus_ink
                     })
                     opt_active = .Some(id)
                     id
@@ -256,7 +256,7 @@ priv fn options<Msg>(mut v: ui.View<Msg>, words: Labels, items: [str], selected:
                     let id = v.style(ui.Style {
                         bg: .Some(fill), color: .Some(ui.Color.clear()), font: face,
                         hover_bg: .Some(hover_ink), radius, border_w: stroke,
-                        border: .Some(fill), pressed_border: .Some(focus_ink)
+                        border: .Some(fill), pressed_border: focus_ink
                     })
                     opt_plain = .Some(id)
                     id

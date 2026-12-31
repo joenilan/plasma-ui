@@ -70,7 +70,6 @@ fn language_example(s: State, mut v: ui.View<Msg>, p: plasma.Palette) {
     let m = p.metrics()
     let caption = plasma.type_style(mut v,p.tokens.type_scale.caption,ui.FACE_MEDIUM,p.muted)
     let text = plasma.type_style(mut v,p.tokens.type_scale.label,ui.FACE_MEDIUM,p.text)
-    let accent = plasma.type_style(mut v,p.tokens.type_scale.label,ui.FACE_MEDIUM,p.accent)
     let scope = plasma.direction_style(mut v,if demo.rtl { .RightToLeft } else { .LeftToRight })
     v.key(.Char { ch: 'l' },ui.Mods { cmd: true },.NextLanguage)
     v.row("tools",ui.Box { gap: m.gap, align: .Center }) { mut v =>
@@ -89,7 +88,7 @@ fn language_example(s: State, mut v: ui.View<Msg>, p: plasma.Palette) {
                     .EnUS | .EnGB => "Results", .DeDE => "Treffer", .PlPL => "Wyniki", .FrFR => "Résultats"
                     .EsES => "Resultados", .ItIT => "Risultati", .NlNL => "Resultaten", .PtBR => "Resultados"
                 },
-                locale.quantity(count,forms),caption,accent)
+                locale.quantity(count,forms),caption,text)
             figure(mut v,"date",match locale {
                     .EnUS | .EnGB => "Last scan", .DeDE => "Letzter Scan", .PlPL => "Skanowanie", .FrFR => "Dernier scan"
                     .EsES => "Último escaneo", .ItIT => "Ultima scansione", .NlNL => "Laatste scan", .PtBR => "Última busca"

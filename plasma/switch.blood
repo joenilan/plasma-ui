@@ -28,7 +28,7 @@ pub fn Switch.render<Msg>(s: Switch, mut v: ui.View<Msg>, key: str, label: str, 
     let action = v.style(ui.Style {
         bg: .Some(ui.Color.clear()), hover_bg: .Some(if s.disabled { ui.Color.clear() } else { ink(p.hover) }),
         border: .Some(ui.Color.clear()), border_w: p.tokens.interaction.stroke,
-        pressed_border: .Some(ink(p.focus)), radius: p.tokens.corners.control,
+        pressed_border: p.focus_border(), radius: p.tokens.corners.control,
         color: .Some(ui.Color.clear()), font: ui.Font.sized(0.0,0u8), pad: ui.Insets.zero()
     })
     v.stack(key,ui.Box { w: .Hug, min_h: h }) { mut v =>

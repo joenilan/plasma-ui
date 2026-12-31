@@ -18,7 +18,7 @@ pub fn draw(mut v: ui.View<Msg>, gain: f32, p: plasma.Palette) {
 
 ## API and states
 
-`slider` accepts a key, name, value, formatted text, `SliderSpec`, palette and change mapper. The default range is `0.0` to `1.0`. Step `0.0` gives continuous pointer input and one-percent key steps. Length defaults to 160 logical points. `vertical` and `disabled` default to false. Drag the thumb or click the rail. Wheel movement changes one step, with horizontal scrolling mirrored in right-to-left layouts. An invalid range disables the slider. `slider_travel` measures the distance between thumb stops.
+`slider` accepts a key, name, value, formatted text, `SliderSpec`, palette and change mapper. The default range is `0.0` to `1.0`. Step `0.0` gives continuous pointer input and one-percent key steps. Length defaults to 160 logical points. `vertical` and `disabled` default to false. Drag the thumb or click the rail. Wheel movement changes one step, with horizontal scrolling mirrored in right-to-left layouts. Inside a scroll area or list the wheel scrolls the page instead. `wheel` takes `.Auto` (default), `.Value` or `.Scroll`. `normal` marks a usual value, such as 0 dB, and a double press returns to it. An invalid range disables the slider. `slider_travel` measures the distance between thumb stops.
 
 `SliderSpec.style` takes a `SliderStyle`. `round` defaults to false and selects the round thumb. `rail`, `fill`, `thumb` and `detail` are optional `u32` colors and default to `.None`. `.None` uses `p.track` for the rail, `p.accent` for the fill, `p.text` for the thumb and `p.surface` for the detail. `detail` draws the grip stripe on the rectangular thumb or the rim of the round thumb. Disabled sliders keep `round` and use the disabled palette colors instead of the style colors. The style does not change input or travel.
 
@@ -51,6 +51,7 @@ pub fn draw(mut v: ui.View<Msg>, balance: f32, width: f32, p: plasma.Palette) {
 | Page Up / Page Down | Move ten steps. |
 | Home / End | Jump to a bound. |
 | Enter / Space | Propose one increment. |
+| Backspace | Return to `normal`, if set. |
 
 ## Accessibility
 

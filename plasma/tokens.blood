@@ -61,9 +61,20 @@ pub struct Elevation {
     scrim: f32 = 0.52
 }
 
+/// Who marks the control that has the keyboard.
+@derive(Copy, Eq)
+pub enum FocusMark {
+    /// Each control draws its own mark.
+    Control
+    /// The application draws one mark around `scene.focused()`. Controls leave
+    /// theirs out. A current row or thumb inside a control stays marked.
+    App
+}
+
 /// Colors still resolve against the current palette, including custom accents.
 @derive(Copy)
 pub struct Interaction {
+    focus_mark: FocusMark = .Control
     stroke: f32 = 1.0
     hover_mix: f32 = 0.06
     selected_mix: f32 = 0.12
@@ -112,4 +123,39 @@ pub fn Palette.notice_fill(p: Palette, color: u32) -> ui.Color {
 
 pub fn Palette.filled_hover(p: Palette, fill: u32, fg: u32) -> ui.Color {
     ui.Color.over_srgb(ink(fill),ink(fg),p.tokens.interaction.hover_mix)
+}
+
+/// For an application that draws its own focus mark. It must mark every
+/// control, or people using the keyboard can't see where they are.
+pub fn Palette.app_focus(p: Palette) -> Palette {
+    Palette { tokens: Tokens { interaction: Interaction { focus_mark: .App,..p.tokens.interaction },..p.tokens },..p }
+}
+
+/// The `pressed_border` of a control that marks its own focus, also shown while
+/// it is held. None keeps the border as it is.
+pub fn Palette.focus_border(p: Palette) -> Option<ui.Color> { p.focus_border_in(p.focus) }
+
+/// The same in another color, for a control whose fill would hide `focus`.
+fn Palette.focus_border_in(p: Palette, color: u32) -> Option<ui.Color> {
+    if p.tokens.interaction.focus_mark is .App { .None } else { .Some(ink(color)) }
+}
+
+/// The edge around something chosen. Strong outlines take the full accent.
+fn Palette.selected_edge(p: Palette) -> ui.Color {
+    if p.outline == p.field_edge { ink(p.accent) } else { ui.Color.over_srgb(ink(p.surface),ink(p.accent),0.45) }
+}
+
+/// A filled button while it is held. The fill moves away from its text, so the
+/// text gets clearer. Hover moves the other way.
+fn Palette.filled_held(p: Palette, fill: ui.Color, fg: u32) -> ui.Color {
+    let c = ink(fg)
+    // Above this luminance text reads better on black than on white.
+    let light = c.r*0.2126+c.g*0.7152+c.b*0.0722 > 0.179
+    ui.Color.over_srgb(fill,ink(if light { 0x000000 } else { 0xffffff }),p.tokens.interaction.hover_mix*2.5)
+}
+
+/// The fill of a neutral button while it is held, for one whose edge doesn't
+/// show the press. A quiet button has none.
+fn Palette.neutral_held(p: Palette, clear: bool) -> ui.Color {
+    if clear { ui.Color.clear() } else { ui.Color.over_srgb(ink(p.hover),ink(p.text),p.tokens.interaction.hover_mix) }
 }

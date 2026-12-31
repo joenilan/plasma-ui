@@ -106,7 +106,7 @@ pub fn date_picker<Msg>(mut v: ui.View<Msg>, key: str, f: DateFields, locale: Lo
     let us = locale == .EnUS
     let words = locale.date_words()
     v.col(key,ui.Box { gap: p.tokens.space.tight }) { mut v =>
-        v.row("date",ui.Box { gap: p.tokens.space.seam }) { mut v =>
+        v.row("date",ui.Box { gap: p.tokens.space.tight }) { mut v =>
             if us { segment_input(mut v,"m",words.parts[1],f.month,.Month,p,send) }
             segment_input(mut v,"d",words.parts[0],f.day,.Day,p,send)
             if !us { segment_input(mut v,"m",words.parts[1],f.month,.Month,p,send) }

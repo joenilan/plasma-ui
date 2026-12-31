@@ -26,7 +26,7 @@ pub fn Labels.toggle<Msg>(words: Labels, mut v: ui.View<Msg>, key: str, label: s
     let fg = if spec.disabled { p.disabled_ink() } else if spec.pressed { p.accent } else { p.text }
     let action = v.style(ui.Style {
         bg: .Some(fill), hover_bg: .Some(if spec.disabled || spec.pressed { fill } else { ink(p.hover) }),
-        border_w: p.tokens.interaction.stroke, border: .Some(ui.Color.clear()), pressed_border: .Some(ink(p.focus)),
+        border_w: p.tokens.interaction.stroke, border: .Some(ui.Color.clear()), pressed_border: p.focus_border(),
         radius: p.tokens.corners.control, font: ui.Font.sized(0.0,0u8), color: .Some(ui.Color.clear()), pad: ui.Insets.zero()
     })
     let text = type_style(mut v,p.tokens.type_scale.body,ui.FACE_MEDIUM,fg)
@@ -46,7 +46,9 @@ pub fn Labels.toggle<Msg>(words: Labels, mut v: ui.View<Msg>, key: str, label: s
         }
         if spec.pressed {
             let bar = v.style(ui.Style { bg: .Some(ink(fg)), radius: p.tokens.corners.mark })
-            v.col("mark",ui.Box { h: .Fill, align: .Center, justify: .End, pad: ui.Insets { bottom: 2.0 } }) { mut v =>
+            // Compact puts the line a point lower, clear of letters like p and g.
+            let below = if m.control < 28.0 { 1.0f32 } else { 2.0f32 }
+            v.col("mark",ui.Box { h: .Fill, align: .Center, justify: .End, pad: ui.Insets { bottom: below } }) { mut v =>
                 v.decorative()
                 v.rect("line",ui.Box { w: .Fixed(14.0), h: .Fixed(2.0), style: bar })
             }

@@ -329,7 +329,10 @@ priv fn tree_indent(level: u64, unit: f32) -> f32 {
 
 /// A single native input owner, with passive semantic labels for every row.
 /// Blood 0.0.25 exposes set positions only on ListItem, so describe them here.
-pub fn Tree.render<Msg>(t: Tree, mut v: ui.View<Msg>, key: str, p: Palette, send: |move TreeEvent| -> Msg) {
+/// Give the tree's width in points to show as much of a long name as fits.
+/// Without it a name stops at 23 characters, or 17 beside a trailing label.
+pub fn Tree.render<Msg>(t: Tree, mut v: ui.View<Msg>, key: str, p: Palette, send: |move TreeEvent| -> Msg,
+    width: f32 = 0.0) {
     if t.rows.len() == 0 { return }
     let h = p.metrics().control
     let unit = p.tokens.space.inset
@@ -337,10 +340,12 @@ pub fn Tree.render<Msg>(t: Tree, mut v: ui.View<Msg>, key: str, p: Palette, send
     let stroke = p.tokens.interaction.stroke
     let guide = v.style(ui.Style { bg: .Some(ink(p.outline)) })
     let text = type_style(mut v,p.tokens.type_scale.body,ui.FACE_REGULAR,p.text)
+    let small = ui.Font.sized(p.tokens.type_scale.caption,ui.FACE_REGULAR)
     let muted = type_style(mut v,p.tokens.type_scale.caption,ui.FACE_REGULAR,p.muted)
     let disabled = type_style(mut v,p.tokens.type_scale.body,ui.FACE_REGULAR,p.disabled_ink())
-    let base = ui.Style { radius: p.tokens.corners.row,border_w: stroke,
-        border: .Some(ui.Color.clear()),clip_children: true }
+    // A border here would cut the guide lines between rows.
+    let base = ui.Style { radius: p.tokens.corners.row,clip_children: true }
+    let pad = ui.Insets.xy(stroke,0.0)
     let normal = v.style(base)
     let chosen = v.style(ui.Style { bg: .Some(p.selected_fill()),..base })
     // Only the focused tree outlines its current row.
@@ -351,7 +356,7 @@ pub fn Tree.render<Msg>(t: Tree, mut v: ui.View<Msg>, key: str, p: Palette, send
         let n = t.nodes[r.node]
         let selected = n.selected && r.status is .Ready
         let style = if selected { chosen } else { normal }
-        let row = open_item(mut v,i,i == t.cursor,ui.Box { w: .Fill,h: .Fixed(h),align: .Center,style })
+        let row = open_item(mut v,i,i == t.cursor,ui.Box { w: .Fill,h: .Fixed(h),align: .Center,style,pad })
         let indent = tree_indent(r.level,unit)
         if indent > 0.0 {
             v.spacer("indent",.Fixed(indent-stroke),.Fill)
@@ -368,8 +373,19 @@ pub fn Tree.render<Msg>(t: Tree, mut v: ui.View<Msg>, key: str, p: Palette, send
             else { file_icon(mut v,n.icon is .Folder,fg) }
             v.spacer("gap",.Fixed(p.metrics().gap),.Fill)
         }
-        v.text_box("name",r.name,.Fill,.Hug,if t.enabled(i) { text } else { disabled })
+        let icon = if n.icon is .None { 0.0f32 } else { 16.0+p.metrics().gap }
+        let tail = if r.tail.len == 0 { 0.0f32 } else { p.metrics().gap+v.measure_text(r.tail,small) }
+        let room = width-2.0*stroke-indent-h-unit-icon-tail
+        let fit = r.status is .Ready && std.f32.is_finite(room) && room > 0.0
+        if fit {
+            let size = p.tokens.type_scale.body
+            let color = if t.enabled(i) { p.text } else { p.disabled_ink() }
+            // Choosing between the two strings would copy a long one on every redraw.
+            let _ = if n.label.len == 0 { short_text(mut v,"name",n.key,room,size,ui.FACE_REGULAR,color) }
+                else { short_text(mut v,"name",n.label,room,size,ui.FACE_REGULAR,color) }
+        } else { v.text_box("name",r.name,.Fill,.Hug,if t.enabled(i) { text } else { disabled }) }
         v.describe(t.flags(i),r.note)
+        if fit { v.space() }
         if r.tail.len > 0 { v.text("tail",r.tail,muted); v.decorative() }
         v.spacer("end",.Fixed(unit),.Fill)
         end_item(mut v,move row,owner,p.tokens.corners.row,p)

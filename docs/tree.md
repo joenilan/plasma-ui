@@ -13,6 +13,8 @@ devices.refresh([
 devices.render(mut v,"devices",p,|move e| send(.Devices(move e)))
 ```
 
+Pass the tree's width in points as the last argument to show as much of a long name as fits. Without it, a name stops at 23 characters, or 17 beside a trailing label. Readers always get the full name.
+
 Keep the `Tree` in application state. Send events to `handle`, which returns `Activate(key)`, `Retry(key)` or `None`. `refresh` keeps expansion, selection and focus by key. Empty keys and later duplicates are ignored. Nodes with a missing parent or in a cycle are not shown. After editing `open` or `load` in place, call `flatten`.
 
 - Up and Down move between visible rows. Right opens a branch or enters it. Left closes it or returns to its parent. Both reverse in right-to-left layouts.

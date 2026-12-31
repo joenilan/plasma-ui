@@ -1,0 +1,75 @@
+namespace plasma
+
+@derive(Copy)
+priv struct RegionStop {
+    part: ui.Id
+    first: ui.Id = ui.Id.none()
+    last: ui.Id = ui.Id.none()
+}
+
+/// F6 and Shift+F6 between the main parts of a window, such as the sidebar,
+/// the page and the status bar. Each part gets back the control that had focus
+/// there last. Keep one per window.
+pub struct RegionFocus {
+    priv stops: Vec<RegionStop> = []
+    // Past the end while no part has had focus.
+    priv at: u64 = std.u64.MAX
+}
+
+pub fn RegionFocus.new() -> RegionFocus { RegionFocus {} }
+
+/// The parts in F6 order, by the ID of their container. Call after each scene
+/// step. A part that is closed or has no enabled control is passed over.
+pub fn RegionFocus.follow<Msg>(mut r: RegionFocus, scene: ui.Scene<Msg>, regions: [ui.Id]) {
+    let d = scene.slab.v.decl
+    let focus = d.find(scene.focused())
+    for i in 0..regions.len {
+        // Keep what is known about a part that moved in the order.
+        let known = i
+        while known < r.stops.len() && r.stops[known].part != regions[i] { known += 1 }
+        if known == r.stops.len() { r.stops.push(RegionStop { part: regions[i] }) }
+        if known != i { r.stops.swap(i,known) }
+        r.stops[i].first = ui.Id.none()
+        let .Some(node) = d.find(regions[i]) else { continue }
+        let end = d.end[node.to_u64()].to_u64()
+        for n in node.to_u64()..end {
+            // A text field has no message of its own, so ask Blood what takes focus.
+            if scene.control(d.id[n]) is .None { continue }
+            r.stops[i].first = d.id[n]
+            break
+        }
+        if focus is .Some(f) && f >= node && f.to_u64() < end {
+            r.stops[i].last = d.id[f.to_u64()]
+            r.at = i
+        } else if scene.control(r.stops[i].last) is .None { r.stops[i].last = ui.Id.none() }
+    }
+    r.stops.truncate(regions.len)
+}
+
+/// Move to the next part, or the previous one. Without a part to start from it
+/// takes the first one, or the last. Returns the control that gets focus, or
+/// None when no other part has one.
+pub fn RegionFocus.step<Msg>(mut r: RegionFocus, mut cmds: ui.Cmds<Msg>, back: bool) -> ui.Id {
+    let n = r.stops.len()
+    if n == 0 { return ui.Id.none() }
+    let fresh = r.at >= n
+    let at = if !fresh { r.at } else if back { 0 } else { n-1 }
+    for by in 1..(if fresh { n+1 } else { n }) {
+        let i = if back { (at+n-by)%n } else { (at+by)%n }
+        let s = r.stops[i]
+        // Without a first control the part is closed. It keeps its memory.
+        if s.first.is_none() { continue }
+        let id = if s.last.is_none() { s.first } else { s.last }
+        r.at = i
+        cmds.focus(id)
+        return id
+    }
+    ui.Id.none()
+}
+
+/// Declare the keys once per window, at the top of the page. `send` gets true
+/// for Shift+F6. Leave them out while a modal dialog is open.
+pub fn RegionFocus.bind<Msg>(mut v: ui.View<Msg>, send: |bool| -> Msg) {
+    v.key(.F { n: 6u8 },ui.Mods {},send(false))
+    v.key(.F { n: 6u8 },ui.Mods { shift: true },send(true))
+}

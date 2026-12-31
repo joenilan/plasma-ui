@@ -26,9 +26,10 @@ fn CodeDemo.handle(mut s: CodeDemo, event: CodeDemoEvent) {
 fn CodeDemo.view<Msg: std.Storable>(s: CodeDemo, mut v: ui.View<Msg>, width: f32, p: plasma.Palette,
     send: |CodeDemoEvent| -> Msg) {
     let demo = v.open_col("code",ui.Box { w: .Fixed(width),gap: p.metrics().gap })
-    let height = p.metrics().control*3.5
-    s.block.render(mut v,"block","Blood",width,height,p,|e| send(.Block(e)))
-    s.changes.render(mut v,"changes",width,height,p,|e| send(.Changes(e)))
+    // Whole lines, so none is cut in half before anyone scrolls.
+    let line = p.metrics().control-p.tokens.space.related
+    s.block.render(mut v,"block","Blood",width,line*5.0,p,|e| send(.Block(e)))
+    s.changes.render(mut v,"changes",width,line*5.0,p,|e| send(.Changes(e)))
     v.end(move demo)
 }
 

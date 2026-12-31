@@ -36,7 +36,7 @@ priv fn step_tile<Msg>(mut v: ui.View<Msg>, item: StepItem, spec: StepperSpec, p
         font: ui.Font.sized(0.0,0u8),color: .Some(ui.Color.clear()),pad: ui.Insets.zero(),
         bg: .Some(if current { p.selected_fill() } else { ink(p.surface) }),
         border: .Some(ink(if current { color } else { p.border })),border_w: p.tokens.interaction.stroke,
-        radius: p.tokens.corners.control,pressed_border: .Some(ink(p.focus)),
+        radius: p.tokens.corners.control,pressed_border: p.focus_border(),
         hover_bg: .Some(if blocked || !spec.navigate { ink(p.surface) } else { ink(p.hover) })
     })
     let title = type_style(mut v,p.tokens.type_scale.body,ui.FACE_MEDIUM,if blocked { p.disabled_ink() } else { p.text })

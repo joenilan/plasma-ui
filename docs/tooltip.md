@@ -1,5 +1,7 @@
 # Tooltip
 
+For one tooltip that serves every control in a window, use [`WindowTips`](components/window-focus.md#tooltips). This page covers the controller for a single trigger.
+
 ## Contract
 
 [plasma/tooltip.blood](../plasma/tooltip.blood) supplies a small visibility controller, a pass-through text surface and a trigger description helper. The application owns hover and focus input, pointer events, Escape routing and which trigger is active. The controller owns no frames and schedules at most one hover deadline.
