@@ -1,6 +1,6 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/brand/lockup-dark.svg">
-  <img src="docs/brand/lockup-light.svg" alt="Plasma UI for Blood" width="260">
+  <img src="docs/brand/lockup-light.svg" alt="Plasma UI for Blood" width="340">
 </picture>
 
 **Plasma UI for Blood** is a GPUI-style framework for building native desktop apps in [Blood](https://github.com/anomalyco/blood).
