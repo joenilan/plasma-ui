@@ -72,7 +72,7 @@ The separate native build uses the locked ABI, color, GPU, motion and UI package
 
 ### Next pin for Input Overlay
 
-**Plasma UI for Blood 0.4.0 targets Blood 0.0.28, and `main` targets 0.0.29.** The working-tree test uses the consumer’s toolchain in a temporary copy. Keep the existing dependency until the overlay lead approves a verified Git revision.
+**Plasma UI for Blood 0.4.0 targets Blood 0.0.28, and `main` targets 0.0.30.** The working-tree test uses the consumer’s toolchain in a temporary copy. Keep the existing dependency until the overlay lead approves a verified Git revision.
 
 1. Run `./scripts/test-package v0.4.0 --native` in Plasma. Check the resolved version, commit and subtree hash.
 2. With the overlay lead, change the dependency in `app/package.blood` to a Git source with the approved full revision and `path: "plasma"`. Remove the local workspace member. Replace the launcher's snapshot bootstrap with a frozen fetch and verification of the Git source. Keep the version check and direct UI grant.
@@ -97,7 +97,7 @@ The installed `blood guide packages` documents Git tag, branch and revision sele
 
 ## Native link boundary
 
-### Current Blood 0.0.29 workspace
+### Current Blood 0.0.30 workspace
 
 The [launcher script](../scripts/blood-env) selects the newest installed compiler unless overridden and checks the SDK against the resolver lock. See [updating Blood](gallery.md#updating-blood).
 

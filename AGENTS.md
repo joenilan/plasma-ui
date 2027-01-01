@@ -11,7 +11,7 @@ These rules apply throughout this repository alongside the machine-wide instruct
 
 ## Blood R&D
 
-Plasma is a GPUI-style native UI library exploring Blood 0.0.29. Verify toolchain behavior against the matching local source and record limitations. Use Blood's package resolver and lockfile. Keep Linux staging temporary and document why it is needed.
+Plasma is a GPUI-style native UI library exploring Blood 0.0.30. Verify toolchain behavior against the matching local source and record limitations. Use Blood's package resolver and lockfile. Keep Linux staging temporary and document why it is needed.
 
 - [plasma/](plasma/) owns reusable controls and theme tokens. Controls send application-defined messages. Applications own state, effects, device access and network traffic.
 - [examples/gallery/](examples/gallery/) consumes the public API. Keep examples, keyboard behavior, tests and the [API guide](docs/api.md) in sync.

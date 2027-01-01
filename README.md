@@ -114,7 +114,7 @@ The audit includes the gallery’s [staged Linux host](docs/desktop-integration.
 
 ## Install
 
-`main` targets Blood 0.0.29. Plasma UI for Blood 0.4.0 needs Blood 0.0.28. For the [tested release](CHANGELOG.md#040--2026-12-31), use `tag: "v0.4.0"` in place of `branch: "main"`. To follow development on `main`, add these dependencies to `package.blood`.
+`main` targets Blood 0.0.30. Plasma UI for Blood 0.4.0 needs Blood 0.0.28. For the [tested release](CHANGELOG.md#040--2026-12-31), use `tag: "v0.4.0"` in place of `branch: "main"`. To follow development on `main`, add these dependencies to `package.blood`.
 
 ```blood
 Dep { name: "plasma", source: .Git {

@@ -25,6 +25,9 @@ cp -R "$consumer"/pkg/{html,http,schedule,tls,verify} "$work/pkg/"
 cp -R plasma "$work/build/"
 cp -R "$consumer"/{linux,tests} "$work/native/"
 cd "$work"
+# The consumer takes Plasma from Git. Here the working tree stands in for it.
+perl -0pi -e 's/(name: "plasma"), source: \.Git \{.*?\}/$1/s' app/package.blood
+grep -q '"build/plasma"' workspace.blood || sed -i 's#members: \["app"#&, "build/plasma"#' workspace.blood
 
 # Resolve in the copied consumer workspace with the current library in its
 # expected member slot. Only the Linux frame overrides come from its UI tree.
