@@ -1,6 +1,6 @@
 Package {
     name: "plasma.atspi"
-    version: "0.4.0"
+    version: "0.5.0"
     ffi: .Some { value: Ffi {
         symbols: ["plasma_atspi_*"]
         linux: Link {

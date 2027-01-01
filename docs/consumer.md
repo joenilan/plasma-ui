@@ -5,7 +5,7 @@ Input Overlay consumes Plasma from the `blood/` directory on the `blood` branch 
 | Check | Where to run it | What it verifies |
 | --- | --- | --- |
 | `./scripts/test-package` | Plasma root | Blood resolves the exact Git revision (HEAD by default) and checks its matching gallery. Add `HEAD --native` to build and run it. |
-| `./scripts/test-overlay` | Plasma root | The overlay builds and runs against local Plasma UI for Blood 0.4.0 in a temporary workspace. The consumer checkout stays unchanged. |
+| `./scripts/test-overlay` | Plasma root | The overlay builds and runs against local Plasma UI for Blood 0.5.0 in a temporary workspace. The consumer checkout stays unchanged. |
 | `./run.sh --build` then `tests/private.sh` | Input Overlay's `blood/` directory | The app builds and runs its private demo with its verified local 0.2.0 snapshot. |
 
 To exercise the workspace dependency in the local linked worktree, run the following commands.
@@ -72,9 +72,9 @@ The separate native build uses the locked ABI, color, GPU, motion and UI package
 
 ### Next pin for Input Overlay
 
-**Plasma UI for Blood 0.4.0 targets Blood 0.0.28, and `main` targets 0.0.30.** The working-tree test uses the consumer’s toolchain in a temporary copy. Keep the existing dependency until the overlay lead approves a verified Git revision.
+**Plasma UI for Blood 0.5.0 targets Blood 0.0.30.** The working-tree test uses the consumer’s toolchain in a temporary copy. Keep the existing dependency until the overlay lead approves a verified Git revision.
 
-1. Run `./scripts/test-package v0.4.0 --native` in Plasma. Check the resolved version, commit and subtree hash.
+1. Run `./scripts/test-package v0.5.0 --native` in Plasma. Check the resolved version, commit and subtree hash.
 2. With the overlay lead, change the dependency in `app/package.blood` to a Git source with the approved full revision and `path: "plasma"`. Remove the local workspace member. Replace the launcher's snapshot bootstrap with a frozen fetch and verification of the Git source. Keep the version check and direct UI grant.
 3. Use the same `BLOOD_PKG_OFFICIAL_REPO` for all commands. Run `blood pkg lock`, inspect `blood pkg info plasma` and the lock diff, then test a fresh checkout without a pre-existing snapshot. Run `./run.sh --check`, `./run.sh --test`, `./run.sh --build` and `tests/private.sh` in the consumer.
 

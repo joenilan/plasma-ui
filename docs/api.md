@@ -1,6 +1,6 @@
-# Plasma UI for Blood 0.4.0 API
+# Plasma UI for Blood 0.5.0 API
 
-This guide targets [Plasma UI for Blood 0.4.0](../CHANGELOG.md#040--2026-12-31) on [Blood 0.0.28](getting-started.md#blood-0028). See [consumer verification](consumer.md) for the scope of the Input Overlay checks.
+This guide targets [Plasma UI for Blood 0.5.0](../CHANGELOG.md#050--2027-01-01) on [Blood 0.0.30](getting-started.md#blood-0030). See [consumer verification](consumer.md) for the scope of the Input Overlay checks.
 
 The [desktop example and API contracts](desktop-example.md#reusable-apis) show how to use the desktop controls. The [desktop gallery](desktop-example.md#color-and-layout) shares the standard theme colors. Applications can customize their local palette independently.
 
@@ -17,7 +17,7 @@ The package has no entry point, declares `caps: []` and exports no native callba
 
 ## Optional Wayland host
 
-The [activation adapter](activation.md) adds `Window.can_activate_wayland()` and `Window.request_wayland_activation(mut bytes)` to a staged Blood 0.0.29 Linux host. Applications can forward a one-use launcher token to an existing or newly mapped window. The standard Plasma package and gallery use the unmodified SDK.
+The [activation adapter](activation.md) adds `Window.can_activate_wayland()` and `Window.request_wayland_activation(mut bytes)` to a staged Blood 0.0.30 Linux host. Applications can forward a one-use launcher token to an existing or newly mapped window. The standard Plasma package and gallery use the unmodified SDK.
 
 ## Theme and size
 

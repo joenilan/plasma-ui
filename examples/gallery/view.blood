@@ -337,7 +337,7 @@ priv fn workspace(s: State, mut v: ui.View<Msg>, p: plasma.Palette) {
         if s.footer {
             plasma.rule(mut v,"foot-line",p)
             v.row("status",ui.Box { h: .Fixed(21.0),pad: ui.Insets.xy(14.0,0.0),align: .Center }) { mut v =>
-                v.text("version","Plasma UI for Blood  0.4.0",footer)
+                v.text("version","Plasma UI for Blood  0.5.0",footer)
                 v.space()
                 v.text("toolchain","Blood 0.0.30",footer)
             }

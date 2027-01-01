@@ -47,7 +47,7 @@ For screen-reader access in this working tree, use `./run.sh --accessible`. This
 
 For live desktop appearance changes, build with the libsystemd development headers and run with the XDG Settings portal. If either is unavailable, System falls back to dark. Explicit choices and local previews work independently. The gallery stores choices under `$XDG_CONFIG_HOME/plasma-ui-gallery/appearance`, defaulting to `$HOME/.config/plasma-ui-gallery/appearance`. The Plasma library has no storage or desktop dependency of its own.
 
-- Install [Blood 0.0.30](https://github.com/anomalyco/blood/releases/tag/v0.0.30), Bash, Git, Clang 19 or newer, a Vulkan driver, wgpu-native v29 and the [Linux UI development libraries](https://github.com/anomalyco/blood/blob/v0.0.29/pkg/ui/README.md#add-it-to-a-project).
+- Install [Blood 0.0.30](https://github.com/anomalyco/blood/releases/tag/v0.0.30), Bash, Git, Clang 19 or newer, a Vulkan driver, wgpu-native v29 and the [Linux UI development libraries](https://github.com/anomalyco/blood/blob/v0.0.30/pkg/ui/README.md#add-it-to-a-project).
 - The local gallery uses PangoCairo 1.50 or later development headers and `pkg-config` for its [staged Linux text host](text.md#shared-linux-layout) and Typography example. Check `pkg-config --cflags --libs pangocairo`. Install fonts covering Hebrew and emoji to reproduce the samples. Consumers using only the core `plasma` package keep their existing dependencies.
 - Install `wayland-scanner` for [input methods](ime.md#linux-build) on Wayland. Without it the gallery builds with a warning.
 - Put `blood` on your PATH or in `$HOME/.blood/bin`. Set `BLOOD_SOURCE` to a trusted Git checkout of the matching Blood release. The [launcher](../scripts/blood-env) also checks `build/blood-<version>`, `build/blood` and `$HOME/git/blood-lab/blood-<version>`.
@@ -68,7 +68,7 @@ The launcher selects the compiler for its child processes and downloads nothing.
 
 ## Use Plasma in a Blood package
 
-Add these entries to the application's `deps` array in `package.blood`. This follows `main`. Your lockfile holds the current commit until you run `blood pkg update plasma`. The package lives in the `plasma` subdirectory. Blood 0.0.29 also needs `allow_ffi: true` on `plasma`, because it uses Blood's UI package. Plasma itself has no native code.
+Add these entries to the application's `deps` array in `package.blood`. This follows `main`. Your lockfile holds the current commit until you run `blood pkg update plasma`. The package lives in the `plasma` subdirectory. Blood 0.0.29 and newer also need `allow_ffi: true` on `plasma`, because it uses Blood's UI package. Plasma itself has no native code.
 
 ```blood
 Dep { name: "plasma", source: .Git {
@@ -119,7 +119,7 @@ The [progress tracker](PROGRESS.md) records every verified checkpoint. The [pari
 
 ## Updating Blood
 
-`main` is tested on Blood 0.0.30. The workspace leaves the compiler version unset. On Linux, `./run.sh` and `source scripts/blood-env` select the newest installed release unless you set `BLOOD_TOOLCHAIN`. Standalone `blood` commands otherwise use your shell’s compiler. To build the 0.4.0 release, check out `v0.4.0` and export `BLOOD_TOOLCHAIN=0.0.28` first.
+Plasma UI for Blood 0.5.0 was tested on Blood 0.0.30. The workspace leaves the compiler version unset. On Linux, `./run.sh` and `source scripts/blood-env` select the newest installed release unless you set `BLOOD_TOOLCHAIN`. Standalone `blood` commands otherwise use your shell’s compiler. To reproduce this release when newer versions are installed, export `BLOOD_TOOLCHAIN=0.0.30` first. To build the 0.4.0 release, check out `v0.4.0` and export `BLOOD_TOOLCHAIN=0.0.28`.
 
 Review [Blood releases](https://github.com/anomalyco/blood/releases) for security fixes, features and platform support. Install the chosen compiler with `blood toolchain install X.Y.Z`. In a fresh shell, source `scripts/blood-env`, check `blood --version`, then run `blood pkg update`. Check out the matching SDK tag in `build/blood-X.Y.Z` and review the `package.lock` diff. The Linux staging scripts compare the SDK revision with the resolver’s `ui` entry. Recheck host adapters and run the checks below before adopting an update. The scripts do not download compilers or change the system default.
 
