@@ -1,4 +1,4 @@
-// ATK objects for the stock Blood 0.0.28 WindowHost ABI. The application
+// ATK objects for the stock Blood 0.0.29 WindowHost ABI. The application
 // owns the GLib loop and each exported frame. No SDK symbols are replaced.
 #include "ui_host_abi.h"
 #include <math.h>

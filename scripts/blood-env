@@ -43,7 +43,7 @@ plasma_sdk() {
 # Absolute, since callers change directory before staging.
 PLASMA_IME_XML=$(realpath "$(dirname "${BASH_SOURCE[0]}")/../linux/ime/text-input-unstable-v3.xml")
 
-# Blood 0.0.28 ships the Wayland input-method code without its generated
+# Blood 0.0.29 ships the Wayland input-method code without its generated
 # bindings, so the stock host never enables an input method. Add them to a stage.
 plasma_stage_ime() {
     local out="$1/pkg/ui/linux/third_party/text-input-unstable-v3" xml=$PLASMA_IME_XML
@@ -56,7 +56,7 @@ plasma_stage_ime() {
     wayland-scanner private-code "$xml" "$out-protocol.c"
 }
 
-# Blood 0.0.28 cannot move a window, accept files or report touch on Linux.
+# Blood 0.0.29 cannot move a window, accept files or report touch on Linux.
 # These temporary additions go into the staged host. See linux/desktop/host.
 plasma_stage_host() {
     # Use the same source tree as the package being staged. In particular

@@ -77,9 +77,11 @@ priv fn check_field(host: u64) -> str needs { ui.WindowHost } {
     f.layout(host,font,view.w)
     stops.clear()
     if f.append_stops(mut stops) != 0 || f.byte_x(3) is .Some(_) { return "published provisional stops" }
+    // Since 0.0.28 the rectangle is the text line, centered in the field.
     let ime = f.ime_cursor(view)
     if ime.active != 1 || ime.sel_start != 3 || ime.sel_end != 5 ||
-        !near(ime.x,view.x + alef) || ime.y != view.y || ime.h != view.h {
+        !near(ime.x,view.x + alef) || !(ime.h > 0.0 && ime.h <= view.h) ||
+        !near(ime.y+ime.h*0.5,view.y+view.h*0.5) {
         return "marked caret or UTF-16 replacement"
     }
     fb.clear()
@@ -92,7 +94,7 @@ priv fn check_field(host: u64) -> str needs { ui.WindowHost } {
     let edges = [left,bet,alef,right]
     for i in 0..(fb.quads.len()-1) {
         let r = std.simd.f32x4.to_array(fb.quads[i].rect)
-        if r[3] <= 0.0 || r[3] >= view.h || !near(r[1]+r[3],view.y+view.h) ||
+        if r[3] <= 0.0 || r[3] >= view.h || !near(r[1]+r[3],ime.y+ime.h) ||
             r[0] < view.x+left-0.01 || r[0]+r[2] > view.x+right+0.01 {
             return "preedit underline bounds"
         }
@@ -103,7 +105,7 @@ priv fn check_field(host: u64) -> str needs { ui.WindowHost } {
     }
     if !underlined[0] || !underlined[1] || !underlined[2] { return "preedit underline coverage" }
     let caret = std.simd.f32x4.to_array(fb.quads[fb.quads.len()-1].rect)
-    if !near(caret[0],ime.x) || caret[3] != view.h { return "painted IME caret" }
+    if !near(caret[0],ime.x) || !near(caret[3],ime.h) { return "painted IME caret" }
 
     f.unmark()
     f.set("é👩‍💻x")

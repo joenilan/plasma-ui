@@ -77,7 +77,7 @@ def main():
         blood("pkg", "lock")
         blood("--frozen", "pkg", "fetch", "--offline")
         info = json.loads(blood("--frozen", "--json", "pkg", "info", "plasma", capture=True))
-        if info["source"]["commit"] != rev or info["source"]["path"] != "plasma" or info["allow_ffi"]:
+        if info["source"]["commit"] != rev or info["source"]["path"] != "plasma" or not info["allow_ffi"]:
             raise ValueError("unexpected package revision, path or FFI grant")
         blood("--frozen", "check", "--offline")
         if args.ir:

@@ -105,3 +105,31 @@ test "completion replaces one UTF-8 token and rejects stale positions preedit an
     assert s.notes.input(mut w,id,.Preedit { text: "文",cursor_start: 0,cursor_end: 0 })
     assert s.notes.completion() is .None && s.notes.position() is .None
 }
+
+priv fn draw_cached_textarea(s: TextareaFixture, mut v: ui.View<u64>) {
+    v.col("form",ui.Box { w: .Fill }) { mut v =>
+        // The stamp leaves out the text on purpose.
+        if v.begin_memo("cached",1u64) is .Some(group) {
+            plasma.textarea(mut v,"notes","Notes",s.notes,s.size,plasma.Palette {})
+            v.end_memo(move group)
+        }
+    }
+}
+
+test "textarea inside a memo still shows new text" {
+    let .Some(notes) = plasma.Textarea.new(ui.key("cached-draft"),"Old") else { assert false; return }
+    let s = TextareaFixture { notes: move notes,size: plasma.TextareaRows {} }
+    let w = ui.Scene.new<u64>(320.0,240.0)
+    let sh = ui.FakeShell {}
+    let id = ui.key("form").child("notes")
+    for _ in 0..3 {
+        w.invalidate()
+        let _ = w.step_with(s,mut sh,ui.OutlineText {},draw_cached_textarea)
+    }
+    assert editor_bytes(w,id,"Old")
+    let .Some(fresh) = plasma.Textarea.new(ui.key("cached-draft"),"New") else { assert false; return }
+    s.notes = move fresh
+    w.invalidate()
+    let _ = w.step_with(s,mut sh,ui.OutlineText {},draw_cached_textarea)
+    assert editor_bytes(w,id,"New")
+}

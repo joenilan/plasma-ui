@@ -40,6 +40,19 @@ fn scene_runs(handle: u64, font: ui.Font, text: [u8], mut scratch: RunScratch,
     count.to_u32()
 }
 
+// Room for one line of `bytes` UTF-8 bytes. Vec.reserve counts past the length.
+priv fn reserve_runs(mut shown: Shown, bytes: u64) {
+    let count = bytes+1u64
+    shown.pre_scratch.bytes.clear()
+    shown.pre_scratch.bytes.reserve(count)
+    shown.pre_scratch.x.clear()
+    shown.pre_scratch.x.reserve(3u64*count)
+    shown.pre_stops.clear()
+    shown.pre_stops.reserve(count)
+    // Each grapheme can be a separate clause or underline mark.
+    shown.field_paints.reserve(2u64*count+4u64)
+}
+
 fn prepare_scene_runs<Msg>(mut v: ui.View<Msg>, handle: u64) needs { ui.WindowHost } {
     for j in 0..v.fields.len() {
         let f = v.fields[j]

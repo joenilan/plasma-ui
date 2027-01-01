@@ -111,6 +111,27 @@ priv fn textarea_height(p: Palette, rows: u64) -> f32 {
     std.num.max<f32>(p.metrics().control,line*rows.to_f32()+2.0*p.metrics().row_pad)
 }
 
+// Blood 0.0.29's View.editor draws its own caret, routes keys through a message
+// and would repeat what input and settle do. Declare the same linked document
+// field with its input owned here, so edit_document still finds the pane.
+priv fn textarea_leaf<Msg>(mut v: ui.View<Msg>, key: str, label: str, h: ui.Sizing, style: ui.StyleId, state: Textarea) {
+    let owner = state.pane
+    let .Some(right) = state.document.lifetimes.right(owner.key) else { return }
+    if right.target.owner != owner || right.target.window != v.window { return }
+    let .Some(pane) = state.document.session(owner) else { return }
+    let spec = ui.FieldSpec { w: .Fill,h,style }
+    // Every document edit comes from here and moves the pane along, so this is
+    // the document's text and revision. Blood 0.0.28 cannot read them from it.
+    if state.compose is .Some(now) { v.platform_field(key,label,state.display(now),pane.selection,pane.rev,true,spec) }
+    else { v.platform_field(key,label,state.committed,pane.selection,pane.rev,true,spec) }
+    let last = v.fields.len()-1
+    v.fields[last].editor = .Some(ui.engine.EditorTarget { field: v.last_id(),document: state.document.owner,target: right.target })
+    if !right.enabled {
+        v.fields[last].read_only = true
+        v.describe(ui.DISABLED,"")
+    }
+}
+
 /// The editor itself owns key. Blood uses label as both name and empty hint.
 /// Hug lets the text system measure hard breaks and soft wraps. Blood 0.0.25
 /// has no editor min/max arguments, so constrain only the just-emitted node.
@@ -122,9 +143,9 @@ pub fn textarea<Msg>(mut v: ui.View<Msg>, key: str, label: str, state: Textarea,
     let style = hinted_field_style(mut v,state.committed.len == 0 && state.composed.len == 0,p)
     let node = v.decl.len()
     let h: ui.Sizing = if size.auto_grow { .Hug } else { .Fixed(height) }
-    v.editor_in_styled(key,label,.Fill,h,style,state.document,state.pane)
+    textarea_leaf(mut v,key,label,h,style,state)
     if v.decl.len() == node+1 { editor_state(mut v,ui.Id.none(),false,false,true) }
-    // editor_in_styled drops the pane's own scroll offset in 0.0.25.
+    // Scrolling lives here, not in the pane.
     let fields = v.fields.len()
     if v.decl.len() == node+1 && fields > 0 && v.fields[fields-1].node.to_u64() == node {
         v.fields[fields-1].scroll_y = state.scroll

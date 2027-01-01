@@ -448,7 +448,7 @@ def exercise(process):
     type_keys(["Down", "Return"])
     sync(1.15)
     jumped = capture("revealed")
-    changed(preview, jumped, (360, 90, 1090, 746))
+    changed(preview, jumped, (360, 750, 1090, 826))  # artwork opens at the bottom
     click(1266, 57)  # save the second result
     type_keys(["Escape"])
     restored = capture("restored")

@@ -4,7 +4,15 @@ This is a short record of changes that affect Blood applications. The [activity 
 
 ## Unreleased
 
-Nothing yet.
+### Fixed
+
+- The staged Linux host reserves memory for composed and mixed-direction text before it draws. On Blood 0.0.29, typing Japanese in the gallery would otherwise close it.
+
+### Compatibility
+
+- Blood 0.0.29 is the tested compiler. The library also passes `blood check` on 0.0.28. The gallery's Linux host additions need the 0.0.29 SDK.
+- On Blood 0.0.29, add `allow_ffi: true` to the `plasma` dependency of your application. Blood now asks for it because Plasma uses `ui`. Plasma itself has no native code.
+- `v0.4.0` does not build on Blood 0.0.29, which removed the editor call behind `textarea`. No Plasma API changed.
 
 ## 0.4.0 · 2026-12-31
 

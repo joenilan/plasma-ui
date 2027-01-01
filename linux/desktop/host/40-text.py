@@ -1,4 +1,4 @@
-"""Use Pango runs for mixed text in a disposable Blood 0.0.26 Linux host."""
+"""Use Pango runs for mixed text in a disposable Blood 0.0.29 Linux host."""
 from pathlib import Path
 import sys
 import shutil
@@ -64,16 +64,17 @@ s = change(s, '    ui_hb_shape_utf8(f->hb, f->ft, t->buf, s, len);', '''    Pang
 for fn in ('infos', 'positions'):
     getter = f'hb_buffer_get_glyph_{fn}(t->buf, &count)'
     s = change(s, getter, 'mixed ? NULL : @')
-s = change(s, '    uint32_t n = ensure_shaped(t, (uint32_t)count);\n    float w = 0.0f;\n    for (uint32_t i = 0; i < n; i++) {',
-'''    if (mixed) count = mixed;
-    uint32_t n = ensure_shaped(t, (uint32_t)count);
+# A Pango line is already in t->shaped. The HarfBuzz loop then sees no glyphs.
+s = change(s, '    uint32_t n = 0u;\n    float w = 0.0f;\n    for (uint32_t i = 0; i < (uint32_t)count; ) {',
+'''    uint32_t n = mixed;
     float w = mixed ? advance : 0.0f;
-    for (uint32_t i = 0; !mixed && i < n; i++) {''')
-s = change(s, '        if (!g->blank) emit_glyph(t, em, g->fb ? fb : f, g->gid, pen + g->dx, base_px, g->dy);',
+    for (uint32_t i = 0; i < (uint32_t)count; ) {''')
+s = change(s, '        if (!g->blank) {\n            SizedFont *gf',
 '''        if (!g->blank && g->run_font) {
             SizedFont pf = { .key = 0x80000000u | ((uint32_t)g->run_font << 16) | (f->key & 65535u) };
             emit_glyph(t, em, &pf, g->gid, pen + g->dx, base_px, g->dy);
-        } else if (!g->blank) emit_glyph(t, em, g->fb ? fb : f, g->gid, pen + g->dx, base_px, g->dy);''')
+        } else if (!g->blank) {
+            SizedFont *gf''')
 draw.write_text(s)
 
 measure = linux / 'wgpu_linux.c'

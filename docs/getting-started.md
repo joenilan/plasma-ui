@@ -8,7 +8,7 @@ Use this guide to add Plasma to a new Blood app and open a window that shows it 
 | --- | --- |
 | Access | [github.com/zomlit/plasma-ui](https://github.com/zomlit/plasma-ui) is public. Cloning or depending on it needs no invitation or token. |
 | Version | Plasma UI for Blood 0.4.0, following the `main` branch. Update when you choose with `blood pkg update plasma`. |
-| Toolchain | Tested on [Blood 0.0.28](#blood-0028). The compiler can follow [new releases](gallery.md#updating-blood). |
+| Toolchain | Tested on [Blood 0.0.29](#blood-0029). The compiler can follow [new releases](gallery.md#updating-blood). |
 | License | [MIT](../LICENSE). You can use, change, share and sell it, including inside a product. Keep the copyright and permission notice in every copy or substantial portion. It comes with no warranty. Blood, wgpu-native and other dependencies have their own licenses. |
 | Platforms | Linux x86-64 is tested. The app in this guide was [run on one Windows x86-64 machine](#what-is-proven-on-windows). The gallery is Linux only. |
 | Stability | Experimental, with [no compatibility promise](#versions-and-stability). |
@@ -17,7 +17,7 @@ Use this guide to add Plasma to a new Blood app and open a window that shows it 
 
 ## Prepare Linux
 
-Install Blood 0.0.28, Clang 19 or newer, a Vulkan driver and the [Linux UI development libraries](https://github.com/anomalyco/blood/blob/v0.0.28/pkg/ui/README.md#add-it-to-a-project).
+Install Blood 0.0.29, Clang 19 or newer, a Vulkan driver and the [Linux UI development libraries](https://github.com/anomalyco/blood/blob/v0.0.29/pkg/ui/README.md#add-it-to-a-project).
 
 You also need wgpu-native v29, and **where you install it matters**. Put the headers at `/usr/local/include/webgpu/` and `libwgpu_native.so` in `/usr/local/lib`. Blood rejects headers from a private folder when `ui` is an external package. If `/usr/local/lib` is not on your loader path, run the app with `LD_LIBRARY_PATH=/usr/local/lib`.
 
@@ -43,9 +43,9 @@ You need 64-bit Windows 10 or 11 on an x86-64 processor with AVX2. Run every com
 2. Open a new PowerShell 7 window. Download Blood's installer, read it, then run it.
 
    ```powershell
-   Invoke-WebRequest https://raw.githubusercontent.com/anomalyco/blood/v0.0.28/tools/install/install.ps1 -OutFile install.ps1
+   Invoke-WebRequest https://raw.githubusercontent.com/anomalyco/blood/v0.0.29/tools/install/install.ps1 -OutFile install.ps1
    notepad install.ps1
-   pwsh -File install.ps1 -Version 0.0.28
+   pwsh -File install.ps1 -Version 0.0.29
    ```
 
    It installs to `%LOCALAPPDATA%\Programs\Blood`, replacing any version already there, and adds Blood to your user PATH. It ends with a list of tools it found. `clang.exe`, `lld-link.exe`, `Windows SDK` and `MSVC Tools` should all say `[ok]`. A warning about `LLVM-C.dll` is harmless.
@@ -59,7 +59,7 @@ You need 64-bit Windows 10 or 11 on an x86-64 processor with AVX2. Run every com
    blood --version
    ```
 
-   The last line should start with `blood 0.0.28`.
+   The last line should start with `blood 0.0.29`.
 
 4. Check Blood by itself before adding Plasma.
 
@@ -96,7 +96,7 @@ Package {
         Dep { name: "plasma", source: .Git {
             url: "https://github.com/zomlit/plasma-ui.git",
             branch: "main", path: "plasma"
-        } }
+        }, allow_ffi: true }
         Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
     ]
 }
@@ -186,7 +186,7 @@ The first run lets an agent check rendering without a desktop. Only the second r
 | --- | --- |
 | `could not open 'msvcrt.lib'` or `Windows SDK or MSVC CRT libraries were not found` | Load the Visual Studio environment from [step 3](#prepare-windows) in this window, then build again. |
 | `refused external package` with `clang failed without a verifiable depfile` | Check the Clang version. If it is below 18, install a newer LLVM. If Blood picks the wrong copy, set `$env:BLOOD_CC = "C:\Program Files\LLVM\bin\clang.exe"`. |
-| `toolchain 0.0.28 is not installed` | Another Blood version is running. Repeat [step 2](#prepare-windows). |
+| `toolchain 0.0.29 is not installed` | Another Blood version is running. Repeat [step 2](#prepare-windows). |
 | `native link failed` with `errno 13` | Close the running `demo-app.exe`, then [build again](https://github.com/anomalyco/blood/issues/4298). |
 | `I/O errno 2` during the build | Move the project to a shorter path. |
 | `undefined symbol: __udivti3` | This is a [Blood bug](https://github.com/anomalyco/blood/issues/9582). Add `--opt=2` to the build command. The guide app did not trigger it, either on the Windows machine below or when compiled for Windows from Linux. |
@@ -237,7 +237,7 @@ This section is for Linux only.
 This copies Blood's UI sources into a temporary workspace, where Blood accepts a private wgpu-native folder. Put matching `blood` and `plasma-ui` checkouts beside `demo`, and check out the Plasma revision you want. Place wgpu-native in `plasma-ui/build/wgpu-native`, with `include/webgpu/` and `lib/` inside it.
 
 ```sh
-git clone --depth 1 --branch v0.0.28 https://github.com/anomalyco/blood.git
+git clone --depth 1 --branch v0.0.29 https://github.com/anomalyco/blood.git
 git clone https://github.com/zomlit/plasma-ui.git
 mkdir -p stage/pkg
 cp -R blood/pkg/{abi,color,gpu,motion,ui,verify} stage/pkg/
@@ -268,6 +268,16 @@ export BLOOD_CC="$PWD/plasma-ui/scripts/wgpu-cc"
 ```
 
 To see every Plasma control instead, on Linux, [run the gallery](../README.md#build-and-run-the-example). It handles this staging itself.
+
+## Blood 0.0.29
+
+`main` is tested on Linux with Blood 0.0.29. Install it with `blood toolchain install 0.0.29` and follow the [gallery setup](gallery.md#linux-prerequisites). The library also passes `blood check` on 0.0.28.
+
+**Blood 0.0.29 needs `allow_ffi: true` on the `plasma` dependency**, because Plasma uses Blood’s `ui` package. Plasma itself has no native code. Without it, `blood pkg lock` stops with “authority approval required”.
+
+The gallery's Linux host additions need the 0.0.29 SDK. Windows, macOS and physical hardware were not verified.
+
+**The `v0.4.0` tag needs Blood 0.0.28.** Blood 0.0.29 removed an editor call that its `textarea` uses. Follow `main` on 0.0.29.
 
 ## Blood 0.0.28
 

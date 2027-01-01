@@ -13,19 +13,31 @@ def edit(name, marker, replacement):
     p.write_text(s.replace(marker, replacement.replace('@MARK@', marker)))
 
 
-edit('authority/contract.blood', 'pub struct GlyphStop { byte: u64, x: f32 }',
-     'pub struct GlyphStop { byte: u64, x: f32, leading: f32 = -1.0, trailing: f32 = -1.0 }')
+edit('authority/contract.blood', 'pub struct GlyphStop { pub byte: u64, pub x: f32 }',
+     'pub struct GlyphStop { pub byte: u64, pub x: f32, pub leading: f32 = -1.0, pub trailing: f32 = -1.0 }')
 edit('view.blood', '    field_stops: Vec<ui.authority.GlyphStop>',
      '@MARK@\n    run_scratch: ui.engine.RunScratch = ui.engine.RunScratch {}')
-# Supply caller stops before Blood 0.0.28 syncs its field cache. The SDK
+# Supply caller stops before Blood 0.0.29 syncs its field cache. The SDK
 # preserves these runs and fills the remaining unshaped fields itself.
-edit('step.blood', '    provide { LiveHostText(text) } {',
+edit('step.blood', '    provide { LiveHostText(text), LiveEditorWrap(text) } {\n        ui.step_finish_host_stops(',
      '''    if ctx.kind is ui.engine.FrameKind.Rebuild { cause: _ } {
         prepare_scene_runs(mut w.slab.v,text.handle)
     }
 @MARK@''')
 slab = 'slab/field.blood'
-edit(slab, 'namespace ui.engine\n', '@MARK@\n' + Path(__file__).with_name('scene-runs.inc').read_text())
+edit(slab, 'priv fn field_text_band_unscaled(', Path(__file__).with_name('scene-runs.inc').read_text() + '\n@MARK@')
+# refresh_field_chrome_with may not allocate. Blood 0.0.29 traps if it does, so
+# reserve for the added geometry where the SDK reserves its own preedit text.
+edit(slab, '            if need > used { shown.field_text.reserve(need - used) }', '''@MARK@
+            reserve_runs(mut shown,need)''')
+edit(slab, '    let .Some(pre) = eph.preedit else { return }\n    if pre.len == 0u32 { return }\n    for f in fields {',
+     '''    if eph.selection is .Some(sel) && sel.anchor != sel.head {
+        for f in fields {
+            // A selection across directions paints one mark per separate piece.
+            if f.id == sel.field { shown.field_paints.reserve(f.stop_count.to_u64()+4u64) }
+        }
+    }
+@MARK@''')
 edit(slab, '    let best_k: u64 = 0u64', '''    if stops[f].leading >= 0.0 {
         for k in 0..(n-1u64) {
             let g = stops[f+k]
@@ -47,7 +59,7 @@ edit(slab, '        if anchor != head {\n            let ax = field_x_at(',
 
 # Provisional preedit geometry belongs to Shown. Never route pointer or
 # accessibility events against bytes which have not been committed yet.
-edit('slab/slab.blood', '    field_text: Vec<u8> = []', '''@MARK@
+edit('slab/slab.blood', '    pub field_text: Vec<u8> = []', '''@MARK@
     pre_scratch: ui.engine.RunScratch = ui.engine.RunScratch {}
     pre_stops: Vec<ui.authority.GlyphStop> = []''')
 signature = 'fn pre_runs(font: ui.Font, bytes: [u8], mut scratch: RunScratch, mut stops: Vec<ui.authority.GlyphStop>) -> u32'

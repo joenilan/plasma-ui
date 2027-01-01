@@ -43,7 +43,7 @@ if [[ ${2:-} == --native ]]; then
         git -C "$root" archive "$rev" examples/launcher | tar -x -C "$work/source"
     fi
 fi
-sed -i "s|Dep { name: \"plasma\" }|Dep { name: \"plasma\", source: .Git { url: \"$work/plasma.git\", $selector, path: \"plasma\" } }|" gallery/package.blood
+sed -i "s|Dep { name: \"plasma\" }|Dep { name: \"plasma\", source: .Git { url: \"$work/plasma.git\", $selector, path: \"plasma\" }, allow_ffi: true }|" gallery/package.blood
 # Blood requires an external package and its subpackages to share a Git
 # source. Older galleries lack some of the optional Linux packages.
 extras=()
@@ -72,10 +72,16 @@ blood --frozen pkg fetch --offline
 blood --json pkg info plasma | jq -e --arg rev "$rev" --arg version "$version" --arg mode "${2:-}" '
     select(.cached and .version == $version and .source.commit == $rev and .source.rev == $rev and
            ($mode != "--tag" or .source.tag == ("v" + $version)) and
-           .source.path == "plasma" and .caps == [] and .allow_ffi == false)
+           .source.path == "plasma" and .caps == [] and .allow_ffi == true)
     | {name,version,source}'
 resolved=$(blood --frozen --json pkg info plasma | jq -er .cache_path)
 diff -r "$work/plasma" "$resolved"
+# Blood 0.0.29 wants allow_ffi on Plasma because it uses ui. Plasma itself
+# must not declare native code.
+if grep -qE '^[[:space:]]*ffi:' "$resolved/package.blood" || grep -rqE '^(pub |priv )?extern service' "$resolved"; then
+    echo "The Plasma package declares native code." >&2
+    exit 1
+fi
 for extra in "${extras[@]}"; do
     extra_path=$(blood --frozen --json pkg info "plasma.$extra" | jq -er --arg rev "$rev" --arg path "linux/$extra" '
         select(.cached and .source.commit == $rev and .source.path == $path) | .cache_path')

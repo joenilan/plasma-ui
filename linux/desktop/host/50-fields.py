@@ -1,4 +1,4 @@
-"""Stage Linux grapheme geometry in the disposable Blood 0.0.26 UI package."""
+"""Stage Linux grapheme geometry in the disposable Blood 0.0.29 UI package."""
 from pathlib import Path
 import sys
 
@@ -12,7 +12,7 @@ def change(source, anchor, replacement):
 layout = Path(sys.argv[1]) / 'field/layout.blood'
 s = layout.read_text()
 helpers = Path(__file__).with_name('field-geometry.inc').read_text()
-anchor = 'fn FieldLine.shape('
+anchor = 'pub fn FieldLine.shape('
 s = change(s, anchor, helpers + '\n' + anchor)
 call = '''        let got = ui.host_field_offsets(
             host, std.bytes.of_str(text), clean.size, face, line.bytes, mut line.x,
